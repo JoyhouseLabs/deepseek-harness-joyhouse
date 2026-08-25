@@ -8,6 +8,7 @@ use std::sync::OnceLock;
 use crate::config;
 use crate::service::cli;
 use crate::service::download::{self, Installable};
+use crate::service::product;
 use crate::service::workflow;
 use tauri::AppHandle;
 
@@ -69,6 +70,10 @@ pub async fn install_dependencies(app_handle: AppHandle) -> Result<bool, String>
     // 升级后 `installed` 已为 true 会跳过环境安装，捆绑 pnpm 可能从未落盘，
     // 需一并纳入"已就绪"判定，缺失时由 workflow::install 按任务补齐。
     let pnpm_ok = download::Pnpm.check_installed(&app_handle);
+    // JoyHouse 产品只跟随随应用签名分发的运行时 pin，不查询 GitHub `latest`。
+    let dsh_release = product::runtime_release(&app_handle)?;
+    let installed_matches_product = config::get_dsh_version(&app_handle).as_deref()
+        == download::parse_version_from_tag(&dsh_release.tag).as_deref();
 
     // 启动自愈捷径：记录显示未安装、但运行时文件已全部在盘。常见于桌面端自更新
     // 安装器强杀进程，或上次启动时核心文件短暂缺失被 workflow::start 复位
@@ -77,9 +82,10 @@ pub async fn install_dependencies(app_handle: AppHandle) -> Result<bool, String>
     // 误判为真更新，而重下整目录在 Windows 上极易破坏 node_modules（历史 issue：
     // 重解压后启动报找不到 @deepseek-ai/dsh-client-ui-settings）。真更新一律由
     // 启动后的 check_dsh_update 提示用户手动安装，启动路径不该自行下载。
-    if node_ok && dsh_files_ok && pnpm_ok {
+    if node_ok && dsh_files_ok && pnpm_ok && installed_matches_product {
         let setting = config::get_store_dat_setting(&app_handle);
         if !setting.installed {
+            product::ensure(&app_handle).await?;
             log::info!(
                 "Runtime files already present although store says not installed, healing installed flag"
             );
@@ -91,76 +97,45 @@ pub async fn install_dependencies(app_handle: AppHandle) -> Result<bool, String>
         }
     }
 
-    let dsh_latest = download::fetch_latest_dsh_pkg_info().await;
-
     // 已安装文件在盘时，用 resolve_update 甄别「记录滞后」与「真更新」：
     // 记录滞后（HealUpToDate）只修正 store 记录、绝不整包重下。否则会把一个
     // 可用的 node_modules 整目录删除重解压，Windows 上原生模块 DLL 锁/重解压
     // 很容易留下破损安装，导致启动报找不到 @deepseek-ai/dsh-client-ui-settings
     // 或 HARNESS_NOT_FOUND。仅在真更新（UpdateAvailable）时才允许重新下载。
-    let dsh_need_install = match &dsh_latest {
-        Ok(latest) if dsh_files_ok => {
-            let record_commit = config::get_dsh_pkg_commit(&app_handle);
-            let record_tag = config::get_dsh_pkg_tag(&app_handle);
-            let installed_version = config::get_dsh_version(&app_handle);
-            // 老记录没有 tag，反查 pkg 仓库 tags 列表确认记录对应的发布版本；
-            // 反查失败时由 resolve_update 回退到“以实际文件为准”的保守分支
-            let legacy_tags = if record_tag.is_none() {
-                download::fetch_dsh_pkg_tags().await.unwrap_or_default()
-            } else {
-                Vec::new()
-            };
-            match download::resolve_update(
-                record_commit.as_deref(),
-                record_tag.as_deref(),
-                installed_version.as_deref(),
-                latest,
-                &legacy_tags,
-            ) {
-                // 安装文件已是最新 release，只是记录滞后：修正记录后下次
-                // 启动直接走 commit 快速比对，不再误判、也绝不整包重下
-                download::UpdateCheck::UpToDate
-                | download::UpdateCheck::HealUpToDate => {
-                    if record_commit.as_deref() != Some(latest.commit.as_str()) {
-                        log::info!(
+    let dsh_need_install = if dsh_files_ok {
+        let record_commit = config::get_dsh_pkg_commit(&app_handle);
+        let record_tag = config::get_dsh_pkg_tag(&app_handle);
+        let installed_version = config::get_dsh_version(&app_handle);
+        match download::resolve_update(
+            record_commit.as_deref(),
+            record_tag.as_deref(),
+            installed_version.as_deref(),
+            &dsh_release,
+            &[],
+        ) {
+            // 安装文件已是最新 release，只是记录滞后：修正记录后下次
+            // 启动直接走 commit 快速比对，不再误判、也绝不整包重下
+            download::UpdateCheck::UpToDate | download::UpdateCheck::HealUpToDate => {
+                if record_commit.as_deref() != Some(dsh_release.commit.as_str()) {
+                    log::info!(
                             "Installed Harness files already at latest release, healing stale record: {} ({})",
-                            latest.tag,
-                            latest.commit
+                            dsh_release.tag,
+                            dsh_release.commit
                         );
-                        config::set_dsh_pkg_commit(&app_handle, latest.commit.clone());
-                        config::set_dsh_pkg_tag(&app_handle, latest.tag.clone());
-                    }
-                    false
+                    config::set_dsh_pkg_commit(&app_handle, dsh_release.commit.clone());
+                    config::set_dsh_pkg_tag(&app_handle, dsh_release.tag.clone());
                 }
-                download::UpdateCheck::UpdateAvailable => {
-                    // 有新版但 GitHub API 限流拿不到可信源码摘要时，不自动整包重下
-                    // （无法校验完整性，Windows 上重解压还易损坏 node_modules）。
-                    // 保持本地安装，更新提示由启动后的 check_dsh_update 给出，稍后可重试。
-                    if latest.digest.is_none() {
-                        log::warn!(
-                            "New dsh release {} found but trusted digest unavailable (API rate-limited), keeping local install",
-                            latest.tag
-                        );
-                        false
-                    } else {
-                        true
-                    }
-                }
+                false
             }
+            download::UpdateCheck::UpdateAvailable => true,
         }
-        // 核心文件缺失（首次安装或目录被清空）→ 需要安装
-        Ok(_) => true,
-        Err(e) => {
-            // 网络不可用或 GitHub API 限流时保留本地安装，不阻塞启动
-            log::warn!(
-                "Failed to check latest dsh release info, keeping local install: {}",
-                e
-            );
-            !dsh_files_ok
-        }
+    } else {
+        // 核心文件缺失（首次安装或目录被清空）→ 安装产品 pin。
+        true
     };
 
     if node_ok && !dsh_need_install && pnpm_ok {
+        product::ensure(&app_handle).await?;
         log::info!("Dependencies already installed and up to date, skipping installation");
         let mut setting = config::get_store_dat_setting(&app_handle);
         if !setting.installed {
@@ -176,7 +151,7 @@ pub async fn install_dependencies(app_handle: AppHandle) -> Result<bool, String>
     workflow::status::emit_status(&app_handle);
     // 返回 dsh 是否真正落盘更新：仅重装 Node/pnpm 或全部任务被跳过（例如
     // 版本相同仅记录滞后）时为 false，前端据此决定是否重启页面/保留更新提示
-    let updated = match workflow::install(&app_handle, dsh_latest.ok()).await {
+    let updated = match workflow::install(&app_handle, dsh_release).await {
         Ok(updated) => updated,
         Err(e) => {
             // 安装失败把状态复位，避免后续 install_dependencies 命中
@@ -186,6 +161,11 @@ pub async fn install_dependencies(app_handle: AppHandle) -> Result<bool, String>
             return Err(e);
         }
     };
+    if let Err(e) = product::ensure(&app_handle).await {
+        log::error!("JoyHouse product profile installation failed: {e}");
+        reset_install_status(&app_handle);
+        return Err(e);
+    }
     log::debug!("Installation completed, marked as installed");
     let mut setting = config::get_store_dat_setting(&app_handle);
     setting.installed = true;
@@ -209,25 +189,17 @@ pub async fn check_dsh_update(
         return Ok(None);
     }
 
-    let latest = download::fetch_latest_dsh_pkg_info().await?;
+    let latest = product::runtime_release(&app_handle)?;
     let record_commit = config::get_dsh_pkg_commit(&app_handle);
     let record_tag = config::get_dsh_pkg_tag(&app_handle);
     let installed_version = config::get_dsh_version(&app_handle);
-
-    // 老记录没有 tag，反查 pkg 仓库 tags 列表确认记录对应的发布版本；
-    // 反查失败时由 resolve_update 回退到“以实际文件为准”的保守分支
-    let legacy_tags = if record_tag.is_none() {
-        download::fetch_dsh_pkg_tags().await.unwrap_or_default()
-    } else {
-        Vec::new()
-    };
 
     match download::resolve_update(
         record_commit.as_deref(),
         record_tag.as_deref(),
         installed_version.as_deref(),
         &latest,
-        &legacy_tags,
+        &[],
     ) {
         download::UpdateCheck::UpToDate => Ok(None),
         download::UpdateCheck::UpdateAvailable => Ok(Some(latest)),

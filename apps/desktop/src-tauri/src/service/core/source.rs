@@ -60,8 +60,14 @@ pub struct HarnessCore {
     pub error: Option<String>,
 }
 
-/// 当前活动核心来源（需求 3：本地核心存在时优先，除非用户显式选择预打包）。
+/// 当前活动核心来源。
+///
+/// JoyHouse 托管 profile 必须使用产品清单约束的桌面核心；官方 web 与用户 profile
+/// 仍保留原行为：本地核心存在时优先，除非用户显式选择预打包。
 pub fn active_source(app_handle: &AppHandle) -> CoreSource {
+    if crate::service::profile::active_profile(app_handle) == config::MANAGED_PROFILE_ID {
+        return CoreSource::App;
+    }
     let setting = config::get_store_dat_setting(app_handle);
     let local_present = local_core(app_handle).is_some();
     match setting.active_core.as_deref().and_then(CoreSource::parse) {

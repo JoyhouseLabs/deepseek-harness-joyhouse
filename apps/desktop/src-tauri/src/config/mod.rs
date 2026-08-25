@@ -1,6 +1,7 @@
 mod constants;
 mod format;
 pub mod i18n;
+mod product;
 mod region;
 mod runtime;
 mod setting;
@@ -10,6 +11,7 @@ mod window_state;
 
 pub use constants::*;
 pub use format::*;
+pub use product::*;
 pub use region::*;
 pub use runtime::*;
 pub use setting::*;

@@ -4,6 +4,7 @@ pub mod download;
 pub mod fs_guard;
 pub mod migrate;
 pub mod plugin;
+pub mod product;
 pub mod profile;
 pub mod scheduler;
 pub mod update;

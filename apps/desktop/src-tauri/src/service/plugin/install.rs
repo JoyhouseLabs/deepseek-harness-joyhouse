@@ -17,10 +17,10 @@ use crate::service::download;
 use crate::service::download::Installable;
 use crate::service::profile::active_profile;
 use crate::service::workflow;
+use serde_yaml::{Mapping, Value};
 use std::collections::HashMap;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
-use serde_yaml::{Mapping, Value};
 use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 
 use super::errors;
@@ -85,7 +85,8 @@ pub async fn install(app_handle: &AppHandle, ids: &[String]) -> Result<(), Strin
         .ok_or("WINDOW_NOT_FOUND: main window missing")?;
 
     // 选定/补齐安装用的 pnpm：返回是否应强制使用捆绑版（版本感知，见 ensure_pnpm）
-    let prefer_bundled_pnpm = ensure_pnpm(app_handle, &window).await?;
+    let target_profile_dir = profile_dir(app_handle);
+    let prefer_bundled_pnpm = ensure_pnpm(app_handle, &window, &target_profile_dir).await?;
 
     // 安装前停止运行中的服务，避免资源冲突
     if workflow::has_owned_process() {
@@ -124,13 +125,7 @@ pub async fn install(app_handle: &AppHandle, ids: &[String]) -> Result<(), Strin
     // 后重试，直至成功或再无键可加（升级路径同样依赖该重试，见
     // [`run_plugin_with_allow_build_retry`]）。
     let (exit_code, last_output) = run_plugin_with_allow_build_retry(
-        app_handle,
-        &node,
-        &args,
-        &cwd,
-        &envs,
-        &window,
-        "install",
+        app_handle, &node, &args, &cwd, &envs, &window, "install",
     )
     .await?;
 
@@ -188,6 +183,84 @@ pub async fn install(app_handle: &AppHandle, ids: &[String]) -> Result<(), Strin
     );
 
     log::info!("Preinstall plugins installed successfully: {ids:?}");
+    Ok(())
+}
+
+/// 把安装包内已校验的 JoyHouse Workbench tarball 安装到托管 profile。
+///
+/// 该入口不接受任意 npm spec，也不读取当前活动 profile；调用方必须给出固定的
+/// `joyhouse` id 与本地 tarball。tarball 已在 config::product 层完成 SHA-256 校验。
+pub(crate) async fn install_product_plugin(
+    app_handle: &AppHandle,
+    profile_id: &str,
+    artifact: &Path,
+) -> Result<(), String> {
+    if profile_id != config::MANAGED_PROFILE_ID {
+        return Err(
+            "PRODUCT_PROFILE_ID: refusing to install into an unmanaged profile".to_string(),
+        );
+    }
+    if !artifact.is_file() {
+        return Err(format!(
+            "PRODUCT_PLUGIN_ARTIFACT_MISSING: {}",
+            artifact.display()
+        ));
+    }
+
+    cli::ensure_shims(app_handle)?;
+    let node = config::get_node_binary_path(app_handle);
+    let dsh_bin = config::get_dsh_binary_path(app_handle);
+    if !node.is_file() {
+        return Err("NODE_NOT_FOUND: Node.js runtime missing".to_string());
+    }
+    if !dsh_bin.is_file() {
+        return Err("HARNESS_NOT_FOUND: packaged dsh CLI missing".to_string());
+    }
+    let window = app_handle
+        .get_webview_window("main")
+        .ok_or("WINDOW_NOT_FOUND: main window missing")?;
+    let target_profile_dir = crate::service::profile::profile_dir_of(app_handle, profile_id);
+    let prefer_bundled_pnpm = ensure_pnpm(app_handle, &window, &target_profile_dir).await?;
+
+    if workflow::has_owned_process() {
+        let _ = window.emit(
+            PREINSTALL_LOG_EVENT,
+            PreinstallLogPayload {
+                line: "[joyhouse] 正在停止服务以修复产品界面…".to_string(),
+            },
+        );
+        workflow::stop(app_handle.clone()).await?;
+    }
+
+    let envs = build_plugin_envs(app_handle, prefer_bundled_pnpm);
+    let args = vec![
+        dsh_bin.as_os_str().to_os_string(),
+        OsString::from("plugin"),
+        OsString::from("--profile"),
+        OsString::from(profile_id),
+        OsString::from("add"),
+        artifact.as_os_str().to_os_string(),
+    ];
+    let cwd = config::get_dsh_install_path(app_handle);
+    let _ = window.emit(
+        PREINSTALL_LOG_EVENT,
+        PreinstallLogPayload {
+            line: "[joyhouse] 正在安装内置 Workbench…".to_string(),
+        },
+    );
+    let (exit_code, output) = run_plugin_process(&node, &args, &cwd, &envs, &window).await?;
+    if exit_code != 0 {
+        let message = pick_error_message(&output, git_transport_hint(&output));
+        return Err(format!(
+            "PRODUCT_PLUGIN_INSTALL_FAILED: dsh plugin exited with code {exit_code}: {message}"
+        ));
+    }
+    let _ = window.emit(
+        PREINSTALL_LOG_EVENT,
+        PreinstallLogPayload {
+            line: "[joyhouse] 内置 Workbench 已就绪".to_string(),
+        },
+    );
     Ok(())
 }
 
@@ -266,9 +339,7 @@ async fn run_plugin_with_allow_build_retry(
 
         retries += 1;
         add_allow_build_keys(app_handle, &new_keys)?;
-        log::info!(
-            "pnpm allowBuilds updated with {new_keys:?}, retrying {action} ({retries})"
-        );
+        log::info!("pnpm allowBuilds updated with {new_keys:?}, retrying {action} ({retries})");
         let _ = window.emit(
             PREINSTALL_LOG_EVENT,
             PreinstallLogPayload {
@@ -281,14 +352,24 @@ async fn run_plugin_with_allow_build_retry(
 
 /// 升级单个插件：`dsh plugin --profile <当前档案> update <id>`
 pub async fn update(app_handle: &AppHandle, id: &str) -> Result<(), String> {
-    run_single_plugin_command(app_handle, id, "update", &["update".to_string(), id.to_string()])
-        .await
+    run_single_plugin_command(
+        app_handle,
+        id,
+        "update",
+        &["update".to_string(), id.to_string()],
+    )
+    .await
 }
 
 /// 卸载单个插件：`dsh plugin --profile <当前档案> remove <id>`
 pub async fn remove(app_handle: &AppHandle, id: &str) -> Result<(), String> {
-    run_single_plugin_command(app_handle, id, "remove", &["remove".to_string(), id.to_string()])
-        .await?;
+    run_single_plugin_command(
+        app_handle,
+        id,
+        "remove",
+        &["remove".to_string(), id.to_string()],
+    )
+    .await?;
     // `dsh plugin remove` 以子进程退出码为准，可能出现「命令成功但插件仍在」的
     // 边界（如 bundle 层残留、pnpm 静默失败）：核验 profile 清单，若插件仍被引用
     // 则回落到离线卸载（直接改清单 + 删目录 + 清 lockfile），确保插件真正移除
@@ -337,7 +418,8 @@ async fn run_single_plugin_command(
         return Err("HARNESS_NOT_FOUND: dsh CLI missing".to_string());
     }
 
-    let prefer_bundled_pnpm = ensure_pnpm(app_handle, &window).await?;
+    let target_profile_dir = profile_dir(app_handle);
+    let prefer_bundled_pnpm = ensure_pnpm(app_handle, &window, &target_profile_dir).await?;
 
     // 插件操作会改写 profile，先停止运行中的服务（与安装一致）
     if workflow::has_owned_process() {
@@ -365,16 +447,9 @@ async fn run_single_plugin_command(
 
     let cwd = config::get_dsh_install_path(app_handle);
     log::info!("Running dsh plugin {action} for {id}");
-    let (exit_code, output) = run_plugin_with_allow_build_retry(
-        app_handle,
-        &node,
-        &args,
-        &cwd,
-        &envs,
-        &window,
-        action,
-    )
-    .await?;
+    let (exit_code, output) =
+        run_plugin_with_allow_build_retry(app_handle, &node, &args, &cwd, &envs, &window, action)
+            .await?;
 
     if exit_code != 0 {
         log::error!("dsh plugin {action} failed for {id} with exit code {exit_code}");
@@ -474,9 +549,13 @@ fn strip_ansi(s: &str) -> String {
 /// 用户 pnpm 过旧（8/9：不读 pnpm-workspace.yaml 的 autoInstallPeers、有
 /// workspace-root gate；corepack shim 在 Node 24 上还会 ERR_INVALID_THIS 崩溃）
 /// 或版本不可探测 → 走捆绑版。
-async fn ensure_pnpm(app_handle: &AppHandle, window: &WebviewWindow) -> Result<bool, String> {
+async fn ensure_pnpm(
+    app_handle: &AppHandle,
+    window: &WebviewWindow,
+    target_profile_dir: &Path,
+) -> Result<bool, String> {
     // 档案的 node_modules 由哪个 pnpm 主版本创建（.modules.yaml 的 storeDir 段）
-    let store_major = profile_store_major(app_handle);
+    let store_major = profile_store_major(target_profile_dir);
     let user_major = user_pnpm_major_version(app_handle);
 
     // 1) store 主版本已知 → 优先选与 store 一致的 pnpm（用户版或捆绑版）
@@ -506,7 +585,9 @@ async fn ensure_pnpm(app_handle: &AppHandle, window: &WebviewWindow) -> Result<b
             );
         }
         None => {
-            log::warn!("User pnpm version not detectable (broken/blocked shim?), using bundled pnpm");
+            log::warn!(
+                "User pnpm version not detectable (broken/blocked shim?), using bundled pnpm"
+            );
         }
     }
 
@@ -566,19 +647,17 @@ fn user_pnpm_major_version(app_handle: &AppHandle) -> Option<u32> {
 /// pnpm 10 与 11 的 store 布局互不兼容：用与 store 主版本不一致的 pnpm 更新
 /// 已装插件会 `ERR_PNPM_UNEXPECTED_STORE` 退出。档案尚未安装过依赖（没有
 /// node_modules）时返回 `None`，由调用方走"全新档案"逻辑。
-fn profile_store_major(app_handle: &AppHandle) -> Option<u32> {
-    let modules_yaml = profile_dir(app_handle)
-        .join("node_modules")
-        .join(".modules.yaml");
+fn profile_store_major(profile_dir: &Path) -> Option<u32> {
+    let modules_yaml = profile_dir.join("node_modules").join(".modules.yaml");
     let content = std::fs::read_to_string(modules_yaml).ok()?;
     parse_store_major_from_modules_yaml(&content)
 }
 
 /// 从 `.modules.yaml` 文本解析 store 主版本（纯函数，便于单测）。
 fn parse_store_major_from_modules_yaml(content: &str) -> Option<u32> {
-    let store_dir = content.lines().find_map(|line| {
-        line.trim().strip_prefix("storeDir:").map(str::trim)
-    })?;
+    let store_dir = content
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("storeDir:").map(str::trim))?;
     // storeDir 形如 `C:\Users\xx\AppData\Local\pnpm\store\v10`，取末段 `v10` 的数字
     let major = store_dir
         .trim_matches(['"', '\''])
@@ -685,8 +764,7 @@ fn add_allow_build_keys(app_handle: &AppHandle, keys: &[String]) -> Result<(), S
     std::fs::create_dir_all(dir).map_err(|e| format!("PREINSTALL_MKDIR: {e}"))?;
 
     let content = if path.exists() {
-        std::fs::read_to_string(&path)
-            .map_err(|e| format!("PREINSTALL_READ_WORKSPACE: {e}"))?
+        std::fs::read_to_string(&path).map_err(|e| format!("PREINSTALL_READ_WORKSPACE: {e}"))?
     } else {
         // 与 dsh `initProfile` 生成的基础模板保持一致（尚无 allowBuilds）。
         "packages:\n  - .\n\nnodeLinker: hoisted\nautoInstallPeers: false\n".to_string()
@@ -697,7 +775,10 @@ fn add_allow_build_keys(app_handle: &AppHandle, keys: &[String]) -> Result<(), S
         return Ok(()); // 无变化（所有键已就位），避免无意义写盘
     }
 
-    log::info!("pnpm-workspace.yaml rewritten with allowBuilds {keys:?} at {}", path.display());
+    log::info!(
+        "pnpm-workspace.yaml rewritten with allowBuilds {keys:?} at {}",
+        path.display()
+    );
     std::fs::write(&path, rendered).map_err(|e| format!("PREINSTALL_WRITE_WORKSPACE: {e}"))
 }
 
@@ -720,14 +801,11 @@ fn apply_allow_build_keys(content: &str, keys: &[String]) -> Result<String, Stri
         Err(first_err) => {
             let normalized = collapse_allow_builds_duplicates(content);
             if normalized == content {
-                return Err(format!(
-                    "PREINSTALL_WORKSPACE_INVALID_YAML: {first_err}"
-                ));
+                return Err(format!("PREINSTALL_WORKSPACE_INVALID_YAML: {first_err}"));
             }
             repaired = true;
-            serde_yaml::from_str(&normalized).map_err(|e| {
-                format!("PREINSTALL_WORKSPACE_INVALID_YAML: {e}")
-            })?
+            serde_yaml::from_str(&normalized)
+                .map_err(|e| format!("PREINSTALL_WORKSPACE_INVALID_YAML: {e}"))?
         }
     };
 
@@ -860,7 +938,8 @@ fn normalize_git_spec(spec: &str) -> String {
 /// 从 pnpm 失败输出里识别 git 传输层错误（区别于 allowBuilds 构建门禁），命中时
 /// 返回一句可读的成因/指引。pnpm 在这些场景下已经退到 git+ssh，再去补 allowBuilds
 /// 白名单是无效且误导的。
-fn git_transport_hint(output: &str) -> Option<&'static str> {    const SIGNALS: &[(&str, &str)] = &[
+fn git_transport_hint(output: &str) -> Option<&'static str> {
+    const SIGNALS: &[(&str, &str)] = &[
         (
             "host key verification failed",
             "git fell back to SSH and could not verify GitHub's host key (no known_hosts entry; the process ran non-interactively). Make sure GitHub is reachable over HTTPS.",
@@ -896,7 +975,7 @@ fn git_transport_hint(output: &str) -> Option<&'static str> {    const SIGNALS: 
 ///   （否则用户版会 `ERR_PNPM_UNEXPECTED_STORE`）；
 /// - store 未知（全新档案）且用户 pnpm 缺失或过旧（< `MIN_TRUSTED_PNPM_MAJOR`）。
 pub(crate) fn harness_prefer_bundled_pnpm(app_handle: &AppHandle) -> bool {
-    let store_major = profile_store_major(app_handle);
+    let store_major = profile_store_major(&profile_dir(app_handle));
     let user_major = user_pnpm_major_version(app_handle);
     let bundled_major = bundled_pnpm_major(app_handle);
     // 捆绑版未安装 → 无法强制，交还用户 pnpm（shim 默认用户优先）
@@ -914,7 +993,11 @@ pub(crate) fn harness_prefer_bundled_pnpm(app_handle: &AppHandle) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{apply_allow_build_keys, collapse_allow_builds_duplicates, extract_allow_line_key, git_transport_hint, normalize_git_spec, parse_allowlist_keys, parse_store_major_from_modules_yaml};
+    use super::{
+        apply_allow_build_keys, collapse_allow_builds_duplicates, extract_allow_line_key,
+        git_transport_hint, normalize_git_spec, parse_allowlist_keys,
+        parse_store_major_from_modules_yaml,
+    };
 
     #[test]
     fn store_major_parsed_from_modules_yaml() {
@@ -936,7 +1019,9 @@ virtualStoreDir: node_modules/.pnpm
     #[test]
     fn store_major_supports_unix_and_quoted_paths() {
         assert_eq!(
-            parse_store_major_from_modules_yaml("storeDir: /home/test/.local/share/pnpm/store/v11\n"),
+            parse_store_major_from_modules_yaml(
+                "storeDir: /home/test/.local/share/pnpm/store/v11\n"
+            ),
             Some(11)
         );
         assert_eq!(
@@ -948,7 +1033,10 @@ virtualStoreDir: node_modules/.pnpm
     #[test]
     fn store_major_missing_when_no_store_dir() {
         // 档案尚未装过依赖：无 storeDir 段 → None
-        assert_eq!(parse_store_major_from_modules_yaml("lockfileVersion: '9.0'\n"), None);
+        assert_eq!(
+            parse_store_major_from_modules_yaml("lockfileVersion: '9.0'\n"),
+            None
+        );
         assert_eq!(parse_store_major_from_modules_yaml(""), None);
         assert_eq!(
             parse_store_major_from_modules_yaml("storeDir: C:\\Users\\x\\pnpm\\store\n"),
@@ -966,7 +1054,10 @@ allowBuilds:
   dsh-better-sidebar@git+ssh://git@github.com/omdsh-dev/DSH-better-sidebar.git#6c89: true
 ";
         let keys = parse_allowlist_keys(out);
-        assert!(keys.contains(&"dsh-better-sidebar@git+ssh://git@github.com/omdsh-dev/DSH-better-sidebar.git#6c89".to_string()));
+        assert!(keys.contains(
+            &"dsh-better-sidebar@git+ssh://git@github.com/omdsh-dev/DSH-better-sidebar.git#6c89"
+                .to_string()
+        ));
         assert!(!keys.contains(&"dsh-better-sidebar".to_string()));
     }
 
@@ -1027,16 +1118,22 @@ allowBuilds:
 
     #[test]
     fn apply_quotes_git_dep_path_keys() {
-        let dep = "dsh-better-sidebar@git+ssh://git@github.com/omdsh-dev/DSH-better-sidebar.git#6c89".to_string();
+        let dep =
+            "dsh-better-sidebar@git+ssh://git@github.com/omdsh-dev/DSH-better-sidebar.git#6c89"
+                .to_string();
         // 空内容也能生成合法配置
         let out = apply_allow_build_keys("", &[dep.clone()]).unwrap();
         let map = allow_builds_map(&out);
-        assert_eq!(map.get(&serde_yaml::Value::String(dep)), Some(&serde_yaml::Value::Bool(true)));
+        assert_eq!(
+            map.get(&serde_yaml::Value::String(dep)),
+            Some(&serde_yaml::Value::Bool(true))
+        );
         // 库负责正确加引号，键原样（含 @ / : / #）可回读
         let doc: serde_yaml::Value = serde_yaml::from_str(&out).unwrap();
         assert_eq!(
             doc["allowBuilds"][&serde_yaml::Value::String(
-                "dsh-better-sidebar@git+ssh://git@github.com/omdsh-dev/DSH-better-sidebar.git#6c89".to_string()
+                "dsh-better-sidebar@git+ssh://git@github.com/omdsh-dev/DSH-better-sidebar.git#6c89"
+                    .to_string()
             )],
             serde_yaml::Value::Bool(true)
         );
@@ -1056,7 +1153,9 @@ allowBuilds:
         // 序列化后全局不允许再出现“重复键”的等价行（node-pty 只出现一次）
         let node_pty_keys = out
             .lines()
-            .filter(|l| l.trim_start().starts_with("node-pty") || l.trim_start().starts_with("'node-pty'"))
+            .filter(|l| {
+                l.trim_start().starts_with("node-pty") || l.trim_start().starts_with("'node-pty'")
+            })
             .count();
         assert_eq!(node_pty_keys, 1);
     }
@@ -1069,13 +1168,18 @@ allowBuilds:
         // 重复的 node-pty 只剩最后一个（值 true），同键不再重复
         let node_pty = normalized
             .lines()
-            .filter(|l| l.trim_start().starts_with("node-pty") || l.trim_start().starts_with("'node-pty'"))
+            .filter(|l| {
+                l.trim_start().starts_with("node-pty") || l.trim_start().starts_with("'node-pty'")
+            })
             .count();
         assert_eq!(node_pty, 1);
         assert!(normalized.contains("keep"));
         // 去重结果必须是合法 YAML，且能被后续解析
         let out = apply_allow_build_keys(&normalized, &["node-pty".to_string()]).unwrap();
-        assert_eq!(allow_builds_map(&out).get("node-pty"), Some(&serde_yaml::Value::Bool(true)));
+        assert_eq!(
+            allow_builds_map(&out).get("node-pty"),
+            Some(&serde_yaml::Value::Bool(true))
+        );
     }
 
     // ---- git GitHub 简写规范化（issue #51 根因绕行）----
@@ -1126,7 +1230,10 @@ allowBuilds:
     #[test]
     fn git_transport_hint_detects_publickey_and_ssh() {
         assert!(git_transport_hint("git@github.com: Permission denied (publickey)").is_some());
-        assert!(git_transport_hint("ssh: connect to host github.com port 22: Connection refused").is_some());
+        assert!(
+            git_transport_hint("ssh: connect to host github.com port 22: Connection refused")
+                .is_some()
+        );
     }
 
     #[test]

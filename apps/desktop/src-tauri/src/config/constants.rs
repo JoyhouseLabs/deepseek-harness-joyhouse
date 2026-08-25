@@ -17,10 +17,6 @@ pub const DSH_CORE_URL: &str =
 /// 仍可做 SHA-256 完整性校验），用作官方直连失败时的兜底镜像。
 pub const DSH_MIRROR_PREFIX: &str = "https://ghfast.top/";
 
-/// 打包的 DeepSeek Harness 发行版镜像下载地址（ghfast.top 中转 GitHub Release）
-pub const DSH_MIRROR_CORE_URL: &str =
-    "https://ghfast.top/https://github.com/dsh-tauri-desk/deepseek-harness-pkg/releases/latest/download/";
-
 /// 捆绑的 pnpm 版本（与 deepseek-harness-pkg 的 packageManager: pnpm@11.7.0 对齐）
 pub const PNPM_VERSION: &str = "11.7.0";
 /// pnpm 11.7.0 官方 npm tarball 的 SHA-256；升级版本时必须同步更新。

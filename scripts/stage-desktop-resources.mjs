@@ -41,7 +41,8 @@ try {
     schemaVersion: 1,
     profile: {
       id: 'joyhouse',
-      name: profile.name,
+      name: 'JoyHouse',
+      package: profile.name,
       bundles: profile.dsh.profile.bundles,
     },
     source: {

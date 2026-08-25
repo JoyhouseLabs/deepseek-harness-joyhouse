@@ -3,7 +3,7 @@
 //! 档案 = `$DSH_HOME/profiles/<id>` 目录，与官方 dsh CLI 的 profile 语义一致
 //! （`dsh --profile <id>` 启动 / `dsh plugin --profile <id>` 管理插件）。
 //! 桌面端把「当前使用哪个档案」持久化在自己的 store 设置（`active_profile`，
-//! 默认 `web`），服务启动、插件安装/升级/卸载全部以它为准——不再写死 web。
+//! 默认 `joyhouse`），服务启动、插件安装/升级/卸载全部以它为准。
 //!
 //! 新建档案时按官方 `dsh-app-boot` 的 `initProfile` 形态初始化目录：
 //! `package.json`（含 web 模板 bundles）+ `cordis.patch.yml` + `pnpm-workspace.yaml`，
@@ -16,8 +16,11 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use tauri::AppHandle;
 
-/// 桌面端默认档案（内置，不可删除）
-pub const DEFAULT_PROFILE: &str = "web";
+/// JoyHouse 产品默认档案（托管、不可删除）
+pub const DEFAULT_PROFILE: &str = config::MANAGED_PROFILE_ID;
+
+/// 官方 web 兼容档案（不可删除，允许用户显式切换）
+pub const COMPATIBILITY_PROFILE: &str = config::COMPATIBILITY_PROFILE_ID;
 
 /// 新建档案的初始 bundles：web 模板（`@deepseek-ai/dsh-base` +
 /// `@deepseek-ai/dsh-web-app`，与 dsh-app-boot `PROFILE_TEMPLATES.web` 一致）。
@@ -28,7 +31,8 @@ const WEB_PROFILE_BUNDLES: [&str; 2] = ["@deepseek-ai/dsh-base", "@deepseek-ai/d
 const PROFILE_PATCH_TEMPLATE: &str = "# Your patch layer for this dsh profile, applied after every bundle layer:\n# a top-level YAML array of loader patch entries (id-targeted config\n# overrides, disables, and insert lists; `!!js` expressions allowed).\n[]\n";
 
 /// dsh `initProfile` 生成的 pnpm 设置（与官方一致）
-const PROFILE_PNPM_WORKSPACE: &str = "packages:\n  - .\n\nnodeLinker: hoisted\nautoInstallPeers: false\n";
+const PROFILE_PNPM_WORKSPACE: &str =
+    "packages:\n  - .\n\nnodeLinker: hoisted\nautoInstallPeers: false\n";
 
 /// 档案行（序列化 camelCase 给前端）
 #[derive(Debug, Clone, Serialize)]
@@ -38,7 +42,7 @@ pub struct Profile {
     pub id: String,
     /// 展示名（manifest.name 去 `dsh-profile-` 前缀，缺失回落 id）
     pub name: String,
-    /// 是否桌面端内置默认档案（web）
+    /// 是否桌面端托管默认档案（joyhouse）
     pub default: bool,
     /// 是否当前使用中的档案
     pub active: bool,
@@ -54,11 +58,13 @@ pub fn profile_dir_of(app_handle: &AppHandle, id: &str) -> PathBuf {
 /// 当前使用的档案 id。
 ///
 /// 读取桌面端持久化的 `active_profile`；若记录的档案目录已不存在（被删除/外部
-/// 清理），回退默认 web。全新机器上 `profiles/` 尚未初始化时同样回退 web
-/// （web 由 dsh 启动/插件操作时按需初始化）。
+/// 清理），回退默认 joyhouse。全新机器上 `profiles/` 尚未初始化时也返回
+/// joyhouse，由产品安装自愈流程在真正启动前完成初始化。
 pub fn active_profile(app_handle: &AppHandle) -> String {
     let stored = config::get_store_dat_setting(app_handle).active_profile;
-    if !stored.is_empty() && stored != DEFAULT_PROFILE && profile_dir_of(app_handle, &stored).is_dir()
+    if !stored.is_empty()
+        && stored != DEFAULT_PROFILE
+        && profile_dir_of(app_handle, &stored).is_dir()
     {
         stored
     } else {
@@ -79,7 +85,11 @@ fn manifest_display_name(dir: &Path, id: &str) -> String {
         .map(String::from)
         .unwrap_or_else(|| raw);
     let fallback = id.to_string();
-    let name = if stripped.is_empty() { fallback } else { stripped };
+    let name = if stripped.is_empty() {
+        fallback
+    } else {
+        stripped
+    };
     // 首字母大写，与既有「Web」展示风格一致
     let mut chars = name.chars();
     match chars.next() {
@@ -88,7 +98,8 @@ fn manifest_display_name(dir: &Path, id: &str) -> String {
     }
 }
 
-/// 档案列表（含 active/default 标记）。web 未初始化（全新安装）时也展示默认档案。
+/// 档案列表（含 active/default 标记）。全新安装时也展示 JoyHouse 默认档案与
+/// 官方 Web 兼容档案。
 pub fn list(app_handle: &AppHandle) -> Vec<Profile> {
     let active = active_profile(app_handle);
     let profiles_root = config::get_dsh_data_path(app_handle).join("profiles");
@@ -114,13 +125,18 @@ pub fn list(app_handle: &AppHandle) -> Vec<Profile> {
             });
         }
     }
-    if !out.iter().any(|p| p.id == DEFAULT_PROFILE) {
-        out.push(Profile {
-            id: DEFAULT_PROFILE.to_string(),
-            name: "Web".to_string(),
-            default: true,
-            active: active == DEFAULT_PROFILE,
-        });
+    for (id, name, is_default) in [
+        (DEFAULT_PROFILE, "JoyHouse", true),
+        (COMPATIBILITY_PROFILE, "Web", false),
+    ] {
+        if !out.iter().any(|profile| profile.id == id) {
+            out.push(Profile {
+                id: id.to_string(),
+                name: name.to_string(),
+                default: is_default,
+                active: active == id,
+            });
+        }
     }
     // 稳定排序：默认档案在前，其余按 id 字典序
     out.sort_by_key(|p| (!p.default, p.id.clone()));
@@ -159,7 +175,7 @@ pub fn create(app_handle: &AppHandle, name: &str) -> Result<Profile, String> {
     if id.len() > 64 {
         return Err("PROFILE_NAME_TOO_LONG: profile id exceeds 64 characters".to_string());
     }
-    if id == DEFAULT_PROFILE {
+    if id == DEFAULT_PROFILE || id == COMPATIBILITY_PROFILE {
         return Err("PROFILE_RESERVED: this name is reserved".to_string());
     }
     let dir = profile_dir_of(app_handle, &id);
@@ -182,7 +198,9 @@ pub fn set_active(app_handle: &AppHandle, id: &str) -> Result<Profile, String> {
     // fs_guard::join_safe 组装档案根目录下的目标路径。
     let profiles_root = config::get_dsh_data_path(app_handle).join("profiles");
     let dir = fs_guard::join_safe(&profiles_root, id)?;
-    if id != DEFAULT_PROFILE && !dir.is_dir() {
+    if id == COMPATIBILITY_PROFILE && !dir.is_dir() {
+        init_profile_dir(&dir, id)?;
+    } else if id != DEFAULT_PROFILE && !dir.is_dir() {
         return Err(format!("PROFILE_NOT_FOUND: profile {id} does not exist"));
     }
     let mut setting = config::get_store_dat_setting(app_handle);
@@ -196,11 +214,15 @@ pub fn set_active(app_handle: &AppHandle, id: &str) -> Result<Profile, String> {
 
 /// 删除档案（默认档案与使用中的档案不可删除）。
 pub fn remove(app_handle: &AppHandle, id: &str) -> Result<(), String> {
-    if id == DEFAULT_PROFILE {
-        return Err("PROFILE_DEFAULT_NOT_REMOVABLE: the default profile cannot be removed".to_string());
+    if id == DEFAULT_PROFILE || id == COMPATIBILITY_PROFILE {
+        return Err(
+            "PROFILE_BUILTIN_NOT_REMOVABLE: built-in profiles cannot be removed".to_string(),
+        );
     }
     if id == active_profile(app_handle) {
-        return Err("PROFILE_ACTIVE_NOT_REMOVABLE: the active profile cannot be removed".to_string());
+        return Err(
+            "PROFILE_ACTIVE_NOT_REMOVABLE: the active profile cannot be removed".to_string(),
+        );
     }
     // 路径安全：ID 字符集白名单 + 目标必须位于 profiles 根目录内（防 `..` 穿越）
     let profiles_root = config::get_dsh_data_path(app_handle).join("profiles");
@@ -211,18 +233,27 @@ pub fn remove(app_handle: &AppHandle, id: &str) -> Result<(), String> {
     fs::remove_dir_all(&dir).map_err(|e| format!("PROFILE_REMOVE_FAILED: {e}"))
 }
 
-/// 初始化档案目录：与官方 `dsh-app-boot::initProfile` 的产物一致
-/// （web 模板 bundles；已有文件绝不覆盖，重跑为 no-op）。
+/// 初始化普通档案目录：与官方 web 模板一致。
 fn init_profile_dir(dir: &Path, id: &str) -> Result<(), String> {
+    init_profile_dir_with_bundles(dir, id, &WEB_PROFILE_BUNDLES)
+}
+
+/// 初始化指定 bundles 的档案目录；已有文件绝不覆盖，重跑为 no-op。
+fn init_profile_dir_with_bundles<T: AsRef<str>>(
+    dir: &Path,
+    id: &str,
+    bundles: &[T],
+) -> Result<(), String> {
     fs::create_dir_all(dir).map_err(|e| format!("PROFILE_MKDIR: {e}"))?;
 
     let manifest_path = dir.join("package.json");
     if !manifest_path.exists() {
+        let bundle_names: Vec<&str> = bundles.iter().map(AsRef::as_ref).collect();
         let manifest = serde_json::json!({
             "name": format!("dsh-profile-{id}"),
             "private": true,
             "dependencies": {},
-            "dsh": { "profile": { "bundles": WEB_PROFILE_BUNDLES } }
+            "dsh": { "profile": { "bundles": bundle_names } }
         });
         let content = serde_json::to_string_pretty(&manifest)
             .map_err(|e| format!("PROFILE_MANIFEST_RENDER: {e}"))?;
@@ -246,7 +277,10 @@ fn init_profile_dir(dir: &Path, id: &str) -> Result<(), String> {
     // 与 ensure_profile_npmrc 一致地预写 .npmrc（幂等，绝不覆盖已有配置）。
     let npmrc_path = dir.join(".npmrc");
     let npmrc_existing = fs::read_to_string(&npmrc_path).unwrap_or_default();
-    if !npmrc_existing.lines().any(|l| l.trim() == "confirmModulesPurge=false") {
+    if !npmrc_existing
+        .lines()
+        .any(|l| l.trim() == "confirmModulesPurge=false")
+    {
         let mut content = npmrc_existing;
         if !content.is_empty() && !content.ends_with('\n') {
             content.push('\n');
@@ -255,6 +289,63 @@ fn init_profile_dir(dir: &Path, id: &str) -> Result<(), String> {
         fs::write(&npmrc_path, content).map_err(|e| format!("PROFILE_NPMRC_WRITE: {e}"))?;
     }
 
+    Ok(())
+}
+
+/// 确保托管 profile 至少以前缀顺序包含产品基础 bundles，同时保留用户额外安装的
+/// bundle。Workbench 本身由安装命令成功后追加，避免 profile 暂时引用缺失包。
+pub(crate) fn ensure_managed_scaffold(
+    app_handle: &AppHandle,
+    required_bundles: &[String],
+) -> Result<(), String> {
+    let dir = profile_dir_of(app_handle, DEFAULT_PROFILE);
+    init_profile_dir_with_bundles(&dir, DEFAULT_PROFILE, required_bundles)?;
+
+    let manifest_path = dir.join("package.json");
+    let raw =
+        fs::read_to_string(&manifest_path).map_err(|e| format!("PRODUCT_PROFILE_READ: {e}"))?;
+    let mut manifest: serde_json::Value =
+        serde_json::from_str(&raw).map_err(|e| format!("PRODUCT_PROFILE_PARSE: {e}"))?;
+    let root = manifest
+        .as_object_mut()
+        .ok_or_else(|| "PRODUCT_PROFILE_SHAPE: manifest must be an object".to_string())?;
+    if !root
+        .get("dependencies")
+        .is_some_and(serde_json::Value::is_object)
+    {
+        root.insert("dependencies".to_string(), serde_json::json!({}));
+    }
+    let dsh = root
+        .entry("dsh")
+        .or_insert_with(|| serde_json::json!({}))
+        .as_object_mut()
+        .ok_or_else(|| "PRODUCT_PROFILE_SHAPE: dsh must be an object".to_string())?;
+    let profile = dsh
+        .entry("profile")
+        .or_insert_with(|| serde_json::json!({}))
+        .as_object_mut()
+        .ok_or_else(|| "PRODUCT_PROFILE_SHAPE: dsh.profile must be an object".to_string())?;
+    let existing: Vec<String> = profile
+        .get("bundles")
+        .and_then(serde_json::Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|value| value.as_str().map(String::from))
+        .collect();
+    let mut normalized = required_bundles.to_vec();
+    normalized.extend(
+        existing
+            .iter()
+            .filter(|bundle| !required_bundles.contains(bundle))
+            .cloned(),
+    );
+    if existing != normalized {
+        profile.insert("bundles".to_string(), serde_json::json!(normalized));
+        let rendered = serde_json::to_string_pretty(&manifest)
+            .map_err(|e| format!("PRODUCT_PROFILE_RENDER: {e}"))?;
+        fs::write(&manifest_path, format!("{rendered}\n"))
+            .map_err(|e| format!("PRODUCT_PROFILE_WRITE: {e}"))?;
+    }
     Ok(())
 }
 

@@ -110,8 +110,15 @@ async fn download_with_retry<'a, R: Runtime>(
             );
             tokio::time::sleep(delay).await;
         }
-        match download_attempt(&client, tracker, url, attempt, MAX_DOWNLOAD_ATTEMPTS, &mut buffer)
-            .await
+        match download_attempt(
+            &client,
+            tracker,
+            url,
+            attempt,
+            MAX_DOWNLOAD_ATTEMPTS,
+            &mut buffer,
+        )
+        .await
         {
             Ok(()) => {
                 log::info!("Download completed, {} bytes total", buffer.len());
@@ -230,7 +237,12 @@ async fn download_attempt<'a, R: Runtime>(
         );
     }
 
-    log::info!("Download attempt {}/{} succeeded, {} bytes in buffer", attempt, max_attempts, buffer.len());
+    log::info!(
+        "Download attempt {}/{} succeeded, {} bytes in buffer",
+        attempt,
+        max_attempts,
+        buffer.len()
+    );
     Ok(())
 }
 
@@ -573,10 +585,7 @@ fn github_client() -> Result<reqwest::Client, String> {
 /// 带 GitHub 未认证限流（403）冷却：冷却期内直接返回 Err（由调用方走兜底来源），
 /// 命中 403 时记录冷却开始。返回的 `reqwest::Response` 已通过 `error_for_status`，
 /// 403 已被拦截并标记冷却，不会作为普通错误继续向下传输。
-async fn github_api_get(
-    client: &reqwest::Client,
-    url: &str,
-) -> Result<reqwest::Response, String> {
+async fn github_api_get(client: &reqwest::Client, url: &str) -> Result<reqwest::Response, String> {
     if crate::service::download::github_api::rate_limited() {
         return Err("GitHub API rate limited (cached, using fallback sources)".to_string());
     }
@@ -588,66 +597,12 @@ async fn github_api_get(
     res.error_for_status().map_err(|e| e.to_string())
 }
 
-/// 拉取最新 release 的 JSON（含 tag、资产、摘要）。
-async fn fetch_releases_latest(client: &reqwest::Client) -> Result<serde_json::Value, String> {
-    github_api_get(client, &format!("{DSH_PKG_GITHUB_API}/releases/latest"))
-        .await
-        .map_err(|e| format!("Latest release request failed: {e}"))?
-        .json()
-        .await
-        .map_err(|e| format!("Failed to parse latest release response: {e}"))
-}
-
-/// 通过 commits 端点把 release tag 解析为完整 commit hash。
-async fn fetch_tag_commit(client: &reqwest::Client, tag: &str) -> Result<String, String> {
-    let commit: serde_json::Value = github_api_get(client, &format!("{DSH_PKG_GITHUB_API}/commits/{tag}"))
-        .await
-        .map_err(|e| format!("Release commit request failed: {e}"))?
-        .json()
-        .await
-        .map_err(|e| format!("Failed to parse release commit response: {e}"))?;
-    commit
-        .get("sha")
-        .and_then(|v| v.as_str())
-        .map(|s| s.to_string())
-        .ok_or_else(|| "Missing sha in release commit response".to_string())
-}
-
 /// 从 tag 内嵌的 build-id 提取 commit 标识：`dsh-0.1.0-rc.8-32331963388` → `32331963388`。
 ///
 /// 当 `/commits/{tag}` 因 api.github.com 限流/网络失败时，用 build-id 兜底作为 commit，
 /// 保证「版本升级」判定不因这一次要调用而整体中断（issue：rc.8 发布后无更新提示）。
 fn commit_fallback_from_tag(tag: &str) -> String {
     tag.rsplit('-').next().unwrap_or(tag).to_string()
-}
-
-/// 从 releases.atom（github.com，非 api.github.com）解析最新 release tag。
-///
-/// 用作 API 限流/不可用时的兜底来源，仅在 API 完全不可达时调用。
-async fn fetch_latest_dsh_tag_from_atom() -> Result<String, String> {
-    let client = github_client()?;
-    let body = client
-        .get(format!("{DSH_PKG_REPO}/releases.atom"))
-        .send()
-        .await
-        .map_err(|e| format!("DSH_ATOM: {e}"))?
-        .error_for_status()
-        .map_err(|e| format!("DSH_ATOM: {e}"))?
-        .text()
-        .await
-        .map_err(|e| format!("DSH_ATOM: {e}"))?;
-    // 取第一条 <entry> 作为最新 release，从中提取 releases/tag/<TAG>
-    let entry = body
-        .find("<entry>")
-        .and_then(|p| body[p..].find("</entry>").map(|e| &body[p..p + e]))
-        .unwrap_or(&body);
-    entry
-        .split("releases/tag/")
-        .nth(1)
-        .and_then(|s| s.split('"').next())
-        .filter(|t| !t.is_empty())
-        .map(|t| t.to_string())
-        .ok_or_else(|| "DSH_ATOM: missing tag in atom feed".to_string())
 }
 
 /// 从 expanded_assets HTML 片段中解析指定资产文件名后的 `sha256:<64hex>` 摘要。
@@ -699,136 +654,10 @@ async fn fetch_dsh_digest_from_expanded_assets(
     Ok(parse_digest_from_expanded_assets(&body, expected_name))
 }
 
-/// 查询 GitHub 上最新 Harness 发行版信息。
-///
-/// 优先走 api.github.com（`/releases/latest` + `/commits/{tag}`），拿到可用的 tag、
-/// 资产地址与可信 SHA-256 摘要。API 限流/网络失败时**不整体中断**：
-/// - tag 兜底用 releases.atom（github.com，不受未认证限流约束）；
-/// - commit 兜底用 tag 内嵌 build-id；
-/// - 资产 URL 由平台确定性推导；
-/// - digest 置 `None`（仅可提示、不可自动重装，重装时重取摘要或安全中止）。
-///
-/// 修复前：api.github.com 一限流 `fetch_latest_dsh_pkg_info` 直接返回 Err，
-/// `check_dsh_update` 静默跳过，导致上游 rc.8 发布后桌面端迟迟不出现更新提示。
-pub async fn fetch_latest_dsh_pkg_info() -> Result<LatestDshPkg, String> {
-    let client = github_client()?;
-    let expected_name = config::get_dsh_download_url()?
-        .rsplit('/')
-        .next()
-        .ok_or_else(|| "Missing DSH asset filename".to_string())?
-        .to_string();
-
-    // 1. 首选 GitHub API 拉最新 release（含 tag + 资产 + 可信摘要）
-    let api_release = match fetch_releases_latest(&client).await {
-        Ok(release) => Some(release),
-        Err(e) => {
-            // 限流冷却期内不重复打 403 警告（进入冷却时已提示一次），静默走兜底
-            if crate::service::download::github_api::rate_limited() {
-                log::debug!(
-                    "GitHub API latest release unavailable (rate-limited), using fallback sources: {e}"
-                );
-            } else {
-                log::warn!(
-                    "GitHub API latest release unavailable ({}), falling back to atom feed",
-                    e
-                );
-            }
-            None
-        }
-    };
-
-    // 2. tag：优先 API，失败则从 releases.atom 兜底
-    let tag_name = match &api_release {
-        Some(release) => release
-            .get("tag_name")
-            .and_then(|v| v.as_str())
-            .ok_or_else(|| "Missing tag_name in latest release response".to_string())?
-            .to_string(),
-        None => fetch_latest_dsh_tag_from_atom().await?,
-    };
-
-    // 3. commit：优先 API /commits/{tag}，失败用 tag 内嵌 build-id 兜底
-    let commit = match fetch_tag_commit(&client, &tag_name).await {
-        Ok(sha) => sha,
-        Err(e) => {
-            if crate::service::download::github_api::rate_limited() {
-                log::debug!(
-                    "GitHub API commit resolution rate-limited, using build-id fallback"
-                );
-            } else {
-                log::warn!(
-                    "Failed to resolve commit for tag {} ({}), using build-id fallback",
-                    tag_name,
-                    e
-                );
-            }
-            commit_fallback_from_tag(&tag_name)
-        }
-    };
-
-    // 4. 资产 URL 与摘要：仅 API 可达时资产/摘要可信；否则 URL 平台确定性回退、digest=None
-    let (asset_url, mut digest) = match api_release.as_ref() {
-        Some(release) => {
-            let asset = release.get("assets").and_then(|value| value.as_array()).and_then(
-                |assets| {
-                    assets.iter().find(|asset| {
-                        asset.get("name").and_then(|value| value.as_str())
-                            == Some(expected_name.as_str())
-                    })
-                },
-            );
-            let asset_url = asset
-                .and_then(|a| a.get("browser_download_url").and_then(|v| v.as_str()))
-                .map(|u| u.to_string())
-                .unwrap_or_else(|| config::get_dsh_download_url().unwrap_or_default());
-            let digest = asset
-                .and_then(|a| a.get("digest").and_then(|v| v.as_str()))
-                .filter(|v| v.starts_with("sha256:"))
-                .map(|v| v.to_string());
-            (asset_url, digest)
-        }
-        None => (config::get_dsh_download_url()?, None),
-    };
-
-    // 4b. API 限流/不可用导致取不到可信摘要时，改从 expanded_assets HTML
-    // （github.com，非 api.github.com，不受 403 限流）解析作者填写的 sha256，
-    // 保证完整性校验不因 api.github.com 限流而失效、更新不被卡死。
-    if digest.is_none() {
-        match fetch_dsh_digest_from_expanded_assets(&client, &tag_name, &expected_name).await {
-            Ok(Some(d)) => {
-                log::info!(
-                    "Trusted digest unavailable from GitHub API, recovered from release HTML for {}",
-                    expected_name
-                );
-                digest = Some(d);
-            }
-            Ok(None) => {
-                log::warn!(
-                    "No digest found in release HTML for {} (tag {})",
-                    expected_name,
-                    tag_name
-                );
-            }
-            Err(e) => {
-                log::warn!("Failed to fetch digest from release HTML: {}", e);
-            }
-        }
-    }
-
-    Ok(LatestDshPkg {
-        tag: tag_name,
-        commit,
-        asset_url,
-        digest,
-    })
-}
-
 /// 拉取指定 tag 的发行版信息（资产 URL + 可信摘要），供核心面板按版本下载。
 ///
-/// 与 `fetch_latest_dsh_pkg_info` 同源策略：优先走 api.github.com
-/// （`/releases/tags/{tag}` 拿资产与摘要），失败时资产 URL 平台确定性推导
-/// （latest 地址的 tag 位替换）、摘要走 expanded_assets HTML；digest 仍取不到
-/// 则置 `None`，调用方据此安全中止下载（沿用 DSH_INTEGRITY_UNAVAILABLE 设计）。
+/// 通过 api.github.com 的 `/releases/tags/{tag}` 读取资产与摘要；摘要缺失时
+/// 从 expanded_assets HTML 恢复。仍取不到时置 `None`，调用方安全中止下载。
 pub async fn fetch_dsh_pkg_asset(tag: &str) -> Result<LatestDshPkg, String> {
     let client = github_client()?;
     let expected_name = config::get_dsh_download_url()?
@@ -838,22 +667,25 @@ pub async fn fetch_dsh_pkg_asset(tag: &str) -> Result<LatestDshPkg, String> {
         .to_string();
 
     // 1. 优先 API 拉该 tag 的 release（含资产 + 可信摘要）
-    let release = github_api_get(&client, &format!("{DSH_PKG_GITHUB_API}/releases/tags/{tag}"))
-        .await
-        .map_err(|e| format!("Release {tag} request failed: {e}"))?;
+    let release = github_api_get(
+        &client,
+        &format!("{DSH_PKG_GITHUB_API}/releases/tags/{tag}"),
+    )
+    .await
+    .map_err(|e| format!("Release {tag} request failed: {e}"))?;
     let json: serde_json::Value = release
         .json()
         .await
         .map_err(|e| format!("Failed to parse release {tag} response: {e}"))?;
 
-    let asset = json.get("assets").and_then(|value| value.as_array()).and_then(
-        |assets| {
+    let asset = json
+        .get("assets")
+        .and_then(|value| value.as_array())
+        .and_then(|assets| {
             assets.iter().find(|asset| {
-                asset.get("name").and_then(|value| value.as_str())
-                    == Some(expected_name.as_str())
+                asset.get("name").and_then(|value| value.as_str()) == Some(expected_name.as_str())
             })
-        },
-    );
+        });
     let asset_url = asset
         .and_then(|a| a.get("browser_download_url").and_then(|v| v.as_str()))
         .map(|u| u.to_string())
@@ -1022,7 +854,10 @@ mod tests {
         // 尚未开始且总长未知也不产生 NaN
         assert_eq!(download_progress_percent(0, 0), -1.0);
         // 数值绝对不出现非有限值
-        for pct in [download_progress_percent(50, 0), download_progress_percent(0, 0)] {
+        for pct in [
+            download_progress_percent(50, 0),
+            download_progress_percent(0, 0),
+        ] {
             assert!(pct.is_finite(), "progress must be finite, got {pct}");
         }
     }
@@ -1043,7 +878,9 @@ mod tests {
         assert!(validate_download_url("https://example.com/file.zip").is_err());
         // 国内镜像源（含 npmmirror 302 后的最终落地域名）
         assert!(validate_download_url("https://npmmirror.com/mirrors/node/v22/file.zip").is_ok());
-        assert!(validate_download_url("https://cdn.npmmirror.com/binaries/node/v22/file.zip").is_ok());
+        assert!(
+            validate_download_url("https://cdn.npmmirror.com/binaries/node/v22/file.zip").is_ok()
+        );
         assert!(validate_download_url("https://registry.npmmirror.com/pnpm/-/pnpm.tgz").is_ok());
         assert!(validate_download_url(
             "https://ghfast.top/https://github.com/dsh-tauri-desk/deepseek-harness-pkg/releases/latest/download/deepseek-harness-pkg-windows.zip"
@@ -1081,7 +918,10 @@ mod tests {
         commit_staged_install(&staging, &dest, &backup)
             .await
             .expect("recover and commit");
-        assert_eq!(fs::read_to_string(dest.join("version.txt")).unwrap(), "next");
+        assert_eq!(
+            fs::read_to_string(dest.join("version.txt")).unwrap(),
+            "next"
+        );
         assert!(!backup.exists());
         fs::remove_dir_all(root).ok();
     }
@@ -1112,8 +952,7 @@ mod tests {
         let html = concat!(
             "…/deepseek-harness-pkg-windows.zip…<span>sha256:4d5416766eb4a66e81b83532abeea64de7e7e2e0bac69a4f0c0508e1d91936c0</span>",
         );
-        let got =
-            parse_digest_from_expanded_assets(html, "deepseek-harness-pkg-windows.zip");
+        let got = parse_digest_from_expanded_assets(html, "deepseek-harness-pkg-windows.zip");
         assert_eq!(
             got.as_deref(),
             Some("sha256:4d5416766eb4a66e81b83532abeea64de7e7e2e0bac69a4f0c0508e1d91936c0")
@@ -1125,7 +964,10 @@ mod tests {
         );
         // 摘要缺失 → None
         assert_eq!(
-            parse_digest_from_expanded_assets("<p>no digest here</p>", "deepseek-harness-pkg-windows.zip"),
+            parse_digest_from_expanded_assets(
+                "<p>no digest here</p>",
+                "deepseek-harness-pkg-windows.zip"
+            ),
             None
         );
     }

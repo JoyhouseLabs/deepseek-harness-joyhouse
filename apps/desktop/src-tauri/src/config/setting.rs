@@ -31,19 +31,23 @@ pub struct Setting {
     /// 幂等标记：迁移成功并删除旧目录后置位，避免重复合并。
     #[serde(default)]
     pub dsh_home_migrated: bool,
-    /// 当前使用的档案 id（`$DSH_HOME/profiles/<id>`，默认 web）。
+    /// 当前使用的档案 id（`$DSH_HOME/profiles/<id>`，默认 joyhouse）。
     /// 桌面端启动服务与插件管理都以它为准（见 service::profile）。
     #[serde(default = "default_active_profile")]
     pub active_profile: String,
+    /// 是否已把旧桌面产品的一次性默认档案迁移到 JoyHouse。
+    /// 迁移完成后用户再次手动切换 profile 时不再强制覆盖其选择。
+    #[serde(default)]
+    pub product_profile_migrated: bool,
     /// 活动核心的显式选择：`Some("local")` = 用户 CLI 安装的本地核心，
     /// `Some("app")` = 桌面端预打包核心；`None` = 自动（本地核心存在时优先）。
     #[serde(default)]
     pub active_core: Option<String>,
 }
 
-/// 默认档案：桌面端内置的 web 档案
+/// 默认档案：桌面端托管的 JoyHouse 产品档案
 fn default_active_profile() -> String {
-    "web".to_string()
+    super::MANAGED_PROFILE_ID.to_string()
 }
 
 /// 命令行集成默认开启（开发者工具场景，安装完成即可用）
@@ -74,6 +78,7 @@ impl Default for Setting {
             preset_hash: None,
             dsh_home_migrated: false,
             active_profile: default_active_profile(),
+            product_profile_migrated: false,
             active_core: None,
         }
     }

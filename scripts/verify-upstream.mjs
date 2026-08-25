@@ -46,6 +46,23 @@ assert.match(gitlink, new RegExp(`^160000 ${metadata.source.commit} 0\\t`))
 assert.equal(plugin.name, metadata.product.plugin)
 assert.equal(plugin.version, metadata.product.version)
 
+assert.equal(metadata.runtime.release.repository, 'https://github.com/dsh-tauri-desk/deepseek-harness-pkg')
+assert.equal(
+  metadata.runtime.release.tag.match(/^dsh-(.+)-\d+$/)?.[1],
+  metadata.runtime.version,
+  'runtime release tag must match the pinned DSH version',
+)
+assert.match(metadata.runtime.release.commit, /^[0-9a-f]{40}$/)
+assert.deepEqual(Object.keys(metadata.runtime.release.assets).sort(), [
+  'deepseek-harness-pkg-linux.zip',
+  'deepseek-harness-pkg-macos-arm64.zip',
+  'deepseek-harness-pkg-macos-x64.zip',
+  'deepseek-harness-pkg-windows.zip',
+])
+for (const digest of Object.values(metadata.runtime.release.assets)) {
+  assert.match(digest, /^sha256:[0-9a-f]{64}$/)
+}
+
 const dshPeers = [
   '@deepseek-ai/dsh-client-runtime',
   '@deepseek-ai/dsh-client-ui-layout',

@@ -6,8 +6,8 @@ use tauri::{AppHandle, Manager, Runtime};
 
 use super::constants::*;
 use super::format::get_dsh_service_url;
-use super::{detect_region, Region};
 use super::utils::search_node_binary;
+use super::{detect_region, Region};
 
 /// 获取 App Data 基础目录
 pub fn get_base_dir<R: Runtime>(app_handle: &AppHandle<R>) -> PathBuf {
@@ -38,18 +38,18 @@ pub fn get_node_download_url() -> Result<String, String> {
         _ => return Err(format!("Unsupported platform: {} {}", os, arch)),
     };
 
-    Ok(format!("{}/{}/{}", node_base_url(detect_region()), NODE_VERSION, filename))
+    Ok(format!(
+        "{}/{}/{}",
+        node_base_url(detect_region()),
+        NODE_VERSION,
+        filename
+    ))
 }
 
 /// 打包的 DeepSeek Harness 发行版下载前缀：恒为 GitHub Release 官方直连，
 /// 作为首选下载源（镜像 ghfast.top 中转不稳定，仅作官方失败后的兜底）。
 fn dsh_core_base_url() -> &'static str {
     DSH_CORE_URL
-}
-
-/// 打包的 DeepSeek Harness 发行版镜像下载前缀（ghfast.top 中转 GitHub Release）
-fn dsh_mirror_base_url() -> &'static str {
-    DSH_MIRROR_CORE_URL
 }
 
 /// Harness 发行版资产文件名（按平台与架构）
@@ -75,17 +75,6 @@ pub fn get_dsh_download_url() -> Result<String, String> {
     ))
 }
 
-/// 打包的 DeepSeek Harness 发行版下载地址列表（按顺序依次尝试）：
-/// GitHub 官方直连 → ghfast.top 镜像兜底。官方直连失败时由下载层自动
-/// 切换镜像并告知用户，避免 ghfast.top 不稳定导致首次安装失败。
-pub fn get_dsh_download_urls() -> Result<Vec<String>, String> {
-    let filename = dsh_pkg_asset_filename()?;
-    Ok(vec![
-        format!("{}{}", dsh_core_base_url(), filename),
-        format!("{}{}", dsh_mirror_base_url(), filename),
-    ])
-}
-
 /// 为任意 GitHub Release 资产 URL 生成 ghfast.top 镜像兜底地址
 /// （透传原 URL，下载内容一致，仍可做 SHA-256 完整性校验）。
 pub fn mirror_download_url(asset_url: &str) -> String {
@@ -98,8 +87,10 @@ pub fn mirror_download_url(asset_url: &str) -> String {
 /// `releases/download/<tag>/`，镜像/直连与平台文件名逻辑与最新版完全一致
 /// （GitHub 的 tag 下载路径是固定的 release 资产地址，可被确定性推导）。
 pub fn get_dsh_download_url_for_tag(tag: &str) -> Result<String, String> {
-    let base = dsh_core_base_url()
-        .replace("releases/latest/download/", &format!("releases/download/{tag}/"));
+    let base = dsh_core_base_url().replace(
+        "releases/latest/download/",
+        &format!("releases/download/{tag}/"),
+    );
     Ok(format!("{}{}", base, dsh_pkg_asset_filename()?))
 }
 
@@ -164,7 +155,10 @@ fn node_version_output(node: &Path) -> Option<std::process::Output> {
     }
     #[cfg(not(windows))]
     {
-        std::process::Command::new(node).arg("--version").output().ok()
+        std::process::Command::new(node)
+            .arg("--version")
+            .output()
+            .ok()
     }
 }
 
@@ -221,7 +215,9 @@ pub fn get_node_install_path(app_handle: &tauri::AppHandle) -> PathBuf {
 
 /// Harness 发行版安装目录
 pub fn get_dsh_install_path<R: Runtime>(app_handle: &AppHandle<R>) -> PathBuf {
-    get_base_dir(app_handle).join("dependencies").join(DSH_CORE_DIR)
+    get_base_dir(app_handle)
+        .join("dependencies")
+        .join(DSH_CORE_DIR)
 }
 
 /// dsh CLI 入口
@@ -231,7 +227,9 @@ pub fn get_dsh_binary_path<R: Runtime>(app_handle: &AppHandle<R>) -> PathBuf {
 
 /// pnpm 安装目录
 pub fn get_pnpm_install_path<R: Runtime>(app_handle: &AppHandle<R>) -> PathBuf {
-    get_base_dir(app_handle).join("dependencies").join(PNPM_CORE_DIR)
+    get_base_dir(app_handle)
+        .join("dependencies")
+        .join(PNPM_CORE_DIR)
 }
 
 /// 捆绑 pnpm CLI 入口（纯 JS 发行，用 node 运行）
@@ -249,7 +247,11 @@ fn pnpm_base_url(region: Region) -> &'static str {
 
 /// pnpm 下载地址（纯 JS 发行，全平台同一 URL）
 pub fn get_pnpm_download_url() -> String {
-    format!("{}pnpm-{}.tgz", pnpm_base_url(detect_region()), PNPM_VERSION)
+    format!(
+        "{}pnpm-{}.tgz",
+        pnpm_base_url(detect_region()),
+        PNPM_VERSION
+    )
 }
 
 /// Harness 发行版清单路径
@@ -369,7 +371,11 @@ pub fn get_dsh_version<R: Runtime>(app_handle: &AppHandle<R>) -> Option<String> 
         .get("dependencies")
         .and_then(|deps| deps.get("@deepseek-ai/dsh"))
         .and_then(|value| value.as_str())
-        .map(|value| value.trim_start_matches(['^', '~', '=', '>', '<']).to_string())
+        .map(|value| {
+            value
+                .trim_start_matches(['^', '~', '=', '>', '<'])
+                .to_string()
+        })
 }
 
 /// 侧边栏展示的运行时/版本/诊断信息
@@ -408,18 +414,6 @@ mod tests {
     fn node_base_url_switches_on_region() {
         assert_eq!(node_base_url(Region::Overseas), NODE_BASE_URL);
         assert_eq!(node_base_url(Region::Domestic), NODE_MIRROR_BASE_URL);
-    }
-
-    #[test]
-    fn dsh_download_urls_prefer_official_then_mirror() {
-        // 无论哪个地域，首选源都是 GitHub 官方直连；镜像仅作兜底
-        let urls = get_dsh_download_urls().expect("dsh urls");
-        assert_eq!(urls.len(), 2);
-        assert!(urls[0].starts_with(DSH_CORE_URL), "first source must be official GitHub: {}", urls[0]);
-        assert!(urls[1].starts_with(DSH_MIRROR_PREFIX), "fallback must be ghfast mirror: {}", urls[1]);
-        // 两个源的文件名一致（镜像只是换前缀，解压类型判定不受影响）
-        let name = |u: &str| u.rsplit('/').next().unwrap_or("").to_string();
-        assert_eq!(name(&urls[0]), name(&urls[1]));
     }
 
     #[test]

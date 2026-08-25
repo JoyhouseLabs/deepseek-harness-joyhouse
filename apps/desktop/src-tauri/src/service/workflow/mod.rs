@@ -43,14 +43,18 @@ fn owned_process_lock() -> &'static Mutex<Option<OwnedProcess>> {
 /// 记录新持有的 Harness 根进程（Unix，启动成功后调用）。
 #[cfg(not(windows))]
 fn set_owned_process(pid: u32) {
-    let mut guard = owned_process_lock().lock().unwrap_or_else(|e| e.into_inner());
+    let mut guard = owned_process_lock()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
     *guard = Some(OwnedProcess { pid });
 }
 
 /// 若调用方 owns 该进程（Windows 额外存句柄），记录之。
 #[cfg(windows)]
 fn set_owned_process_with_handle(pid: u32, handle: usize) {
-    let mut guard = owned_process_lock().lock().unwrap_or_else(|e| e.into_inner());
+    let mut guard = owned_process_lock()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
     *guard = Some(OwnedProcess { pid, handle });
 }
 
@@ -69,7 +73,9 @@ fn take_owned_process() -> Option<OwnedProcess> {
 /// 属于自己那一条登记，绝不误取/误清「刚启动的新进程」的登记——否则会把它
 /// 当作已退出而错误回落 Status，并把新进程的句柄误关（WARN-6 合并引入的回退）。
 fn take_owned_process_if(pid: u32) -> Option<OwnedProcess> {
-    let mut guard = owned_process_lock().lock().unwrap_or_else(|e| e.into_inner());
+    let mut guard = owned_process_lock()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
     take_owned_process_if_matching(&mut guard, pid)
 }
 
@@ -356,7 +362,9 @@ pub fn sweep_orphan_harness(app_handle: &tauri::AppHandle) {
     // 结束，随后的 PID/端口双重确认自然落空，仅清理陈旧标记。
     terminate_stale_harness_processes(app_handle);
     let pid_file = harness_pid_path(app_handle);
-    let Ok(text) = fs::read_to_string(&pid_file) else { return; };
+    let Ok(text) = fs::read_to_string(&pid_file) else {
+        return;
+    };
     let mut lines = text.lines();
     let (Some(pid), Some(port)) = (
         lines.next().and_then(|l| l.trim().parse::<u32>().ok()),
@@ -471,7 +479,9 @@ fn relaunch_via_shell_escape(app_handle: &tauri::AppHandle) {
             std::process::exit(0);
         }
         Err(e) => {
-            log::warn!("RedirectionGuard(448) detected but explorer spawn failed ({e}), falling back");
+            log::warn!(
+                "RedirectionGuard(448) detected but explorer spawn failed ({e}), falling back"
+            );
         }
     }
 }
@@ -540,20 +550,30 @@ pub async fn restart(app_handle: tauri::AppHandle) -> Result<(), String> {
 
 /// 启动 Harness 服务进程
 pub async fn launch(app_handle: tauri::AppHandle) -> Result<(), String> {
-    let mut setting = config::get_store_dat_setting(&app_handle);
     let node_binary_path = config::get_node_binary_path(&app_handle);
-    // 活动核心的 dsh 入口（本地核心优先，未检测到走预打包）
-    let dsh_binary_path = crate::service::core::active_dsh_binary(&app_handle);
+    // 先用当前选择做最低限度存在性检查；产品自愈可能执行一次性 profile 迁移，
+    // 因此完成后会重新解析真正的活动核心入口。
+    let initial_dsh_binary_path = crate::service::core::active_dsh_binary(&app_handle);
 
     log::debug!("Checking Node.js path: {:?}", node_binary_path);
     if !node_binary_path.exists() {
         log::error!("Node.js not installed");
         return Err("NODE_NOT_FOUND: Node.js not installed".to_string());
     }
-    log::debug!("Checking Harness path: {:?}", dsh_binary_path);
-    if !dsh_binary_path.exists() {
+    log::debug!("Checking Harness path: {:?}", initial_dsh_binary_path);
+    if !initial_dsh_binary_path.exists() {
         log::error!("Harness not installed");
         return Err("HARNESS_NOT_FOUND: Harness not installed".to_string());
+    }
+
+    crate::service::product::ensure(&app_handle).await?;
+    crate::service::product::validate_runtime(&app_handle)?;
+    // 产品自愈可能完成一次性 profile 迁移；后续若因端口变化回写设置，必须使用
+    // 迁移后的最新值，避免用 launch 入口处的旧快照覆盖迁移标记与 active_profile。
+    let mut setting = config::get_store_dat_setting(&app_handle);
+    let dsh_binary_path = crate::service::core::active_dsh_binary(&app_handle);
+    if !dsh_binary_path.exists() {
+        return Err("HARNESS_NOT_FOUND: managed DSH core is missing".to_string());
     }
 
     // 避免重复启动（配合启动守卫，确保并发调用只拉起一个进程）
@@ -819,7 +839,7 @@ pub fn stop_on_exit(app_handle: tauri::AppHandle, _port: u16) {
 /// Node/pnpm 或全部任务被跳过时返回 false，供调用方决定是否重启页面。
 pub async fn install(
     app_handle: &tauri::AppHandle,
-    mut dsh_latest: Option<download::LatestDshPkg>,
+    dsh_release: download::LatestDshPkg,
 ) -> Result<bool, String> {
     log::info!("Starting installation process");
     // dsh 任务（index==1）实际下载解压时置 true
@@ -867,20 +887,18 @@ pub async fn install(
         // 同一 git commit（record_commit 不变），只比 commit 会把 rc.8 之于
         // rc.7 误判为"已最新"而跳过下载——日志表现为"All installation tasks
         // completed"但实际什么都没下载，重启后仍是旧版，且前端丢掉更新提示。
-        let outdated = index == 1
-            && dsh_latest.as_ref().is_some_and(|info| {
-                let installed_version = config::get_dsh_version(app_handle);
-                let latest_version = download::parse_version_from_tag(&info.tag);
-                // 版本号可解析且不同 → 必须更新；版本不可解析时退回 commit 比对
-                let version_differs =
-                    match (installed_version.as_deref(), latest_version.as_deref()) {
-                        (Some(a), Some(b)) => a != b,
-                        _ => false,
-                    };
-                version_differs
-                    || config::get_dsh_pkg_commit(app_handle).as_deref()
-                        != Some(info.commit.as_str())
-            });
+        let outdated = index == 1 && {
+            let installed_version = config::get_dsh_version(app_handle);
+            let latest_version = download::parse_version_from_tag(&dsh_release.tag);
+            // 版本号可解析且不同 → 必须更新；版本不可解析时退回 commit 比对
+            let version_differs = match (installed_version.as_deref(), latest_version.as_deref()) {
+                (Some(a), Some(b)) => a != b,
+                _ => false,
+            };
+            version_differs
+                || config::get_dsh_pkg_commit(app_handle).as_deref()
+                    != Some(dsh_release.commit.as_str())
+        };
         if task.check_installed(app_handle) && !outdated {
             log::debug!(
                 "Task {} already installed and up to date, skipping",
@@ -907,7 +925,10 @@ pub async fn install(
         // dsh 核心默认先走 GitHub 官方直连，失败自动切换 ghfast.top 镜像兜底
         // （下载层会在界面上告知用户）；其余任务保持单一官方源。
         let (urls, name) = if index == 1 {
-            let urls = config::get_dsh_download_urls()?;
+            let urls = vec![
+                dsh_release.asset_url.clone(),
+                config::mirror_download_url(&dsh_release.asset_url),
+            ];
             let name = urls
                 .first()
                 .and_then(|u| u.rsplit('/').next())
@@ -929,43 +950,11 @@ pub async fn install(
         let expected_digest = match index {
             0 => download::fetch_node_sha256(task.get_download_url()?.as_str()).await?,
             1 => {
-                // dsh 的 SHA-256 digest 只能来自 GitHub release asset 元数据
-                // （安全设计，见 dsh_INTEGRITY_UNAVAILABLE）。首次安装时该元数据
-                // 可能因 api.github.com 限流/网络抖动而缺失（mac 首次启动常见，
-                // issue #31），这里带退避重取，避免启动被瞬时失败卡死。
-                if dsh_latest.is_none() {
-                    for attempt in 0..3 {
-                        match download::fetch_latest_dsh_pkg_info().await {
-                            Ok(info) => {
-                                dsh_latest = Some(info);
-                                break;
-                            }
-                            Err(e) if attempt < 2 => {
-                                log::warn!(
-                                    "Retrying dsh release metadata fetch ({}/3), will retry: {}",
-                                    attempt + 1,
-                                    e
-                                );
-                                tokio::time::sleep(std::time::Duration::from_millis(
-                                    500 * (attempt as u64 + 1),
-                                ))
-                                .await;
-                            }
-                            Err(e) => {
-                                return Err(format!(
-                                    "DSH_INTEGRITY_UNAVAILABLE: 无法获取 Harness 发行版的完整性校验信息（{}），请检查网络后重试",
-                                    e
-                                ));
-                            }
-                        }
-                    }
-                }
-                dsh_latest
-                    .as_ref()
-                    .and_then(|info| info.digest.clone())
-                    .ok_or_else(|| {
-                        "DSH_INTEGRITY_UNAVAILABLE: trusted release digest is required".to_string()
-                    })?
+                // JoyHouse 的 release 摘要随应用清单签名分发；缺失时硬失败，
+                // 绝不临时查询 `latest` 或接受无法验证的下载。
+                dsh_release.digest.clone().ok_or_else(|| {
+                    "DSH_INTEGRITY_UNAVAILABLE: trusted release digest is required".to_string()
+                })?
             }
             2 => config::PNPM_SHA256.to_string(),
             _ => return Err("INSTALL_TASK_INVALID: unknown install task".to_string()),
@@ -988,10 +977,8 @@ pub async fn install(
         // 记录本次安装对应的 release tag 与 commit，供下次启动比对
         if index == 1 {
             dsh_updated = true;
-            if let Some(info) = &dsh_latest {
-                config::set_dsh_pkg_commit(app_handle, info.commit.clone());
-                config::set_dsh_pkg_tag(app_handle, info.tag.clone());
-            }
+            config::set_dsh_pkg_commit(app_handle, dsh_release.commit.clone());
+            config::set_dsh_pkg_tag(app_handle, dsh_release.tag.clone());
         }
     }
 
