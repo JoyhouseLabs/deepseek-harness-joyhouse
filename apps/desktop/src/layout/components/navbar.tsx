@@ -178,7 +178,8 @@ export function Navbar({ iframeRef }: NavbarProps) {
     }
     catch (err) {
       console.warn('[Navbar] check update failed:', err)
-      toast(t('update.check_failed'), { variant: 'danger' })
+      const disabled = String(err).includes('UPDATE_DISABLED')
+      toast(t(disabled ? 'update.disabled' : 'update.check_failed'), { variant: disabled ? 'default' : 'danger' })
     }
   }
 

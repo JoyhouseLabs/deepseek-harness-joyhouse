@@ -27,10 +27,15 @@ test('one package owns the JoyHouse Host, Client, and bundle faces', async () =>
 
 test('P0 contributes through a documented sidebar slot', async () => {
   const client = await text('packages/joyhouse-dsh-workbench/src/client/index.ts')
+  const workbench = await text('packages/joyhouse-dsh-workbench/src/client/workbench-action.tsx')
   const packagePatch = await text('packages/joyhouse-dsh-workbench/cordis.patch.yml')
 
   assert.match(client, /ctx\.slots\.inject\('sidebar\.footer\.action'/)
   assert.match(client, /id: 'joyhouse-workbench'/)
+  assert.match(workbench, /JOYHOUSE · PERSONAL AGENT OS/)
+  assert.match(workbench, /role="dialog"/)
+  assert.match(workbench, /aria-modal="true"/)
+  assert.match(workbench, /event\.key === 'Escape'/)
   assert.match(packagePatch, /- insert:/)
   assert.doesNotMatch(packagePatch, /disabled:/)
 })
@@ -42,6 +47,10 @@ test('source and runtime pins remain independently explicit', async () => {
   assert.equal(typeof metadata.source.version, 'string')
   assert.equal(metadata.runtime.package, '@deepseek-ai/dsh')
   assert.equal(typeof metadata.runtime.version, 'string')
+  assert.match(metadata.runtime.release.commit, /^[0-9a-f]{40}$/)
+  assert.equal(Object.keys(metadata.runtime.release.assets).length, 4)
+  for (const digest of Object.values(metadata.runtime.release.assets))
+    assert.match(digest, /^sha256:[0-9a-f]{64}$/)
 })
 
 test('the managed desktop profile composes official features before JoyHouse UI', async () => {

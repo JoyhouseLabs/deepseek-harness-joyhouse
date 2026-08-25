@@ -6,8 +6,8 @@
 
 use std::time::Duration;
 
+use super::release_repo_url;
 use super::version::{current_version, is_newer, pick_asset};
-use super::REPO_URL;
 
 /// 最新可用发布信息（仅在有更新且匹配到当前平台安装包时才有意义）
 #[derive(Debug, Clone)]
@@ -26,7 +26,7 @@ pub(super) struct LatestRelease {
 /// 构造带统一 UA 的 HTTP 客户端（并发小、超时短）。
 fn http_client() -> Result<reqwest::Client, String> {
     reqwest::Client::builder()
-        .user_agent("deepseek-harness-desktop")
+        .user_agent("joyhouse-desktop")
         .timeout(Duration::from_secs(5))
         .build()
         .map_err(|e| format!("UPDATE_CLIENT: {e}"))
@@ -43,8 +43,10 @@ fn find_token<'a>(s: &'a str, marker: &str, end_marker: &str) -> Option<&'a str>
 ///
 /// 不走 api.github.com，故不受未认证限流约束。
 pub(super) async fn fetch_latest_meta() -> Result<(String, String), String> {
+    let repo_url = release_repo_url()?
+        .ok_or_else(|| "UPDATE_DISABLED: JOYHOUSE_RELEASE_REPO is not configured".to_string())?;
     let body = http_client()?
-        .get(format!("{REPO_URL}/releases.atom"))
+        .get(format!("{repo_url}/releases.atom"))
         .send()
         .await
         .map_err(|e| format!("UPDATE_ATOM: {e}"))?
@@ -75,7 +77,10 @@ fn extract_asset_names(html: &str, tag: &str) -> Vec<String> {
     let mut start = 0;
     while let Some(pos) = html[start..].find(&needle) {
         let after = start + pos + needle.len();
-        let end = html[after..].find('"').map(|e| after + e).unwrap_or(html.len());
+        let end = html[after..]
+            .find('"')
+            .map(|e| after + e)
+            .unwrap_or(html.len());
         names.push(html[after..end].to_string());
         start = end;
     }
@@ -113,8 +118,10 @@ fn parse_digest_from_expanded_assets(body: &str, expected_name: &str) -> Option<
 /// 第一个能解析出摘要的资产」，否则会把别的资产的摘要套到当前平台安装包上，
 /// 导致完整性校验必然失败（见 `fetch_latest_release`）。
 async fn fetch_expanded_assets(tag: &str) -> Result<(Vec<String>, String), String> {
+    let repo_url = release_repo_url()?
+        .ok_or_else(|| "UPDATE_DISABLED: JOYHOUSE_RELEASE_REPO is not configured".to_string())?;
     let body = http_client()?
-        .get(format!("{REPO_URL}/releases/expanded_assets/{tag}"))
+        .get(format!("{repo_url}/releases/expanded_assets/{tag}"))
         .send()
         .await
         .map_err(|e| format!("UPDATE_ASSETS: {e}"))?
@@ -132,6 +139,8 @@ async fn fetch_expanded_assets(tag: &str) -> Result<(Vec<String>, String), Strin
 /// 返回 `Ok(Some(LatestRelease))` 表示有更新且匹配到当前平台安装包；
 /// `Ok(None)` 表示无更新（或未匹配到资产）。网络失败返回 Err。
 pub(super) async fn fetch_latest_release() -> Result<Option<LatestRelease>, String> {
+    let repo_url = release_repo_url()?
+        .ok_or_else(|| "UPDATE_DISABLED: JOYHOUSE_RELEASE_REPO is not configured".to_string())?;
     let (tag, published_at) = fetch_latest_meta().await?;
     let version = tag.trim_start_matches('v').to_string();
     if !is_newer(&version, &current_version()) {
@@ -158,7 +167,7 @@ pub(super) async fn fetch_latest_release() -> Result<Option<LatestRelease>, Stri
     );
 
     // 下载地址由 tag + 资产名直接构造，无需 API
-    let url = format!("{REPO_URL}/releases/download/{tag}/{asset_name}");
+    let url = format!("{repo_url}/releases/download/{tag}/{asset_name}");
     Ok(Some(LatestRelease {
         version,
         tag,
@@ -178,7 +187,10 @@ mod tests {
         let s = r#"<link rel="alternate" href="https://github.com/x/releases/tag/v0.6.6"/>"#;
         assert_eq!(find_token(s, "releases/tag/", "\""), Some("v0.6.6"));
         let s2 = "<updated>2026-08-19T09:27:38Z</updated>";
-        assert_eq!(find_token(s2, "<updated>", "</updated>"), Some("2026-08-19T09:27:38Z"));
+        assert_eq!(
+            find_token(s2, "<updated>", "</updated>"),
+            Some("2026-08-19T09:27:38Z")
+        );
         assert_eq!(find_token("no marker", "releases/tag/", "\""), None);
     }
 
@@ -213,10 +225,7 @@ mod tests {
         let bad = r#"<td>app.dmg sha256:zz"#;
         assert!(parse_digest_from_expanded_assets(bad, "app.dmg").is_none());
         // 多字节内容前移后仍能解析（切片边界安全）
-        let unicode = format!(
-            "中文说明app.dmg{}更多内容",
-            hex
-        );
+        let unicode = format!("中文说明app.dmg{}更多内容", hex);
         assert!(parse_digest_from_expanded_assets(&unicode, "app.dmg").is_some());
     }
 
