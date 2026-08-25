@@ -5,6 +5,7 @@
   "private": true,
   "description": "JoyHouse desktop application powered by DeepSeek Harness",
   "scripts": {
+    "prepare:product": "pnpm --dir ../.. desktop:prepare",
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",

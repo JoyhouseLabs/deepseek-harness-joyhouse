@@ -15,6 +15,14 @@ directory (the Tauri app-data dir for identifier
 
 No manual Node.js or pnpm installation is required.
 
+## JoyHouse product resources
+
+`joyhouse/product-manifest.json` and its referenced workbench tarball are generated
+from the repository pins by `pnpm desktop:prepare`. The desktop installer ships
+these files together: the manifest fixes the compatible DSH runtime and the
+tarball digest, while the tarball supplies JoyHouse's Host, Client, and bundle
+faces without resolving an unverified npm `latest` at runtime.
+
 ## `$DSH_HOME` — shared with the official Node.js install
 
 The user data directory (`$DSH_HOME`) used by the running `dsh` process follows

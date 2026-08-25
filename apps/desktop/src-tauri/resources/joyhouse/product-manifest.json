@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "profile": {
+    "id": "joyhouse",
+    "name": "dsh-profile-joyhouse",
+    "bundles": [
+      "@deepseek-ai/dsh-base",
+      "@deepseek-ai/dsh-web-app",
+      "@joyhouse/dsh-workbench"
+    ]
+  },
+  "source": {
+    "repository": "https://github.com/deepseek-ai/deepseek-harness.git",
+    "commit": "b150a551b8d465e31e418e1b2eaf5e79bbb7d28e",
+    "version": "0.1.1-rc.2"
+  },
+  "runtime": {
+    "package": "@deepseek-ai/dsh",
+    "version": "0.1.1-rc.2"
+  },
+  "plugin": {
+    "package": "@joyhouse/dsh-workbench",
+    "version": "0.1.0",
+    "artifact": "joyhouse-dsh-workbench-0.1.0.tgz",
+    "sha256": "14197615b84e1faf958001260f9cb935df3320397b74c76249e8e3434e6e9432"
+  }
+}
