@@ -1,5 +1,24 @@
 packages:
   - packages/*
+  - apps/desktop
+
+shellEmulator: true
+
+trustPolicy: no-downgrade
+trustPolicyIgnoreAfter: 525600
+
+patchedDependencies:
+  bumpp: apps/desktop/patches/bumpp.patch
+
+allowBuilds:
+  '@tailwindcss/oxide': true
+  esbuild: true
+
+peerDependencyRules:
+  allowedVersions:
+    react: '19'
+    react-dom: '19'
+    react-i18next: '17'
 
 catalog:
   '@deepseek-ai/cordis': 4.0.1

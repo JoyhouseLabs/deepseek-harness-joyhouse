@@ -9,13 +9,17 @@
     "node": "^22.19.0 || >=24.0.0"
   },
   "scripts": {
-    "build": "pnpm --filter @joyhouse/dsh-workbench build",
-    "typecheck": "pnpm --filter @joyhouse/dsh-workbench typecheck",
-    "test": "node --test scripts/*.test.mjs",
+    "build:workbench": "pnpm --filter @joyhouse/dsh-workbench build",
+    "build:desktop": "pnpm --filter @joyhouse/desktop build",
+    "build": "pnpm build:workbench && pnpm build:desktop",
+    "typecheck": "pnpm --filter @joyhouse/dsh-workbench typecheck && pnpm --filter @joyhouse/desktop typecheck",
+    "test": "node --test scripts/*.test.mjs && pnpm --filter @joyhouse/desktop test",
     "check:layout": "node scripts/verify-layout.mjs",
     "check:upstream": "node scripts/verify-upstream.mjs",
     "verify:artifacts": "node scripts/verify-artifacts.mjs",
     "check": "pnpm check:layout && pnpm check:upstream && pnpm build && pnpm verify:artifacts && pnpm typecheck && pnpm test",
+    "desktop:dev": "pnpm --filter @joyhouse/desktop tauri dev",
+    "desktop:check:rust": "cargo check --manifest-path apps/desktop/src-tauri/Cargo.toml && cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml",
     "upstream:pin": "node scripts/pin-upstream.mjs",
     "upstream:status": "node scripts/upstream-status.mjs"
   }

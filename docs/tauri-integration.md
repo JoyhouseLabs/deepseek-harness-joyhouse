@@ -1,6 +1,6 @@
 # Tauri integration boundary
 
-This document maps the next implementation phase onto the current adjacent `deepseek-harness-desktop` repository. It does not copy or modify that repository during the foundation phase.
+The former `deepseek-harness-desktop` repository has been imported with history at `apps/desktop`. This document owns the migration from its upstream-compatible Web launcher into the JoyHouse-managed product runtime.
 
 ## Target launch model
 

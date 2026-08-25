@@ -13,15 +13,16 @@ JoyHouse 桌面产品仓库，以锁定的 DeepSeek Harness（DSH）作为智能
 - `@joyhouse/dsh-workbench` 可在外层 pnpm 工作区独立构建，不修改或链接上游 workspace；
 - 同一个产品包声明 Host、Client 与 bundle 三个入口；
 - CI 和本地门禁会拒绝漂移的 submodule、依赖版本、包名或 profile 组合；
-- `apps/desktop/` 已保留为现有 Tauri 应用的历史迁移目标。
+- 现有 Tauri 应用及其完整 Git 历史已合并到 `apps/desktop/`；
+- 根 pnpm workspace 和 lockfile 同时管理产品插件与桌面前端。
 
-当前相邻的 `deepseek-harness-desktop` 仍是 Tauri 实现的来源。基础阶段不会复制、移动或删除该仓库，也不会清理相邻上游 checkout 中已有的 P0 实验改动。
+相邻的旧 `deepseek-harness-desktop` checkout 只保留为迁移来源，不再是新产品代码的事实源。相邻上游 checkout 中已有的 P0 实验改动仍未清理。
 
 ## 架构
 
 ```text
 deepseek-harness-joyhouse/
-├── apps/desktop/                         Tauri 生命周期与原生能力（迁移目标）
+├── apps/desktop/                         Tauri 生命周期与原生能力
 ├── packages/joyhouse-dsh-workbench/      JoyHouse DSH 产品插件
 │   ├── src/index.ts                      Host face
 │   ├── src/client/                       React Client face

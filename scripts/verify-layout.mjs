@@ -21,11 +21,18 @@ const integrationPatch = await text('integration/cordis.patch.yml')
 const profileManifest = await json('integration/profile.manifest.json')
 const packageTsconfig = await text('packages/joyhouse-dsh-workbench/tsconfig.json')
 const packageBuild = await text('packages/joyhouse-dsh-workbench/tsdown.config.ts')
-const desktopBoundary = await text('apps/desktop/README.md')
+const desktopManifest = await json('apps/desktop/package.json')
+const desktopInstructions = await text('apps/desktop/AGENTS.md')
 
 assert.equal(rootManifest.private, true, 'the product workspace must remain private')
 assert.equal(rootManifest.packageManager, 'pnpm@10.28.2')
-assert.deepEqual(workspace.match(/^  - (.+)$/gm), ['  - packages/*'], 'only product packages belong to the outer workspace')
+assert.equal(desktopManifest.name, '@joyhouse/desktop')
+assert.equal(desktopManifest.packageManager, undefined, 'the desktop must inherit the root package manager')
+assert.deepEqual(
+  workspace.match(/^  - (.+)$/gm),
+  ['  - packages/*', '  - apps/desktop'],
+  'only product packages and the desktop application belong to the outer workspace',
+)
 assert.doesNotMatch(workspace, /upstream|deepseek-harness/, 'the upstream pnpm workspace must remain isolated')
 
 assert.equal(metadata.source.path, 'upstream/deepseek-harness')
@@ -60,7 +67,6 @@ for (const standaloneConfig of [packageTsconfig, packageBuild]) {
   )
 }
 
-assert.match(desktopBoundary, /Tauri/)
-assert.match(desktopBoundary, /separate history-preserving migration/)
+assert.match(desktopInstructions, /Tauri 2/)
 
 console.log('layout verified: product workspace, plugin faces, and upstream boundary are isolated')
