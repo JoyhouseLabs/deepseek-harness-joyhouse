@@ -23,11 +23,28 @@ const packageTsconfig = await text('packages/joyhouse-dsh-workbench/tsconfig.jso
 const packageBuild = await text('packages/joyhouse-dsh-workbench/tsdown.config.ts')
 const desktopManifest = await json('apps/desktop/package.json')
 const desktopInstructions = await text('apps/desktop/AGENTS.md')
+const tauriConfig = await json('apps/desktop/src-tauri/tauri.conf.json')
+const desktopCargo = await text('apps/desktop/src-tauri/Cargo.toml')
+const desktopHtml = await text('apps/desktop/index.html')
+const desktopUpdater = await text('apps/desktop/src-tauri/src/service/update/mod.rs')
 
 assert.equal(rootManifest.private, true, 'the product workspace must remain private')
 assert.equal(rootManifest.packageManager, 'pnpm@10.28.2')
 assert.equal(desktopManifest.name, '@joyhouse/desktop')
+assert.equal(desktopManifest.version, rootManifest.version)
 assert.equal(desktopManifest.packageManager, undefined, 'the desktop must inherit the root package manager')
+assert.equal(tauriConfig.productName, 'JoyHouse Desktop')
+assert.equal(tauriConfig.version, rootManifest.version)
+assert.match(desktopCargo, /^name = "joyhouse-desktop"$/m)
+assert.match(desktopCargo, new RegExp(`^version = "${rootManifest.version.replaceAll('.', '\\.')}"$`, 'm'))
+assert.equal(
+  tauriConfig.identifier,
+  'io.github.hairyf.deepseek-harness-desktop',
+  'keep the imported identifier until a deliberate AppData migration ships',
+)
+assert.match(desktopHtml, /<title>JoyHouse Desktop<\/title>/)
+assert.match(desktopUpdater, /option_env!\("JOYHOUSE_RELEASE_REPO"\)/)
+assert.doesNotMatch(desktopUpdater, /hairyf\/deepseek-harness-desktop/)
 assert.deepEqual(
   workspace.match(/^  - (.+)$/gm),
   ['  - packages/*', '  - apps/desktop'],

@@ -4,6 +4,13 @@ import { readFile, writeFile } from 'node:fs/promises'
 
 const rootUrl = new URL('../', import.meta.url)
 const rootPath = decodeURIComponent(rootUrl.pathname.replace(/\/$/, ''))
+const RUNTIME_RELEASE_REPOSITORY = 'https://github.com/dsh-tauri-desk/deepseek-harness-pkg'
+const RUNTIME_ASSETS = [
+  'deepseek-harness-pkg-linux.zip',
+  'deepseek-harness-pkg-macos-arm64.zip',
+  'deepseek-harness-pkg-macos-x64.zip',
+  'deepseek-harness-pkg-windows.zip',
+]
 
 function argument(name) {
   const index = process.argv.indexOf(name)
@@ -22,15 +29,48 @@ async function writeJson(path, value) {
   await writeFile(new URL(path, rootUrl), `${JSON.stringify(value, null, 2)}\n`)
 }
 
+function validateRuntime(runtime) {
+  assert.deepEqual(
+    Object.keys(runtime).sort(),
+    ['package', 'release', 'version'],
+    'runtime release JSON must contain exactly package, version, and release',
+  )
+  assert.equal(runtime.package, '@deepseek-ai/dsh')
+  assert.match(
+    runtime.version ?? '',
+    /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/,
+    'runtime version must be an exact reviewed DSH artifact version',
+  )
+  assert.deepEqual(
+    Object.keys(runtime.release ?? {}).sort(),
+    ['assets', 'commit', 'repository', 'tag'],
+    'runtime release must contain exactly repository, tag, commit, and assets',
+  )
+  assert.equal(runtime.release?.repository, RUNTIME_RELEASE_REPOSITORY)
+  assert.equal(
+    runtime.release?.tag?.match(/^dsh-(.+)-\d+$/)?.[1],
+    runtime.version,
+    'runtime release tag must match the reviewed DSH version',
+  )
+  assert.match(runtime.release?.commit ?? '', /^[0-9a-f]{40}$/, 'runtime release commit must be a full SHA')
+  assert.deepEqual(
+    Object.keys(runtime.release?.assets ?? {}).sort(),
+    RUNTIME_ASSETS,
+    'runtime release JSON must include exactly the four supported platform assets',
+  )
+  for (const [asset, digest] of Object.entries(runtime.release.assets)) {
+    assert.match(digest, /^sha256:[0-9a-f]{64}$/, `${asset} must have a lowercase SHA-256 digest`)
+  }
+}
+
 const requestedCommit = argument('--commit')
-const runtimeVersion = argument('--runtime')
+const runtimeReleasePath = argument('--runtime-release')
 
 assert.match(requestedCommit ?? '', /^[0-9a-f]{40}$/, 'pass --commit with a full 40-character commit SHA')
-assert.match(
-  runtimeVersion ?? '',
-  /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/,
-  'pass --runtime with the reviewed DSH artifact version',
-)
+assert.ok(runtimeReleasePath, 'pass --runtime-release with a reviewed runtime release JSON file')
+
+const runtime = await readJson(runtimeReleasePath)
+validateRuntime(runtime)
 
 const metadata = await readJson('upstream.json')
 const plugin = await readJson('packages/joyhouse-dsh-workbench/package.json')
@@ -41,7 +81,8 @@ assert.equal(git(['status', '--porcelain'], upstreamPath), '', 'refusing to move
 
 try {
   git(['cat-file', '-e', `${requestedCommit}^{commit}`], upstreamPath)
-} catch {
+}
+catch {
   throw new Error('target commit is not available locally; fetch it in the upstream submodule first')
 }
 
@@ -51,7 +92,7 @@ git(['checkout', '--detach', canonicalCommit], upstreamPath)
 const upstreamPackage = await readJson(`${metadata.source.path}/package.json`)
 metadata.source.commit = canonicalCommit
 metadata.source.version = upstreamPackage.version
-metadata.runtime.version = runtimeVersion
+metadata.runtime = runtime
 metadata.product.plugin = plugin.name
 metadata.product.version = plugin.version
 
@@ -64,7 +105,7 @@ const dshPackages = [
 ]
 
 for (const packageName of dshPackages) {
-  plugin.peerDependencies[packageName] = runtimeVersion
+  plugin.peerDependencies[packageName] = runtime.version
 }
 
 let workspace = await readFile(new URL('pnpm-workspace.yaml', rootUrl), 'utf8')
@@ -72,7 +113,7 @@ for (const packageName of dshPackages) {
   const escaped = packageName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   const pattern = new RegExp(`(^  ['"]?${escaped}['"]?: )[^\\s]+$`, 'm')
   assert.match(workspace, pattern, `catalog entry missing for ${packageName}`)
-  workspace = workspace.replace(pattern, `$1${runtimeVersion}`)
+  workspace = workspace.replace(pattern, `$1${runtime.version}`)
 }
 
 await writeJson('upstream.json', metadata)
@@ -80,5 +121,6 @@ await writeJson('packages/joyhouse-dsh-workbench/package.json', plugin)
 await writeFile(new URL('pnpm-workspace.yaml', rootUrl), workspace)
 
 console.log(`pinned source ${metadata.source.version} @ ${canonicalCommit}`)
-console.log(`pinned runtime ${metadata.runtime.package}@${runtimeVersion}`)
-console.log('next: pnpm install && pnpm check; review the gitlink, metadata, dependency, and lockfile changes together')
+console.log(`pinned runtime ${runtime.package}@${runtime.version}`)
+console.log(`pinned release ${runtime.release.tag} @ ${runtime.release.commit}`)
+console.log('next: pnpm install && pnpm check; review the gitlink, runtime release, digests, dependencies, resources, and lockfile together')

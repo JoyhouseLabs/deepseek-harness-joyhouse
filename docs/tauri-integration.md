@@ -1,74 +1,72 @@
-# Tauri integration boundary
+# Tauri 托管运行时契约
 
-The former `deepseek-harness-desktop` repository has been imported with history at `apps/desktop`. This document owns the migration from its upstream-compatible Web launcher into the JoyHouse-managed product runtime.
+原 `deepseek-harness-desktop` 历史已导入 `apps/desktop`，但 JoyHouse 根仓库是现在唯一的产品事实源。本文件记录 Tauri 与 DSH 的实际边界，而不是未来迁移设想。
 
-## Target launch model
+## 发行 tuple
 
-The JoyHouse desktop release owns one tested tuple:
+每个 JoyHouse 桌面版本拥有一组不可拆分的兼容输入：
 
 ```text
-desktop release
-├── DSH runtime artifact version + digest
-├── upstream source commit (audit input)
-├── @joyhouse/dsh-workbench tarball version + digest
-└── managed `joyhouse` profile schema version
+desktop version
+├── DSH runtime package version
+├── runtime Release tag + tag commit
+├── current-platform runtime asset SHA-256
+├── upstream source repository + commit (audit input)
+├── @joyhouse/dsh-workbench version + tarball SHA-256
+└── managed joyhouse profile schema + ordered bundles
 ```
 
-The Tauri application must verify and install that tuple before launching `dsh --profile joyhouse`. A stable build must not combine the managed JoyHouse profile with an arbitrary user-local DSH or a newly discovered `latest` core.
+`scripts/stage-desktop-resources.mjs` 把已批准的 tuple 投影为桌面资源。Rust 启动链读取并验证该 manifest，不能从 npm 版本、GitHub 最新 Release 或本地任意 core 猜测兼容关系。
 
-The stock `web` profile remains available as an upstream compatibility path. Developer mode may explicitly select a local DSH, but that selection is outside the stable JoyHouse compatibility promise.
+## 当前实现
 
-## Existing Tauri integration points
+| 区域 | 已实现契约 |
+| --- | --- |
+| `config/product.rs` | 定位内嵌资源，校验 schema/source/runtime/release/plugin，拒绝路径穿越并验证 tarball SHA-256 |
+| `service/product.rs` | 互斥、幂等地创建/修复托管 profile，安装验证后的 tarball，校验 bundle 顺序、包版本和构建入口 |
+| `service/download` | 对 JoyHouse 使用 manifest 中精确 Release URL 与 digest，不查询 newest/latest |
+| `service/core/source.rs` | `joyhouse` profile 强制使用应用管理 core；兼容/自建 profile 保留显式 local core 行为 |
+| `service/profile` | 默认 profile 为 `joyhouse`，`joyhouse` 与官方 `web` 都受保护，用户 profile 继续使用官方 Web 模板 |
+| `service/workflow` | spawn 前完成产品校验与自愈；版本或文件不一致时明确失败，不静默运行混合 tuple |
+| `service/update` | 桌面自更新只接受编译期 `JOYHOUSE_RELEASE_REPO`，未配置时关闭，不继承旧桌面仓库 |
 
-The current Rust implementation already has the required seams:
+旧用户首次进入产品版本时，只创建并选择新的托管 profile；原 `web` profile 和用户自建 profile 保留。迁移完成标记为一次性设置，避免每次启动覆盖用户后续选择。
 
-| Existing area | Current responsibility | JoyHouse change |
-| --- | --- | --- |
-| `src-tauri/src/service/download/core.rs` | Discovers the newest `deepseek-harness-pkg` release | Resolve an approved channel manifest and exact runtime artifact instead of treating newest as stable-compatible |
-| `src-tauri/src/service/core/source.rs` | Selects local or app-managed DSH, with local preferred | Force the app-managed pinned runtime for the managed `joyhouse` profile; expose local selection only as an explicit developer/compatibility mode |
-| `src-tauri/src/service/profile/mod.rs` | Creates profiles with the official base and Web bundles | Add a product-managed `joyhouse` profile using `integration/profile.manifest.json`; keep the stock `web` tuple unchanged |
-| `src-tauri/src/service/plugin/install.rs` | Runs profile-scoped pnpm operations | Add an idempotent internal-artifact install path that verifies the bundled tarball digest and records the exact dependency without treating it as a community plugin |
-| `src-tauri/src/service/workflow/mod.rs` | Starts Node and `dsh --profile ...` | Before spawn, validate the active managed tuple and fail into recovery instead of silently launching an incompatible core/plugin pair |
-| `src-tauri/src/config/runtime.rs` | Produces core artifact URLs | Read runtime URL and digest from the signed JoyHouse channel manifest |
+## 托管 profile 安装顺序
 
-## Managed profile installation
+1. 校验应用与 product manifest 的版本契约；
+2. 安装并验证当前平台固定 DSH runtime；
+3. 创建 `$DSH_HOME/profiles/joyhouse` scaffold；
+4. 把已验证的 JoyHouse tarball stage 到 AppData；
+5. 使用内嵌 pnpm 在该 profile 的独立 store 中安装产品包；
+6. 校验 package version、`lib/index.js`、`lib/client.js`、`cordis.patch.yml` 与 bundle 顺序；
+7. 仅在全部通过后启动 `dsh --profile joyhouse`。
 
-For a new JoyHouse installation:
+生产安装不把 Loader row 粘贴到用户 patch。该 row 由包内 `dsh.bundle.patch` 拥有，使安装、检查和未来回滚能以产品包为原子边界。
 
-1. Install and verify the pinned DSH runtime artifact.
-2. Create `$DSH_HOME/profiles/joyhouse` with the three ordered bundles in `integration/profile.manifest.json`.
-3. Install the verified `@joyhouse/dsh-workbench` tarball into that profile using the bundled pnpm runtime.
-4. Preserve the profile's standard hoisted linker and `autoInstallPeers: false`; official peers fall through to DSH's installation-owned profile module fallback.
-5. Start DSH only after `lib/index.js`, `lib/client.js`, `cordis.patch.yml`, and the manifest version are present.
+## Stable 与兼容模式
 
-Do not paste the JoyHouse Loader row into a user patch during production installation. The package's `dsh.bundle.patch` owns that row, so uninstall, rollback, and version inspection remain atomic.
+- `joyhouse`：产品托管，固定 app core，启动时可自愈；
+- `web`：官方兼容 profile，不含 JoyHouse bundle；
+- 用户 profile：不在桌面升级时重写，可显式使用本地 core；
+- 开发期源码：只作为审计和兼容开发输入，不从 submodule 直接运行 stable 产品。
 
-Existing user profiles are never rewritten merely because the desktop application updated. An explicit migration may create the managed `joyhouse` profile and select it, while the prior `web` profile stays intact for rollback and compatibility diagnosis.
+## 完成度
 
-## Release manifest requirements
+已由自动化覆盖：
 
-The eventual signed channel manifest needs at least:
+- clean install 的托管 profile 构建与选择；
+- 精确 runtime 与产品资源的版本/摘要校验；
+- product profile 漂移后的修复；
+- 非法 tarball 名称、缺失入口与摘要不一致的拒绝；
+- offline 条件下使用已验证 tuple，不访问 `latest`；
+- `web` 和用户 profile 不被产品迁移重写。
 
-- schema version and channel;
-- desktop version;
-- DSH runtime version, artifact URL, SHA-256, and supported platform/architecture;
-- upstream source repository and commit for audit;
-- JoyHouse plugin version, artifact URL, and SHA-256;
-- managed profile schema version;
-- minimum and maximum desktop versions able to consume the tuple;
-- rollback tuple identifier.
+仍未完成、不能假装已经具备：
 
-`upstream.json` remains the source-controlled compatibility record. The release pipeline projects its approved values into the signed channel manifest; the desktop application does not infer source provenance from an npm version or GitHub tag.
+- 含签名与 channel 的远端 release manifest；
+- runtime、产品 tarball、profile selection 和 receipt 的跨进程原子回滚；
+- 独立 Tauri identifier 的 AppData 迁移；
+- JoyHouse Cloud 身份、entitlement 与 Market 安装授权。
 
-## Acceptance checks
-
-The Tauri phase is complete when automated tests prove:
-
-1. a clean install selects the managed `joyhouse` profile and pinned app core;
-2. the rendered boot graph contains `@joyhouse/dsh-workbench`, official sidebar, conversation, tools, approvals, and workspace entries;
-3. stock `web` launches without the JoyHouse bundle;
-4. a runtime/plugin version mismatch stops before process spawn and opens recovery UI;
-5. an invalid plugin digest cannot be installed;
-6. offline startup uses the last verified tuple without querying `latest`;
-7. a failed update rolls back the runtime, product tarball, profile selection, and tuple receipt together;
-8. user-created profiles and patches remain unchanged.
+这些能力完成前，源码回滚以 revert 整个升级提交为单位；桌面 Stable 发布必须保留上一组已验证安装包与 tuple。
