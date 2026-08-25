@@ -1,0 +1,5 @@
+# JoyHouse composes around the official Web application. The Host row makes
+# this package active, and its dsh.client declaration contributes browser UI.
+- insert:
+    - id: joyhouse-workbench
+      name: '@joyhouse/dsh-workbench'

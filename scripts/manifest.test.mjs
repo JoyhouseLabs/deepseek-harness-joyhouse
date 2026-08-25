@@ -1,0 +1,57 @@
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import test from 'node:test'
+
+const root = new URL('../', import.meta.url)
+
+async function text(path) {
+  return readFile(new URL(path, root), 'utf8')
+}
+
+async function json(path) {
+  return JSON.parse(await text(path))
+}
+
+test('one package owns the JoyHouse Host, Client, and bundle faces', async () => {
+  const manifest = await json('packages/joyhouse-dsh-workbench/package.json')
+
+  assert.equal(manifest.name, '@joyhouse/dsh-workbench')
+  assert.equal(manifest.exports['.'].default, './lib/index.js')
+  assert.equal(manifest.exports['./client'].default, './lib/client.js')
+  assert.equal(manifest.dsh.bundle.patch, './cordis.patch.yml')
+  assert.deepEqual(manifest.dsh.client.inject, [
+    '@deepseek-ai/dsh-client-runtime',
+    '@deepseek-ai/dsh-client-ui-sidebar',
+  ])
+})
+
+test('P0 contributes through a documented sidebar slot', async () => {
+  const client = await text('packages/joyhouse-dsh-workbench/src/client/index.ts')
+  const packagePatch = await text('packages/joyhouse-dsh-workbench/cordis.patch.yml')
+
+  assert.match(client, /ctx\.slots\.inject\('sidebar\.footer\.action'/)
+  assert.match(client, /id: 'joyhouse-workbench'/)
+  assert.match(packagePatch, /- insert:/)
+  assert.doesNotMatch(packagePatch, /disabled:/)
+})
+
+test('source and runtime pins remain independently explicit', async () => {
+  const metadata = await json('upstream.json')
+
+  assert.match(metadata.source.commit, /^[0-9a-f]{40}$/)
+  assert.equal(typeof metadata.source.version, 'string')
+  assert.equal(metadata.runtime.package, '@deepseek-ai/dsh')
+  assert.equal(typeof metadata.runtime.version, 'string')
+})
+
+test('the managed desktop profile composes official features before JoyHouse UI', async () => {
+  const profile = await json('integration/profile.manifest.json')
+  const metadata = await json('upstream.json')
+
+  assert.deepEqual(profile.dsh.profile.bundles, [
+    '@deepseek-ai/dsh-base',
+    '@deepseek-ai/dsh-web-app',
+    metadata.product.plugin,
+  ])
+  assert.equal(profile.dependencies[metadata.product.plugin], metadata.product.version)
+})

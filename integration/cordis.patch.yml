@@ -1,0 +1,9 @@
+# P0 overlay for a DSH Web profile.
+#
+# The package must first be resolvable from the profile's node_modules and its
+# browser bundle must be built. This row is deliberately additive: the
+# official Web shell keeps owning the root, layout, sidebar, conversation, and
+# tool surfaces.
+- insert:
+    - id: joyhouse-workbench
+      name: '@joyhouse/dsh-workbench'

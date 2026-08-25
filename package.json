@@ -1,0 +1,22 @@
+{
+  "name": "deepseek-harness-joyhouse",
+  "version": "0.1.0",
+  "private": true,
+  "description": "JoyHouse desktop product workspace for DeepSeek Harness",
+  "type": "module",
+  "packageManager": "pnpm@10.28.2",
+  "engines": {
+    "node": "^22.19.0 || >=24.0.0"
+  },
+  "scripts": {
+    "build": "pnpm --filter @joyhouse/dsh-workbench build",
+    "typecheck": "pnpm --filter @joyhouse/dsh-workbench typecheck",
+    "test": "node --test scripts/*.test.mjs",
+    "check:layout": "node scripts/verify-layout.mjs",
+    "check:upstream": "node scripts/verify-upstream.mjs",
+    "verify:artifacts": "node scripts/verify-artifacts.mjs",
+    "check": "pnpm check:layout && pnpm check:upstream && pnpm build && pnpm verify:artifacts && pnpm typecheck && pnpm test",
+    "upstream:pin": "node scripts/pin-upstream.mjs",
+    "upstream:status": "node scripts/upstream-status.mjs"
+  }
+}
