@@ -2,7 +2,7 @@
 
 独立的 Node + SQLite 服务，默认仅监听 `127.0.0.1:4410`。桌面默认本地保存；只有用户为当前资料库导入连接文件后，才上传 Markdown 和图片。标签与链接保存在 Markdown 中，在各端重新建立索引，不同步缓存、模型凭据、隐藏文件、Agent 配置或工具权限。
 
-已于 2026-11-08 部署到 `https://cloud.joyhouse.chat`，生产服务版本 `acd6985`。入口提供同步 API，不是网页笔记编辑器。服务器与验证记录见 [部署记录](deploy/PRODUCTION.md)。网页登录、手机／网页编辑和端到端加密属于后续工作。
+已于 2026-11-08 部署到 `https://cloud.joyhouse.chat`，生产服务版本 `acd6985`。入口提供网页资料中心和同步 API，可浏览、搜索、预览图片与恢复历史副本。服务器与验证记录见 [部署记录](deploy/PRODUCTION.md)。微信账号统一登录、手机／网页编辑和端到端加密属于后续工作。
 
 ## 本地启动
 
@@ -65,7 +65,7 @@ sync.example.com {
 }
 ```
 
-服务端只保存 token 的 SHA-256 摘要，按设备撤销；每个 token 只能访问一个账号下的一个云库。账号由管理员签发时指定，**目前没有用户注册、密码或网页登录**。云同步与模型调用、岛上 Agent 授权无关。传输使用 HTTPS；服务端 SQLite 是明文资料，请保护服务器磁盘和备份。这不是端到端加密方案。
+服务端只保存 token 的 SHA-256 摘要，按设备撤销；每个 token 只能访问一个账号下的一个云库。账号由管理员签发时指定，**网页使用现有设备连接文件登录，尚未接入微信账号或密码登录**。云同步与模型调用、岛上 Agent 授权无关。传输使用 HTTPS；服务端 SQLite 是明文资料，请保护服务器磁盘和备份。这不是端到端加密方案。
 
 ```sh
 # 撤销设备（使其后续请求返回 401）
@@ -110,3 +110,17 @@ node scripts/smoke-library-sync.mjs /secure/smoke.joyhouse-connection.json
 ```sh
 JOYHOUSE_SYNC_TEST_CONNECTION=/secure/smoke.joyhouse-connection.json cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --offline deployed_https_roundtrip -- --ignored
 ```
+
+## 网页资料中心
+
+打开 `https://cloud.joyhouse.chat`，选择桌面端使用的 `*.joyhouse-connection.json` 文件登录。没有上传的本地笔记不会显示在网页中。
+
+- 分类：全部资料、工作日志、笔记、图片、已删除；搜索文件名和 Markdown 全文，每页 50 条。
+- 阅读：基础 Markdown、工作日志任务列表、库内双链和图片；原始 HTML 只显示为文字，外部图片不会自动请求。
+- 历史：按文件分页回看，历史版本可以恢复成新副本。恢复副本在桌面下次同步时下载，当前文件不被覆盖。
+- 身份：网页会话绑定原设备与资料库，有效期 12 小时；服务端只保存会话摘要，浏览器使用 Secure/HttpOnly/SameSite=Strict Cookie，不把设备令牌放在 URL 或浏览器存储中。注销或撤销设备立即阻止会话继续访问。
+- 网页会话不被 `/v1/.../commit` 接受。唯一网页写操作是带 Origin 与 CSRF 校验的“从已有历史版本恢复到新副本”，不开放任意写文件或覆盖接口。
+
+UI 源码在 `packages/joyhouse-library-web/src`，由同步服务同源提供静态文件，不依赖 CDN、第三方脚本或前端构建工具。发布包必须同时包含该目录。网页会话表 `web_sessions` 在服务启动时幂等创建，兼容已有设备凭据和同步数据；回滚旧服务不需要删除此表。
+
+验证：`node --test scripts/library-web.test.mjs scripts/library-sync.test.mjs`。生产探针 `scripts/verify-library-web-live.mjs CONNECTION STATE prepare` 与 `resume` 分两次执行，中间重启服务，校验网页登录、权限、搜索、图片字节、历史恢复、会话持久性与退出。仅允许 `smoke-` 测试库；STATE 含测试 Cookie，必须放在受限目录，完成后自动删除。

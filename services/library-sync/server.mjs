@@ -1,7 +1,9 @@
 import { createServer } from 'node:http'
 import { HttpError, identifier } from './store.mjs'
+import { createWebHandler } from './web.mjs'
 
-export function createSyncHandler(store) {
+export function createSyncHandler(store, options = {}) {
+  const handleWeb = createWebHandler(store, options)
   const attempts = new Map()
   return async (req, res) => {
     function reply(status, data) {
@@ -10,6 +12,7 @@ export function createSyncHandler(store) {
     }
     try {
       const url = new URL(req.url, 'http://localhost')
+      if (await handleWeb(req,res,url)) return
       if (req.method === 'GET' && url.pathname === '/healthz') return reply(200, { ok: true, protocol: 1 })
       // Authentication is independent of cookies, model gateways and agent permissions.
       const match = /^\/v1\/vaults\/([^/]+)\/(manifest|version|history|commit)$/.exec(url.pathname)

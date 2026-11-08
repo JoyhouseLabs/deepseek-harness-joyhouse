@@ -5,6 +5,7 @@ set -eu
 release=${1:?absolute release directory required}
 case "$release" in /opt/joyhouse-library-sync/releases/*) ;; *) exit 2;; esac
 test -f "$release/services/library-sync/cli.mjs"
+test -f "$release/packages/joyhouse-library-web/src/index.html"
 test -x /opt/joyhouse-library-sync/runtime/node
 test -f /etc/letsencrypt/live/cloud.joyhouse.chat/fullchain.pem
 root=/opt/joyhouse-library-sync
@@ -51,5 +52,6 @@ nginx -t
 nginx -s reload
 sleep 1
 curl --fail --silent --resolve cloud.joyhouse.chat:443:127.0.0.1 https://cloud.joyhouse.chat/healthz
+curl --fail --silent --resolve cloud.joyhouse.chat:443:127.0.0.1 https://cloud.joyhouse.chat/ -o /dev/null
 trap - EXIT
 printf '\nActivated %s; rollback snapshot %s\n' "$release" "$backup"

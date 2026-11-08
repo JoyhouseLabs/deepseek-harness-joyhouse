@@ -44,3 +44,10 @@ Active checkout: `/Users/joyhouse/workspace/train-child/joyhouse-desktop`. The u
 - Libraries remain local by default. Upload requires explicit per-library connection; sync never grants agent/model access. Keep credentials and sync baselines outside the vault in the native host's private data directory.
 - Preserve all conflicting content. Use baseline/hash comparisons, compare-and-swap remote revisions, retained deletion tombstones, and recovery copies. Never treat partial directory scans, unreadable files or missing remote history as intentional deletion.
 - First-version identity is administrator-provisioned device connection files, not web account login. Distinguish implementation and in-process verification from real HTTPS deployment and two-device desktop acceptance.
+
+## Cloud library web (2026-11-08)
+
+- `packages/joyhouse-library-web/src` owns the browser UI; `services/library-sync/web*.mjs` owns same-origin HTTP/session endpoints. Include both directories in releases.
+- Web login uses an existing scoped device connection file, never an unbound Island/WeChat identity. Use HttpOnly secure sessions, re-check device revocation, and do not store device tokens in browser persistence or URLs.
+- Browser recovery only copies an existing version into a new path. Keep arbitrary desktop commit APIs bearer-only; require Origin and CSRF validation for web mutations.
+- Render note content as text/known DOM nodes, never raw HTML. Load only authenticated vault images, not remote tracking images. Keep public static pages separate from private content.
