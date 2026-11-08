@@ -40,7 +40,7 @@ async function readJson(request) {
 
 function checkoutPage(id, active) {
   const content = active
-    ? '<h1>模拟支付已完成</h1><p>JoyHouse Desktop 会自动检测激活状态，现在可以关闭此页面。</p>'
+    ? '<h1>模拟支付已完成</h1><p>Joyhouse Life OS 会自动检测激活状态，现在可以关闭此页面。</p>'
     : `<h1>JoyHouse 本地模拟支付</h1>
        <p>此页面只用于桌面开发测试，不会产生真实扣款。</p>
        <form method="post" action="/checkout/${encodeURIComponent(id)}/complete">

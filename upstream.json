@@ -23,7 +23,7 @@
   },
   "product": {
     "plugin": "@joyhouse/dsh-workbench",
-    "version": "0.2.5",
+    "version": "0.2.7",
     "gateway": {
       "contractVersion": 1,
       "provider": "joyhouse",
@@ -50,7 +50,7 @@
     "extensions": [
       {
         "plugin": "@joyhouse/dsh-knowledge",
-        "version": "0.1.0",
+        "version": "0.1.2",
         "path": "packages/joyhouse-dsh-knowledge"
       }
     ]

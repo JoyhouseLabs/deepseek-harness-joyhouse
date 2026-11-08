@@ -33,7 +33,7 @@ assert.equal(rootManifest.packageManager, 'pnpm@10.28.2')
 assert.equal(desktopManifest.name, '@joyhouse/desktop')
 assert.equal(desktopManifest.version, rootManifest.version)
 assert.equal(desktopManifest.packageManager, undefined, 'the desktop must inherit the root package manager')
-assert.equal(tauriConfig.productName, 'JoyHouse Desktop')
+assert.equal(tauriConfig.productName, 'Joyhouse Life OS')
 assert.equal(tauriConfig.version, rootManifest.version)
 assert.match(desktopCargo, /^name = "joyhouse-desktop"$/m)
 assert.match(desktopCargo, new RegExp(`^version = "${rootManifest.version.replaceAll('.', '\\.')}"$`, 'm'))
@@ -42,7 +42,7 @@ assert.equal(
   'io.github.hairyf.deepseek-harness-desktop',
   'keep the imported identifier until a deliberate AppData migration ships',
 )
-assert.match(desktopHtml, /<title>JoyHouse Desktop<\/title>/)
+assert.match(desktopHtml, /<title>Joyhouse Life OS<\/title>/)
 assert.match(desktopUpdater, /option_env!\("JOYHOUSE_RELEASE_REPO"\)/)
 assert.doesNotMatch(desktopUpdater, /hairyf\/deepseek-harness-desktop/)
 assert.deepEqual(

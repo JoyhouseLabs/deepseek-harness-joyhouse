@@ -10,7 +10,7 @@ export function JoyHouseSidebarActions(props: SidebarActionsProps): React.JSX.El
   const { wide } = props
   return (
     <div data-joyhouse-sidebar-action style={{ display: 'flex', flexDirection: 'column', gap: 4, width: wide ? '100%' : 36, minWidth: 0 }}>
-      <style>{`div:has(> [data-joyhouse-sidebar-action]) { flex-direction: column; align-items: stretch; gap: 4px; }`}</style>
+      <style>{`[data-slot="sidebar.footer.action"] { display: flex !important; flex-direction: column; align-items: stretch; gap: 4px; width: 100%; min-width: 0; }`}</style>
       <JoyHouseWorkbenchAction {...props} />
     </div>
   )

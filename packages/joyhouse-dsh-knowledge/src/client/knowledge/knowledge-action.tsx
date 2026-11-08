@@ -28,7 +28,7 @@ export function JoyHouseKnowledgeAction({ wide, t }: KnowledgeActionProps): Reac
 
   return (
     <div data-joyhouse-sidebar-action style={{ width: wide ? '100%' : 36, minWidth: 0 }}>
-      <style>{`div:has(> [data-joyhouse-sidebar-action]) { flex-direction: column; align-items: stretch; gap: 4px; }`}</style>
+      <style>{`[data-slot="sidebar.footer.action"] { display: flex !important; flex-direction: column; align-items: stretch; gap: 4px; width: 100%; min-width: 0; }`}</style>
       <button
         type="button"
         title={t('knowledgeOpen')}
@@ -36,23 +36,14 @@ export function JoyHouseKnowledgeAction({ wide, t }: KnowledgeActionProps): Reac
         onClick={() => setOpen(true)}
         style={{
           display: 'flex', alignItems: 'center', justifyContent: wide ? 'flex-start' : 'center',
-          gap: 9, width: '100%', minHeight: 36, padding: wide ? '6px 10px' : 6,
+          gap: 9, width: '100%', minHeight: wide ? 42 : 36, padding: wide ? '6px 10px' : 6,
           border: 0, borderRadius: 9, background: 'transparent', color: 'inherit',
           cursor: 'pointer', font: 'inherit', textAlign: 'left',
         }}
       >
-        <span
-          aria-hidden="true"
-          style={{
-            display: 'grid', placeItems: 'center', width: 24, height: 24, flex: '0 0 24px',
-            borderRadius: 8, color: '#fff7de', fontSize: 11,
-            background: 'linear-gradient(145deg, #3c3153, #1c1830 70%)',
-            boxShadow: 'inset 0 0 0 1px rgba(215,184,255,.32)',
-            fontWeight: 800, letterSpacing: '-.04em',
-          }}
-        >
-          知
-        </span>
+        <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" style={{ flex: '0 0 24px' }}>
+          <path d="M12 7v14M12 7C9 4 5 4 2 5v15c3-1 7-1 10 1 3-2 7-2 10-1V5c-3-1-7-1-10 2Z" />
+        </svg>
         {wide && (
           <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
             {t('knowledgeEntry')}

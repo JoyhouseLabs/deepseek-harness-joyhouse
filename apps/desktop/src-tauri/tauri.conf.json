@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "JoyHouse Desktop",
+  "productName": "Joyhouse Life OS",
   "version": "0.1.0",
   "identifier": "io.github.hairyf.deepseek-harness-desktop",
   "build": {
@@ -46,7 +46,7 @@
         "language": ["en-US", "zh-CN"]
       }
     },
-    "shortDescription": "JoyHouse personal agent workspace",
-    "longDescription": "A native JoyHouse workspace powered by a verified, locally managed DeepSeek Harness runtime."
+    "shortDescription": "Joyhouse Life OS personal agent workspace",
+    "longDescription": "A native Joyhouse Life OS workspace powered by a verified, locally managed DeepSeek Harness runtime."
   }
 }

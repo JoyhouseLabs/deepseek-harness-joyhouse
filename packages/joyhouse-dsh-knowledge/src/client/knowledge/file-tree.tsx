@@ -84,7 +84,7 @@ function TreeRow(props: TreeRowProps): React.JSX.Element {
             font: 'inherit', fontSize: 12.5, textAlign: 'left',
           }}
         >
-          <span aria-hidden="true" style={{ width: 10, color: 'rgba(148,180,175,.85)', fontSize: 9 }}>{open ? '▾' : '▸'}</span>
+          <span aria-hidden="true" style={{ width: 10, color: 'var(--dsw-alias-label-tertiary)', fontSize: 9 }}>{open ? '▾' : '▸'}</span>
           <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{node.name}</span>
         </button>
         {open && node.children.map(child => (
@@ -108,8 +108,8 @@ function TreeRow(props: TreeRowProps): React.JSX.Element {
       style={{
         display: 'flex', alignItems: 'center', gap: 6, width: '100%',
         padding: `4px 8px 4px ${8 + depth * 14}px`, border: 0, borderRadius: 7,
-        background: active ? 'rgba(110,231,199,.14)' : 'transparent',
-        color: active ? '#9ff0d9' : 'inherit', cursor: 'pointer',
+        background: active ? 'var(--dsw-alias-interactive-bg-active)' : 'transparent',
+        color: active ? 'var(--dsw-alias-state-business-primary)' : 'inherit', cursor: 'pointer',
         font: 'inherit', fontSize: 12.5, textAlign: 'left',
       }}
     >
@@ -149,9 +149,9 @@ export function SearchResults(props: SearchResultsProps): React.JSX.Element {
             cursor: 'pointer', font: 'inherit', textAlign: 'left',
           }}
         >
-          <span style={{ fontSize: 12.5, color: '#9ff0d9', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{path}</span>
+          <span style={{ fontSize: 12.5, color: 'var(--dsw-alias-state-business-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{path}</span>
           {hits.slice(0, 3).map(hit => (
-            <span key={`${hit.path}:${hit.line}`} style={{ fontSize: 11.5, color: '#91aaa7', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            <span key={`${hit.path}:${hit.line}`} style={{ fontSize: 11.5, color: 'var(--dsw-alias-label-secondary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
               {hit.kind === 'content' ? `${hit.line}: ` : ''}{hit.snippet}
             </span>
           ))}

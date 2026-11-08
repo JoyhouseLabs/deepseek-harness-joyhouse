@@ -1,9 +1,12 @@
 /** English copy is the key-set source of truth for the JoyHouse client UI. */
 export const en = {
-  gatewayEntry: 'JoyHouse hosted models (optional)',
+  workbenchEntry: 'Workbench',
+  workbenchOpen: 'Open Joyhouse Life OS workbench',
+  workbenchClose: 'Close workbench',
+  gatewayEntry: 'Hosted models (optional)',
   islandEntry: 'Open Island (optional)',
   islandDetail: 'Opens Island in your browser. Device pairing and agent collaboration are not yet connected in this desktop version.',
-  gatewayEyebrow: 'JOYHOUSE · MANAGED MODEL ACCESS',
+  gatewayEyebrow: 'JOYHOUSE LIFE OS · MANAGED MODEL ACCESS',
   gatewayTitle: 'Optional hosted models',
   gatewayIntro: 'No DeepSeek API key is required. Subscribe once and JoyHouse securely routes model requests through the managed gateway.',
   gatewayPrivate: 'Gateway credentials stay in the desktop host and are never exposed to the web interface.',
@@ -32,10 +35,13 @@ export type JoyHouseKey = keyof typeof en
 
 /** Simplified Chinese copy with the exact same keys as {@link en}. */
 export const zh: { [Key in JoyHouseKey]: string } = {
-  gatewayEntry: 'JoyHouse 托管模型（可选）',
+  workbenchEntry: '工作台',
+  workbenchOpen: '打开 Joyhouse Life OS 工作台',
+  workbenchClose: '关闭工作台',
+  gatewayEntry: '托管模型（可选）',
   islandEntry: '打开岛屿（可选）',
   islandDetail: '在浏览器中打开岛屿。此桌面版本尚未接通设备配对和 Agent 协同。',
-  gatewayEyebrow: 'JOYHOUSE · 托管模型服务',
+  gatewayEyebrow: 'JOYHOUSE LIFE OS · 托管模型服务',
   gatewayTitle: '可选的托管模型服务',
   gatewayIntro: '无需填写 DeepSeek API Key。订阅套餐后，JoyHouse 会通过托管网关安全转发模型请求。',
   gatewayPrivate: '网关凭证只保存在桌面宿主中，不会暴露给网页界面。',

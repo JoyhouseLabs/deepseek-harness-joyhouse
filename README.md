@@ -1,6 +1,6 @@
-# JoyHouse Desktop × DeepSeek Harness
+# Joyhouse Life OS × DeepSeek Harness
 
-JoyHouse 的桌面产品仓库。它把 DeepSeek Harness（DSH）作为经过验证、精确锁定的智能体引擎，同时由 JoyHouse 自己拥有桌面品牌、工作台 UI、产品 profile 和发布节奏。
+Joyhouse Life OS 的桌面产品仓库。它把 DeepSeek Harness（DSH）作为经过验证、精确锁定的智能体引擎，同时由 JoyHouse 自己拥有桌面品牌、工作台 UI、产品 profile 和发布节奏。
 
 本仓库是最新 Island 集成的唯一产品主线，见 [集成计划](docs/island-integration.md)。当前开发副本的迁移、验证结果和未完成检查见 [工作副本记录](docs/workspace-migration.md)；开发提交不等于已发布安装包。
 

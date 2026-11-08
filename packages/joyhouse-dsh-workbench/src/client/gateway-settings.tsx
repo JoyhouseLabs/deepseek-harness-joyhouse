@@ -33,9 +33,9 @@ const actionButton: CSSProperties = {
   padding: '0 18px',
   border: 0,
   borderRadius: 12,
-  color: '#06211f',
-  background: 'linear-gradient(135deg, #7ee7ca, #79bff7)',
-  boxShadow: '0 10px 26px rgba(60, 200, 170, .18)',
+  color: 'var(--dsw-alias-label-primary-foreground)',
+  background: 'var(--dsw-alias-button-primary-fill)',
+  boxShadow: 'none',
   cursor: 'pointer',
   font: 'inherit',
   fontSize: 14,
@@ -105,25 +105,25 @@ export function JoyHouseGatewaySettings({ close, t }: JoyHouseGatewaySettingsPro
       : view.kind === 'error' ? view.message : undefined
 
   return (
-    <section>
+    <section data-joyhouse-surface>
       <div style={{
         width: '100%',
         maxHeight: 'calc(100vh - 32px)',
         overflowY: 'auto',
         boxSizing: 'border-box',
         padding: 'clamp(24px, 5vw, 40px)',
-        border: '1px solid rgba(126, 231, 202, .2)',
+        border: '1px solid var(--dsw-alias-border-l2)',
         borderRadius: 20,
-        color: '#edf9f7',
-        background: 'radial-gradient(circle at 85% 0%, rgba(75, 205, 176, .16), transparent 34%), linear-gradient(145deg, #102d32, #081923 58%, #0c1422)',
+        color: 'var(--dsw-alias-label-primary)',
+        background: 'var(--dsw-alias-bg-layer-1)',
       }} aria-labelledby="joyhouse-gateway-title">
-        <p style={{ margin: '0 0 12px', color: '#7ee7ca', fontSize: 11, fontWeight: 800, letterSpacing: '.15em' }}>
+        <p style={{ margin: '0 0 12px', color: 'var(--dsw-alias-state-business-primary)', fontSize: 11, fontWeight: 800, letterSpacing: '.15em' }}>
           {t('gatewayEyebrow')}
         </p>
         <h2 id="joyhouse-gateway-title" ref={titleRef} tabIndex={-1} style={{ margin: 0, outline: 0, fontSize: 'clamp(25px, 4vw, 36px)', lineHeight: 1.12, letterSpacing: '-.03em' }}>
           {t('gatewayTitle')}
         </h2>
-        <p style={{ maxWidth: 580, margin: '16px 0 0', color: '#a7bfbc', fontSize: 15, lineHeight: 1.7 }}>
+        <p style={{ maxWidth: 580, margin: '16px 0 0', color: 'var(--dsw-alias-label-secondary)', fontSize: 15, lineHeight: 1.7 }}>
           {t('gatewayIntro')}
         </p>
 
@@ -133,22 +133,22 @@ export function JoyHouseGatewaySettings({ close, t }: JoyHouseGatewaySettingsPro
             ['gatewayBilling', 'gatewayBillingDetail'],
             ['gatewayLocal', 'gatewayLocalDetail'],
           ] as const).map(([title, detail]) => (
-            <div key={title} style={{ padding: 15, border: '1px solid rgba(255,255,255,.08)', borderRadius: 14, background: 'rgba(255,255,255,.04)' }}>
+            <div key={title} style={{ padding: 15, border: '1px solid var(--dsw-alias-border-l2)', borderRadius: 14, background: 'var(--dsw-alias-bg-module-platform)' }}>
               <strong style={{ display: 'block', fontSize: 13 }}>{t(title)}</strong>
-              <span style={{ display: 'block', marginTop: 7, color: '#8fa9a6', fontSize: 12, lineHeight: 1.5 }}>{t(detail)}</span>
+              <span style={{ display: 'block', marginTop: 7, color: 'var(--dsw-alias-label-secondary)', fontSize: 12, lineHeight: 1.5 }}>{t(detail)}</span>
             </div>
           ))}
         </div>
 
         {statusTitle !== undefined && (
-          <div style={{ marginTop: 18, padding: 14, border: `1px solid ${phase === 'error' || phase === 'configuration-required' ? 'rgba(255, 140, 140, .28)' : 'rgba(126, 231, 202, .16)'}`, borderRadius: 12, background: 'rgba(0,0,0,.16)' }}>
-            <strong style={{ display: 'block', color: phase === 'error' || phase === 'configuration-required' ? '#ffb0aa' : '#b9f3e3', fontSize: 13 }}>{statusTitle}</strong>
-            {statusBody !== undefined && <span style={{ display: 'block', marginTop: 6, color: '#9bb2af', fontSize: 12, lineHeight: 1.55 }}>{statusBody}</span>}
+          <div style={{ marginTop: 18, padding: 14, border: `1px solid ${phase === 'error' || phase === 'configuration-required' ? 'var(--dsw-alias-state-error-primary)' : 'var(--dsw-alias-interactive-bg-active)'}`, borderRadius: 12, background: 'var(--dsw-alias-border-l2)' }}>
+            <strong style={{ display: 'block', color: phase === 'error' || phase === 'configuration-required' ? 'var(--dsw-alias-state-error-primary)' : 'var(--dsw-alias-state-business-primary)', fontSize: 13 }}>{statusTitle}</strong>
+            {statusBody !== undefined && <span style={{ display: 'block', marginTop: 6, color: 'var(--dsw-alias-label-secondary)', fontSize: 12, lineHeight: 1.55 }}>{statusBody}</span>}
           </div>
         )}
 
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginTop: 22 }}>
-          <button type="button" onClick={close} style={{ minHeight: 40, padding: '0 4px', border: 0, color: '#93aaa7', background: 'transparent', cursor: 'pointer', font: 'inherit', fontSize: 13 }}>
+          <button type="button" onClick={close} style={{ minHeight: 40, padding: '0 4px', border: 0, color: 'var(--dsw-alias-label-secondary)', background: 'transparent', cursor: 'pointer', font: 'inherit', fontSize: 13 }}>
             {t('gatewayClose')}
           </button>
           {phase !== 'active' && (
@@ -157,7 +157,7 @@ export function JoyHouseGatewaySettings({ close, t }: JoyHouseGatewaySettingsPro
             </button>
           )}
         </div>
-        <p style={{ margin: '18px 0 0', color: '#708b87', fontSize: 11, lineHeight: 1.5 }}>
+        <p style={{ margin: '18px 0 0', color: 'var(--dsw-alias-label-secondary)', fontSize: 11, lineHeight: 1.5 }}>
           {t('gatewayPrivate')}
         </p>
       </div>

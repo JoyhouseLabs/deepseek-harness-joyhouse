@@ -6,6 +6,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
+import { LifeOSBrandMark, LifeOSBrandName } from './brand.tsx'
 import { JoyHouseSidebarActions } from './sidebar-actions.tsx'
 import { JoyHouseGatewaySettings } from './gateway-settings.tsx'
 import type { JoyHouseGatewayInjected } from './gateway-settings.tsx'
@@ -45,4 +46,11 @@ export function apply(ctx: ClientContext): void {
     order: -10,
     inject: (): JoyHouseGatewayInjected => ({ t }),
   }, JoyHouseSidebarActions))
+
+  ctx.slots.inject('sidebar.brand.mark', () => ctx.slots.register({
+    name: 'sidebar.brand.mark', priority: -100,
+  }, LifeOSBrandMark))
+  ctx.slots.inject('sidebar.brand.name', () => ctx.slots.register({
+    name: 'sidebar.brand.name', priority: -100,
+  }, LifeOSBrandName))
 }

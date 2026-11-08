@@ -37,7 +37,7 @@ test('JoyHouse contributes optional settings and workbench through documented sl
   assert.match(client, /id: 'joyhouse-gateway'/)
   assert.doesNotMatch(client, /'settings.onboarding'/)
   assert.match(client, /id: 'joyhouse-workbench'/)
-  assert.match(workbench, /JOYHOUSE · PERSONAL AGENT OS/)
+  assert.match(workbench, /JOYHOUSE LIFE OS/)
   assert.match(workbench, /role="dialog"/)
   assert.match(workbench, /aria-modal="true"/)
   assert.match(workbench, /event\.key === 'Escape'/)

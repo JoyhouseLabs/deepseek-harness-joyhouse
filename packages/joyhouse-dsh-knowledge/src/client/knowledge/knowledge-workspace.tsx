@@ -408,36 +408,37 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
 
   return (
     <div
+      data-joyhouse-surface
       role="dialog"
       aria-modal="true"
       aria-label={t('knowledgeTitle')}
       style={{
         position: 'fixed', zIndex: Z_INDEX, inset: 0, display: 'flex', flexDirection: 'column',
-        color: '#eaf7f4', background: 'linear-gradient(160deg, #0b2229 0%, #07141d 55%, #0a1220 100%)',
+        color: 'var(--dsw-alias-label-primary)', background: 'var(--dsw-alias-bg-layer-1)',
         font: '14px/1.6 system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif',
       }}
     >
       <style>{VAULT_MARKDOWN_CSS}</style>
 
-      <header style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '12px 18px', borderBottom: '1px solid rgba(123,226,199,.14)', flex: '0 0 auto' }}>
-        <span style={{ color: '#76e0c3', fontSize: 10.5, fontWeight: 750, letterSpacing: '.16em' }}>{t('knowledgeEyebrow')}</span>
+      <header style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '12px 18px', borderBottom: '1px solid var(--dsw-alias-interactive-bg-active)', flex: '0 0 auto' }}>
+        <span style={{ color: 'var(--dsw-alias-state-business-primary)', fontSize: 10.5, fontWeight: 750, letterSpacing: '.16em' }}>{t('knowledgeEyebrow')}</span>
         <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>{t('knowledgeTitle')}</h2>
         {status?.root && (
-          <span title={status.root} style={{ color: '#78928f', fontSize: 11.5, maxWidth: 320, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+          <span title={status.root} style={{ color: 'var(--dsw-alias-label-secondary)', fontSize: 11.5, maxWidth: 320, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
             {t('knowledgeVaultAt')}: {status.root}
           </span>
         )}
-        {status?.configured && <span style={{ color: '#78928f', fontSize: 11.5 }}>{status.noteCount} {t('knowledgeNotesSuffix')}</span>}
+        {status?.configured && <span style={{ color: 'var(--dsw-alias-label-secondary)', fontSize: 11.5 }}>{status.noteCount} {t('knowledgeNotesSuffix')}</span>}
         <span style={{ flex: 1 }} />
-        {bridgeError && <span style={{ color: '#ff9d9d', fontSize: 11.5, maxWidth: 360, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={bridgeError}>{bridgeError}</span>}
+        {bridgeError && <span style={{ color: 'var(--dsw-alias-state-error-primary)', fontSize: 11.5, maxWidth: 360, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={bridgeError}>{bridgeError}</span>}
         <button type="button" aria-label={t('knowledgeClose')} onClick={() => void handleClose()} style={HEADER_BUTTON}>×</button>
       </header>
 
-      {phase === 'loading' && <div style={{ padding: 40, color: '#91aaa7' }}>…</div>}
+      {phase === 'loading' && <div style={{ padding: 40, color: 'var(--dsw-alias-label-secondary)' }}>…</div>}
 
       {phase === 'error' && (
         <div style={{ padding: 40, display: 'grid', gap: 12, justifyItems: 'start' }}>
-          <span style={{ color: '#ff9d9d' }}>{t('knowledgeLoadFailed')}</span>
+          <span style={{ color: 'var(--dsw-alias-state-error-primary)' }}>{t('knowledgeLoadFailed')}</span>
           <button type="button" onClick={() => void refresh(true)} style={ACTION_BUTTON}>{t('knowledgeRetry')}</button>
         </div>
       )}
@@ -449,7 +450,7 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
       {phase === 'ready' && (
         <div className="library-columns" style={{ flex: 1, display: 'grid', minHeight: 0 }}>
           {/* 左栏：搜索 + 标签 + 文件树 */}
-          <aside style={{ display: 'flex', flexDirection: 'column', minHeight: 0, borderRight: '1px solid rgba(255,255,255,.07)', padding: '10px 10px 12px', gap: 10 }}>
+          <aside style={{ display: 'flex', flexDirection: 'column', minHeight: 0, borderRight: '1px solid var(--dsw-alias-border-l2)', padding: '10px 10px 12px', gap: 10 }}>
             <input
               value={query}
               placeholder={t('knowledgeSearchPlaceholder')}
@@ -462,7 +463,7 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
                 : (
                   <>
                     {(index?.tags.length ?? 0) > 0 && (
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, padding: '2px 2px 8px', borderBottom: '1px solid rgba(255,255,255,.06)', marginBottom: 4 }}>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, padding: '2px 2px 8px', borderBottom: '1px solid var(--dsw-alias-border-l2)', marginBottom: 4 }}>
                         <TagChip label={t('knowledgeAllTags')} active={activeTag === null} onClick={() => setActiveTag(null)} />
                         {index?.tags.slice(0, 24).map(tag => (
                           <TagChip key={tag.tag} label={`${tag.tag} ${tag.count}`} active={activeTag === tag.tag} onClick={() => setActiveTag(activeTag === tag.tag ? null : tag.tag)} />
@@ -475,7 +476,7 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
             </div>
             <button type="button" disabled={busy} onClick={() => void openWorkLog()} style={ACTION_BUTTON}>{t('knowledgeToday')}</button>
             <button type="button" disabled={busy} onClick={() => uploadInput.current?.click()} style={ACTION_BUTTON}>{busy ? t('knowledgeUploading') : t('knowledgeUpload')}</button>
-            <span style={{ fontSize: 11, color: '#9db9b5' }}>{t('knowledgeImageHelp')}</span>
+            <span style={{ fontSize: 11, color: 'var(--dsw-alias-label-secondary)' }}>{t('knowledgeImageHelp')}</span>
             <input ref={uploadInput} type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden
               onChange={event => { const files = Array.from(event.target.files ?? []); event.target.value = ''; void importImages(files) }} />
             <button type="button" disabled={busy} onClick={() => void createNote(activeTag === null ? (activePath !== null && dirOf(activePath) !== '' ? dirOf(activePath) : 'notes') : 'notes')} style={ACTION_BUTTON}>+ {t('knowledgeNewNote')}</button>
@@ -483,10 +484,10 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
 
           {/* 中栏：工具条 + 编辑/预览 */}
           <main style={{ display: 'flex', flexDirection: 'column', minHeight: 0 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '9px 14px', borderBottom: '1px solid rgba(255,255,255,.07)', flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '9px 14px', borderBottom: '1px solid var(--dsw-alias-border-l2)', flexWrap: 'wrap' }}>
               <Breadcrumb activeNote={activeNote} activePath={activePath} onOpen={path => void openNote(path)} />
               <span style={{ flex: 1 }} />
-              {activeNote?.parent && <span style={{ color: '#78928f', fontSize: 11 }}>↑ <button type="button" style={LINK_BUTTON} onClick={() => void openNote(activeNote.parent?.target ?? '')}>{noteTitle(activeNote.parent.target)}</button></span>}
+              {activeNote?.parent && <span style={{ color: 'var(--dsw-alias-label-secondary)', fontSize: 11 }}>↑ <button type="button" style={LINK_BUTTON} onClick={() => void openNote(activeNote.parent?.target ?? '')}>{noteTitle(activeNote.parent.target)}</button></span>}
               {file !== null && (
                 <>
                   <button type="button" disabled={busy} onClick={() => void renameActive()} style={ACTION_BUTTON}>{t('knowledgeRename')}</button>
@@ -496,7 +497,7 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
                   </button>
                 </>
               )}
-              <span style={{ color: saving ? '#e8c37a' : dirty ? '#8aa39f' : '#76e0c3', fontSize: 11 }}>
+              <span style={{ color: saving ? 'var(--dsw-alias-state-warn-label)' : dirty ? 'var(--dsw-alias-label-secondary)' : 'var(--dsw-alias-state-business-primary)', fontSize: 11 }}>
                 {saving ? t('knowledgeSaving') : dirty ? t('knowledgeDirty') : file !== null ? t('knowledgeSaved') : ''}
               </span>
             </div>
@@ -504,9 +505,9 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
               ? <div style={{ padding: 24, overflow: 'auto', minHeight: 0 }}><p>{asset.path}</p><img src={asset.dataUrl} alt={asset.path} style={{ maxWidth: '100%', maxHeight: '70vh', objectFit: 'contain' }} /></div>
               : file === null
               ? (
-                <div style={{ flex: 1, display: 'grid', placeContent: 'center', gap: 8, justifyItems: 'center', color: '#78928f' }}>
+                <div style={{ flex: 1, display: 'grid', placeContent: 'center', gap: 8, justifyItems: 'center', color: 'var(--dsw-alias-label-secondary)' }}>
                   <div style={{ fontSize: 40, opacity: .35 }}>✎</div>
-                  <div style={{ fontSize: 15, color: '#9db9b5' }}>{t('knowledgeEmptyTitle')}</div>
+                  <div style={{ fontSize: 15, color: 'var(--dsw-alias-label-secondary)' }}>{t('knowledgeEmptyTitle')}</div>
                   <div style={{ fontSize: 12.5 }}>{t('knowledgeEmptyBody')}</div>
                   <button type="button" disabled={busy} onClick={() => void createNote('notes')} style={ACTION_BUTTON}>+ {t('knowledgeNewNote')}</button>
                 </div>
@@ -522,7 +523,7 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
                     spellCheck={false}
                     style={{
                       flex: 1, minHeight: 0, resize: 'none', border: 0, outline: 'none',
-                      padding: '16px 22px', color: '#dcefe9', background: 'transparent',
+                      padding: '16px 22px', color: 'var(--dsw-alias-label-primary)', background: 'transparent',
                       font: '13px/1.75 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
                     }}
                   />
@@ -535,9 +536,9 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
           </main>
 
           {/* 右栏：反链/子笔记/链接/大纲/标签 */}
-          <aside className="library-details" style={{ minHeight: 0, overflowY: 'auto', borderLeft: '1px solid rgba(255,255,255,.07)', padding: '12px 14px', display: 'grid', gap: 16, alignContent: 'start' }}>
+          <aside className="library-details" style={{ minHeight: 0, overflowY: 'auto', borderLeft: '1px solid var(--dsw-alias-border-l2)', padding: '12px 14px', display: 'grid', gap: 16, alignContent: 'start' }}>
             {activeNote === undefined
-              ? <span style={{ color: '#78928f', fontSize: 12 }}>—</span>
+              ? <span style={{ color: 'var(--dsw-alias-label-secondary)', fontSize: 12 }}>—</span>
               : (
                 <>
                   <SideSection title={t('knowledgeBacklinks')}>
@@ -569,7 +570,7 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
                         onClick={() => scrollOutline(position)}
                         style={{
                           display: 'block', width: '100%', border: 0, background: 'transparent',
-                          color: '#9db9b5', cursor: 'pointer', font: 'inherit', textAlign: 'left',
+                          color: 'var(--dsw-alias-label-secondary)', cursor: 'pointer', font: 'inherit', textAlign: 'left',
                           fontSize: 12, padding: `2px 0 2px ${(heading.level - 1) * 12}px`,
                           overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
                         }}
@@ -612,12 +613,12 @@ function SetupScreen(props: { t: (key: string) => string, busy: boolean, onCreat
     <div style={{ flex: 1, display: 'grid', placeContent: 'center', gap: 14, justifyItems: 'center', padding: 30 }}>
       <div style={{ fontSize: 40, opacity: .4 }}>✎</div>
       <h3 style={{ margin: 0, fontSize: 19 }}>{props.t('knowledgeSetupTitle')}</h3>
-      <p style={{ margin: 0, maxWidth: 430, color: '#91aaa7', fontSize: 13, textAlign: 'center', lineHeight: 1.7 }}>{props.t('knowledgeSetupIntro')}</p>
+      <p style={{ margin: 0, maxWidth: 430, color: 'var(--dsw-alias-label-secondary)', fontSize: 13, textAlign: 'center', lineHeight: 1.7 }}>{props.t('knowledgeSetupIntro')}</p>
       <div style={{ display: 'flex', gap: 10, marginTop: 6 }}>
         <button type="button" disabled={props.busy} onClick={props.onCreate} style={PRIMARY_BUTTON}>{props.t('knowledgeSetupCreate')}</button>
         <button type="button" disabled={props.busy} onClick={props.onPick} style={ACTION_BUTTON}>{props.t('knowledgeSetupPick')}</button>
       </div>
-      {props.busy && <span style={{ color: '#78928f', fontSize: 12 }}>{props.t('knowledgeSetupBusy')}</span>}
+      {props.busy && <span style={{ color: 'var(--dsw-alias-label-secondary)', fontSize: 12 }}>{props.t('knowledgeSetupBusy')}</span>}
     </div>
   )
 }
@@ -627,7 +628,7 @@ function Breadcrumb(props: { activeNote: VaultNoteInfo | undefined, activePath: 
     return null
   const segments = props.activePath.split('/')
   return (
-    <span style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 12, color: '#78928f', minWidth: 0, overflow: 'hidden' }}>
+    <span style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 12, color: 'var(--dsw-alias-label-secondary)', minWidth: 0, overflow: 'hidden' }}>
       {segments.map((segment, position) => (
         <span key={`${position}-${segment}`} style={{ display: 'flex', gap: 5, minWidth: 0 }}>
           {position > 0 && <span aria-hidden="true">/</span>}
@@ -643,8 +644,8 @@ function Breadcrumb(props: { activeNote: VaultNoteInfo | undefined, activePath: 
 function SideSection(props: { title: string, children: React.ReactNode }): React.JSX.Element {
   return (
     <section style={{ display: 'grid', gap: 6 }}>
-      <h4 style={{ margin: 0, fontSize: 11, fontWeight: 750, letterSpacing: '.1em', color: '#78928f', textTransform: 'uppercase' }}>{props.title}</h4>
-      {props.children ?? <span style={{ color: '#5f7a76', fontSize: 12 }}>—</span>}
+      <h4 style={{ margin: 0, fontSize: 11, fontWeight: 750, letterSpacing: '.1em', color: 'var(--dsw-alias-label-secondary)', textTransform: 'uppercase' }}>{props.title}</h4>
+      {props.children ?? <span style={{ color: 'var(--dsw-alias-label-secondary)', fontSize: 12 }}>—</span>}
     </section>
   )
 }
@@ -657,7 +658,7 @@ function SideLink(props: { onClick: () => void, label: string, hint: string, mut
       onClick={props.onClick}
       style={{
         display: 'block', width: '100%', border: 0, background: 'transparent', cursor: 'pointer',
-        color: props.muted === true ? '#6b8884' : '#9ff0d9', font: 'inherit', fontSize: 12.5,
+        color: props.muted === true ? 'var(--dsw-alias-label-secondary)' : 'var(--dsw-alias-state-business-primary)', font: 'inherit', fontSize: 12.5,
         textAlign: 'left', padding: '3px 6px', borderRadius: 6,
         overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
       }}
@@ -673,9 +674,9 @@ function TagChip(props: { label: string, active: boolean, onClick: () => void })
       type="button"
       onClick={props.onClick}
       style={{
-        border: '1px solid rgba(123,226,199,.22)', borderRadius: 999, padding: '1.5px 9px',
-        background: props.active ? 'rgba(110,231,199,.18)' : 'transparent',
-        color: props.active ? '#9ff0d9' : '#9db9b5', cursor: 'pointer', font: 'inherit', fontSize: 11,
+        border: '1px solid var(--dsw-alias-border-l2)', borderRadius: 999, padding: '1.5px 9px',
+        background: props.active ? 'var(--dsw-alias-interactive-bg-active)' : 'transparent',
+        color: props.active ? 'var(--dsw-alias-state-business-primary)' : 'var(--dsw-alias-label-secondary)', cursor: 'pointer', font: 'inherit', fontSize: 11,
       }}
     >
       {props.label}
@@ -685,32 +686,32 @@ function TagChip(props: { label: string, active: boolean, onClick: () => void })
 
 const HEADER_BUTTON: React.CSSProperties = {
   display: 'grid', placeItems: 'center', width: 30, height: 30, flex: '0 0 30px',
-  border: '1px solid rgba(255,255,255,.13)', borderRadius: 9, color: '#d9ebe6',
-  background: 'rgba(255,255,255,.055)', cursor: 'pointer', font: 'inherit', fontSize: 18, lineHeight: 1,
+  border: '1px solid var(--dsw-alias-border-l2)', borderRadius: 9, color: 'var(--dsw-alias-label-primary)',
+  background: 'var(--dsw-alias-bg-module-platform)', cursor: 'pointer', font: 'inherit', fontSize: 18, lineHeight: 1,
 }
 
 const ACTION_BUTTON: React.CSSProperties = {
-  border: '1px solid rgba(123,226,199,.25)', borderRadius: 8, padding: '4px 11px',
-  background: 'rgba(110,231,199,.08)', color: '#9ff0d9', cursor: 'pointer', font: 'inherit', fontSize: 12,
+  border: '1px solid var(--dsw-alias-border-l2)', borderRadius: 8, padding: '4px 11px',
+  background: 'var(--dsw-alias-interactive-bg-active)', color: 'var(--dsw-alias-state-business-primary)', cursor: 'pointer', font: 'inherit', fontSize: 12,
 }
 
 const DANGER_BUTTON: React.CSSProperties = {
-  border: '1px solid rgba(255,140,140,.3)', borderRadius: 8, padding: '4px 11px',
-  background: 'rgba(255,120,120,.08)', color: '#ffb3b3', cursor: 'pointer', font: 'inherit', fontSize: 12,
+  border: '1px solid var(--dsw-alias-state-error-primary)', borderRadius: 8, padding: '4px 11px',
+  background: 'var(--dsw-alias-interactive-bg-hover-danger)', color: 'var(--dsw-alias-state-error-primary)', cursor: 'pointer', font: 'inherit', fontSize: 12,
 }
 
 const PRIMARY_BUTTON: React.CSSProperties = {
-  border: '1px solid rgba(123,226,199,.4)', borderRadius: 10, padding: '8px 16px',
-  background: 'rgba(110,231,199,.16)', color: '#b8ffe7', cursor: 'pointer', font: 'inherit', fontSize: 13,
+  border: '1px solid var(--dsw-alias-border-l2)', borderRadius: 10, padding: '8px 16px',
+  background: 'var(--dsw-alias-interactive-bg-active)', color: 'var(--dsw-alias-state-business-primary)', cursor: 'pointer', font: 'inherit', fontSize: 13,
 }
 
 const SEARCH_INPUT: React.CSSProperties = {
-  border: '1px solid rgba(255,255,255,.12)', borderRadius: 8, padding: '6px 10px',
-  background: 'rgba(255,255,255,.05)', color: '#dcefe9', font: 'inherit', fontSize: 12.5, outline: 'none',
+  border: '1px solid var(--dsw-alias-border-l2)', borderRadius: 8, padding: '6px 10px',
+  background: 'var(--dsw-alias-bg-module-platform)', color: 'var(--dsw-alias-label-primary)', font: 'inherit', fontSize: 12.5, outline: 'none',
 }
 
 const LINK_BUTTON: React.CSSProperties = {
-  border: 0, padding: 0, background: 'transparent', color: '#9ff0d9',
+  border: 0, padding: 0, background: 'transparent', color: 'var(--dsw-alias-state-business-primary)',
   cursor: 'pointer', font: 'inherit', fontSize: 11,
 }
 
@@ -719,24 +720,24 @@ const VAULT_MARKDOWN_CSS = `
 @media (max-width: 1050px) { .library-columns { grid-template-columns: 200px minmax(0, 1fr); } .library-details { display: none; } }
 @media (max-width: 650px) { .library-columns { grid-template-columns: 150px minmax(0, 1fr); } }
 
-.vault-markdown { font-size: 14px; line-height: 1.8; color: #cfe6e0; max-width: 780px; }
+.vault-markdown { font-size: 14px; line-height: 1.8; color: var(--dsw-alias-label-primary); max-width: 780px; }
 .vault-markdown h1, .vault-markdown h2, .vault-markdown h3,
 .vault-markdown h4, .vault-markdown h5, .vault-markdown h6 {
-  color: #eaf7f4; line-height: 1.3; margin: 1.4em 0 .5em; font-weight: 700;
+  color: var(--dsw-alias-label-primary); line-height: 1.3; margin: 1.4em 0 .5em; font-weight: 700;
 }
 .vault-markdown h1 { font-size: 24px; } .vault-markdown h2 { font-size: 19px; }
 .vault-markdown h3 { font-size: 16px; }
 .vault-markdown p { margin: .6em 0; }
-.vault-markdown a { color: #7de3c6; }
-.vault-markdown a[data-vault-link] { color: #7de3c6; cursor: pointer; text-decoration: none; border-bottom: 1px dashed rgba(125,227,198,.5); }
-.vault-markdown a[data-vault-link]:hover { background: rgba(110,231,199,.12); }
+.vault-markdown a { color: var(--dsw-alias-state-business-primary); }
+.vault-markdown a[data-vault-link] { color: var(--dsw-alias-state-business-primary); cursor: pointer; text-decoration: none; border-bottom: 1px dashed var(--dsw-alias-border-l2); }
+.vault-markdown a[data-vault-link]:hover { background: var(--dsw-alias-interactive-bg-active); }
 .vault-markdown img { max-width: 100%; border-radius: 10px; margin: .5em 0; }
-.vault-markdown code { background: rgba(255,255,255,.08); border-radius: 5px; padding: .1em .4em; font-size: .92em; }
-.vault-markdown pre { background: rgba(0,0,0,.35); border: 1px solid rgba(255,255,255,.08); border-radius: 10px; padding: 12px 14px; overflow-x: auto; }
+.vault-markdown code { background: var(--dsw-alias-border-l2); border-radius: 5px; padding: .1em .4em; font-size: .92em; }
+.vault-markdown pre { background: var(--dsw-alias-border-l2); border: 1px solid var(--dsw-alias-border-l2); border-radius: 10px; padding: 12px 14px; overflow-x: auto; }
 .vault-markdown pre code { background: transparent; padding: 0; }
-.vault-markdown blockquote { margin: .8em 0; padding: .2em 1em; border-left: 3px solid rgba(110,231,199,.4); color: #9db9b5; }
+.vault-markdown blockquote { margin: .8em 0; padding: .2em 1em; border-left: 3px solid var(--dsw-alias-border-l2); color: var(--dsw-alias-label-secondary); }
 .vault-markdown table { border-collapse: collapse; margin: .8em 0; }
-.vault-markdown th, .vault-markdown td { border: 1px solid rgba(255,255,255,.14); padding: 5px 10px; }
-.vault-markdown hr { border: 0; border-top: 1px solid rgba(255,255,255,.12); margin: 1.6em 0; }
+.vault-markdown th, .vault-markdown td { border: 1px solid var(--dsw-alias-border-l2); padding: 5px 10px; }
+.vault-markdown hr { border: 0; border-top: 1px solid var(--dsw-alias-border-l2); margin: 1.6em 0; }
 .vault-markdown ul, .vault-markdown ol { padding-left: 1.5em; }
 `

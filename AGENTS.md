@@ -30,3 +30,10 @@ Active checkout: `/Users/joyhouse/workspace/train-child/joyhouse-desktop`. The u
 - `packages/joyhouse-dsh-knowledge` owns the independent personal library plugin, its UI, locale and vault client. Workbench must not import or bundle it.
 - Keep users’ existing vault paths, Markdown notes and image files intact. Daily logs reopen existing files instead of replacing writing. No implicit upload to Island or model services.
 - Desktop product manifest schema 3 retains the primary plugin and adds independently verified `plugins` artifacts. Build, install, validate and upgrade every declared extension together with its compatible runtime.
+
+## Brand and theme (2026-11-08)
+
+- Product display name: **Joyhouse Life OS**. Preserve package IDs, profile IDs and data directories across this rename.
+- Product plugins inherit Harness semantic CSS tokens for light, dark and system themes. Do not maintain a separate fixed dark palette.
+- Footer entries stack vertically in expanded and collapsed views. Style the documented `[data-slot="sidebar.footer.action"]` outlet; its inline `display: contents` means styling a direct child’s parent with `:has()` does not control layout.
+- Workbench and library use neutral line icons sized like the settings icon, not letter badges.
