@@ -2,7 +2,7 @@
   "name": "dsh-profile-joyhouse",
   "private": true,
   "dependencies": {
-    "@joyhouse/dsh-workbench": "0.2.3"
+    "@joyhouse/dsh-workbench": "0.2.4"
   },
   "dsh": {
     "profile": {

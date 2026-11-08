@@ -74,15 +74,12 @@ clientExports.apply({
   },
 })
 
-assert.deepEqual(slots.map(slot => slot.options.id), ['joyhouse-gateway', 'joyhouse-workbench', 'joyhouse-knowledge'])
+assert.deepEqual(slots.map(slot => slot.options.id), ['joyhouse-gateway', 'joyhouse-workbench'])
 assert.equal(slots[0].options.name, 'settings.section')
 assert.equal(slots[0].options.order, 20)
 assert.equal(typeof slots[0].component, 'function')
 assert.equal(slots[1].options.name, 'sidebar.footer.action')
 assert.equal(typeof slots[1].component, 'function')
-assert.equal(slots[2].options.name, 'sidebar.footer.action')
-assert.equal(slots[2].options.order, -9)
-assert.equal(typeof slots[2].component, 'function')
 
 const host = await import(new URL('lib/index.js', packageRoot))
 assert.equal(host.name, 'joyhouse-workbench')

@@ -6,11 +6,10 @@ import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
-import { JoyHouseWorkbenchAction } from './workbench-action.tsx'
+import { JoyHouseSidebarActions } from './sidebar-actions.tsx'
 import { JoyHouseGatewaySettings } from './gateway-settings.tsx'
 import type { JoyHouseGatewayInjected } from './gateway-settings.tsx'
-import { JoyHouseKnowledgeAction, KNOWLEDGE_OPEN_EVENT } from './knowledge/knowledge-action.tsx'
-import type { KnowledgeInjected } from './knowledge/knowledge-action.tsx'
+import { KNOWLEDGE_OPEN_EVENT } from './knowledge/knowledge-action.tsx'
 import { en, zh, type JoyHouseKey } from './locales.ts'
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
@@ -46,14 +45,7 @@ export function apply(ctx: ClientContext): void {
     id: 'joyhouse-workbench',
     order: -10,
     inject: (): JoyHouseGatewayInjected => ({ t }),
-  }, JoyHouseWorkbenchAction))
-
-  ctx.slots.inject('sidebar.footer.action', () => ctx.slots.register({
-    name: 'sidebar.footer.action',
-    id: 'joyhouse-knowledge',
-    order: -9,
-    inject: (): KnowledgeInjected => ({ t: t as KnowledgeInjected['t'] }),
-  }, JoyHouseKnowledgeAction))
+  }, JoyHouseSidebarActions))
 }
 
 export { KNOWLEDGE_OPEN_EVENT }

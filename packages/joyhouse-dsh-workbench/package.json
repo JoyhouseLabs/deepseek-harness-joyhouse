@@ -1,6 +1,6 @@
 {
   "name": "@joyhouse/dsh-workbench",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "private": true,
   "description": "JoyHouse Host, Client, and bundle contribution for DeepSeek Harness",
   "type": "module",

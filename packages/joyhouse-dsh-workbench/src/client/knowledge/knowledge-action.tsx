@@ -1,6 +1,6 @@
 /**
- * 侧边栏底部「知识库」入口：注册在官方 `sidebar.footer.action` 列表插槽中，
- * 与 JoyHouse 工作台按钮并排。工作台弹窗的 KNOWLEDGE 卡片通过
+ * 侧边栏底部「知识库」入口：由 JoyHouseSidebarActions 在官方底部插槽中
+ * 排列在工作台按钮下方。工作台弹窗的 KNOWLEDGE 卡片通过
  * `joyhouse:knowledge:open` 事件打开同一个工作区。
  */
 import { useEffect, useState } from 'react'
