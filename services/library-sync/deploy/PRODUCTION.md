@@ -3,7 +3,7 @@
 部署日期：2026-11-08。用户授权使用当前正式域名并通过 root SSH 更新服务器。
 
 - 主机：`116.62.105.150`；域名现有 A 记录指向该主机，无需改 DNS。
-- 当前生产代码：`e53686c`，`/opt/joyhouse-library-sync/releases/e53686c`，`current` 指向该版本。初始同步服务版本为 `acd6985`。
+- 当前生产代码：`51d2dc9`，`/opt/joyhouse-library-sync/releases/51d2dc9`，`current` 指向该版本。初始同步服务版本为 `acd6985`。
 - 服务：`joyhouse-library-sync.service`，专用账号 `joyhouse-sync`，开机启动，失败重启。
 - 运行时：独立复制 Node `v24.21.0` 到 `/opt/joyhouse-library-sync/runtime/node`。
 - 数据：`/var/lib/joyhouse-library-sync/library.sqlite`，目录 `0700`、数据库 `0600`；不存放在版本目录内。
@@ -56,3 +56,16 @@ curl --fail https://cloud.joyhouse.chat/healthz
 - 原有 app / island 页面继续 200，五个相关服务保持 active。
 
 本地自动测试 30 项通过，生产服务器上同步／网页的 7 项针对性测试通过。由于浏览器自动化宿主不可用，以上为 HTTP 与数据层验收，不代表已完成真实浏览器视觉、键盘或系统文件选择器验收。
+
+## 微信登录发布（2026-11-09）
+
+生产版本 `51d2dc9`。实现提交 `fdd0cc3`；后续提交修正探针对微信扫码网关正常 307 跳转的判断。发布前 34 项本地自动测试通过，服务器上身份／网页／同步 11 项针对性测试通过。
+
+- 复用认证服务已登记的 `happyhouse-cloud-web` 客户端，回调 `https://cloud.joyhouse.chat/auth/callback`，PKCE S256；未更改认证服务配置或 Island 授权。
+- 微信主入口、原连接文件辅助入口、旧库显式绑定、新库创建、资料库切换、下载桌面连接文件、撤销设备已部署。
+- 真实 HTTPS 探针完整走到 `https://open.weixin.qq.com/connect/qrconnect` 并取得 200 HTML。非法回调不会创建登录会话，未登录内容／设备管理请求为 401。
+- `smoke-wechat-51d2dc9` 隔离库完成设备文件登录、笔记／图片／搜索／历史恢复、CSRF 与原生 Bearer 边界验证；重启到最终版本后原测试会话继续有效，退出后失效。测试内容已写入删除墓碑，临时会话文件已删除，测试凭据已撤销。
+- 最终激活快照 `/opt/joyhouse-library-sync/backups/20261108T174327Z`；最初更新前可回退到旧网页版本的快照 `/opt/joyhouse-library-sync/backups/20261108T165919Z`。新增身份表不会覆盖旧笔记或设备。
+- 五个相关服务 active；app 公网和 island 源站仍为 200。
+
+真实微信扫码、账号确认、个人旧库绑定仍由用户本人操作，未伪造认证结果、未替用户认领个人库。浏览器自动化宿主不可用，因此尚未完成真实浏览器视觉、文件选择器与下载交接验收。桌面继续通过导入设备连接文件开启同步，本次没有宣称原生 OAuth 自动回填已完成。
