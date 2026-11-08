@@ -1,9 +1,10 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { InjectFace, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
+import type { JoyHouseGatewayInjected } from './gateway-settings.tsx'
 
 /** Props supplied by the official sidebar footer slot. */
-type WorkbenchActionProps = PropsRuntime<'sidebar.footer.action'>
+type WorkbenchActionProps = PropsRuntime<'sidebar.footer.action'> & InjectFace<JoyHouseGatewayInjected>
 
 const WORKSPACES = [
   {
@@ -41,7 +42,7 @@ const WORKSPACES = [
 ] as const
 
 /** JoyHouse product surface contributed to the official DSH sidebar. */
-export function JoyHouseWorkbenchAction({ wide }: WorkbenchActionProps): React.JSX.Element {
+export function JoyHouseWorkbenchAction({ wide, t }: WorkbenchActionProps): React.JSX.Element {
   const [open, setOpen] = useState(false)
   const titleId = useId()
   const triggerRef = useRef<HTMLButtonElement>(null)
@@ -228,6 +229,13 @@ export function JoyHouseWorkbenchAction({ wide }: WorkbenchActionProps): React.J
                 ))}
               </div>
 
+              <div style={{ marginTop: 24 }}>
+                <a href="https://island.joyhouse.chat" target="_blank" rel="noopener noreferrer" style={{ color: '#7ee7ca', fontSize: 15 }}>
+                  {t('islandEntry')}
+                </a>
+                <p style={{ color: '#9db9b5', fontSize: 13, lineHeight: 1.6 }}>{t('islandDetail')}</p>
+              </div>
+
               <div
                 style={{
                   display: 'flex',
@@ -242,7 +250,7 @@ export function JoyHouseWorkbenchAction({ wide }: WorkbenchActionProps): React.J
                   fontSize: 11,
                 }}
               >
-                <span>Workbench 0.1 · 独立 UI 插件</span>
+                <span>JoyHouse · 独立 UI 插件</span>
                 <span>托管 profile · 固定运行时 · 本地优先</span>
               </div>
             </div>

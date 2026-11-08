@@ -7,8 +7,8 @@ import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import { JoyHouseWorkbenchAction } from './workbench-action.tsx'
-import { JoyHouseGatewayOnboarding } from './gateway-onboarding.tsx'
-import type { JoyHouseGatewayInjected } from './gateway-onboarding.tsx'
+import { JoyHouseGatewaySettings } from './gateway-settings.tsx'
+import type { JoyHouseGatewayInjected } from './gateway-settings.tsx'
 import { JoyHouseKnowledgeAction, KNOWLEDGE_OPEN_EVENT } from './knowledge/knowledge-action.tsx'
 import type { KnowledgeInjected } from './knowledge/knowledge-action.tsx'
 import { en, zh, type JoyHouseKey } from './locales.ts'
@@ -33,17 +33,19 @@ export function apply(ctx: ClientContext): void {
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'joyhouse-workbench: copy dictionaries')
   const t = ctx.locale.bind(NS) as JoyHouseGatewayInjected['t']
 
-  ctx.slots.inject('settings.onboarding', () => ctx.slots.register({
-    name: 'settings.onboarding',
+  ctx.slots.inject('settings.section', () => ctx.slots.register({
+    name: 'settings.section',
     id: 'joyhouse-gateway',
-    order: -50,
+    order: 20,
+    label: () => t('gatewayEntry'),
     inject: (): JoyHouseGatewayInjected => ({ t }),
-  }, JoyHouseGatewayOnboarding))
+  }, JoyHouseGatewaySettings))
 
   ctx.slots.inject('sidebar.footer.action', () => ctx.slots.register({
     name: 'sidebar.footer.action',
     id: 'joyhouse-workbench',
     order: -10,
+    inject: (): JoyHouseGatewayInjected => ({ t }),
   }, JoyHouseWorkbenchAction))
 
   ctx.slots.inject('sidebar.footer.action', () => ctx.slots.register({

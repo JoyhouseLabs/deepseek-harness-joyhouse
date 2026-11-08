@@ -1,11 +1,4 @@
-# Direct Loader overlay equivalent to the product bundle patch. The package
-# must be resolvable from the profile's node_modules and its browser bundle
-# must already be built.
-- id: agent-default-model
-  config:
-    provider: joyhouse
-    model: deepseek-chat
-
+# Optional managed provider. Keep the official model defaults and user choices.
 - id: llm-pi-ai
   config:
     providers:

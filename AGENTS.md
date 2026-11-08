@@ -17,3 +17,10 @@ Active checkout: `/Users/joyhouse/workspace/train-child/joyhouse-desktop`. The u
 - Port the Island Host prototype as a product plugin and qualify it against this repository's pinned runtime. Do not copy a newer runtime pin or import the old fork's upstream source as an integration shortcut.
 - Preserve existing workbench, knowledge, gateway, and native lifecycle work. Plugin versions and runtime versions are separate release coordinates.
 - Keep prototype evidence distinct from real Desktop acceptance and production releases.
+
+## Local-first product (2026-11-08)
+
+- JoyHouse is an independent desktop product built on DeepSeek Harness through Host, Client, and bundle plugins; upstream source remains unmodified.
+- Local Harness use and personal model credentials must work without a JoyHouse gateway, subscription, or Island connection. Reuse official model onboarding/settings and preserve user-selected model routes.
+- Hosted models are opt-in settings. Island is optional; a browser link is not device pairing or agent collaboration. Keep unimplemented integration clearly distinguished from working features.
+- Follow upstream through reviewed version tuples and compatibility checks; never promise all third-party plugins or newer runtime capabilities work without qualification.

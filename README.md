@@ -14,8 +14,8 @@ JoyHouse 的桌面产品仓库。它把 DeepSeek Harness（DSH）作为经过验
 - 桌面端内嵌可复现的产品 tarball 和 `product-manifest.json`，启动前校验摘要；
 - 首次启动创建托管 `joyhouse` profile，并按顺序组合官方 base、Web UI 与 JoyHouse 工作台；
 - 托管 profile 强制使用应用管理的固定 DSH core，缺失或漂移时自动修复，修复失败则在 spawn 前停止；
-- 首启默认进入 JoyHouse 套餐激活，不再要求用户先填写 DeepSeek 官方 API Key；
-- 默认模型路由为 `joyhouse/deepseek-chat`，由 JoyHouse 网关校验套餐、计量并转发请求；
+- 首启沿用 Harness 官方模型配置，可直接填写自己的 API Key；无需订阅或配置 JoyHouse 网关；
+- 保留 Harness 默认模型与用户选择；JoyHouse 托管模型移到可选设置，激活后需主动选择模型；
 - 支付、权益轮询和网关凭证写入均留在 Tauri 宿主，iframe 只接收不含密钥的公开状态；
 - 原 `web` profile 保留为官方兼容路径，用户自建 profile 不被重写；
 - 桌面窗口、图标、About 与工作台已切换为 JoyHouse 品牌；
@@ -34,7 +34,7 @@ JoyHouse Desktop (Tauri)
         ├── @deepseek-ai/dsh-web-app
         └── @joyhouse/dsh-workbench
             ├── Host face     产品组合与生命周期
-            ├── Client face   付费首启、JoyHouse 导航和工作台 UI
+            ├── Client face   JoyHouse 导航、知识库和可选托管模型设置
             └── bundle face   profile 组合入口
 
 JoyHouse Model Gateway
@@ -68,23 +68,18 @@ corepack pnpm check
 cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml
 ```
 
-不接真实付费服务的本地端到端测试需要两个终端：
+本地启动无需网关变量：
 
 ```bash
-# 终端 1：模拟支付控制面和模型网关
-corepack pnpm gateway:mock
-
-# 终端 2：启动桌面
-JOYHOUSE_CONTROL_PLANE_URL=http://127.0.0.1:4400 \
-JOYHOUSE_GATEWAY_BASE_URL=http://127.0.0.1:4400/v1 \
-  corepack pnpm desktop:dev
+cd /Users/joyhouse/workspace/train-child/joyhouse-desktop
+corepack pnpm desktop:dev
 ```
 
-桌面打开支付页后点击“完成模拟支付”，首启页会自动激活。未提供两个 URL
-时应用显示“产品网关尚未配置”，不会把模型请求误发到其他线路。生产构建和
-服务端协议见 [JoyHouse 网关接入](docs/gateway.md)。
+首次启动在官方模型配置中填写自己的 API Key；之后可通过「设置 → 模型」调整提供方和模型。Harness 在本机运行，模型请求发往你选择的服务；这不代表 DeepSeek 模型权重在本机运行。
 
-根构建会先构建工作台、生成确定性的 `.tgz`、写入并验证产品 manifest，再构建桌面前端。上游 workspace 永远不加入外层 pnpm workspace。
+JoyHouse 工作台有「打开岛屿（可选）」入口，在系统浏览器访问岛屿。设备配对、任务收发和居民 Agent 尚未在此产品中接通，见 [集成计划](docs/island-integration.md)。
+
+需要测试托管模型时才配置网关，进入「设置 → JoyHouse 托管模型（可选）」；具体协议和 mock 步骤见 [网关文档](docs/gateway.md)。mock 不访问真实 DeepSeek。
 
 ## 跟踪上游
 
@@ -112,12 +107,10 @@ cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml
 
 ## Profile、网关与 UI 边界
 
-JoyHouse 通过官方 `settings.onboarding` 接管首启激活，并通过
-`sidebar.footer.action` 增加自有工作台。Agent 工作区仍使用官方
-conversation/tool/approval/workspace surfaces；Research 与 Growth 入口明确标记为规划中。
+JoyHouse 使用官方 `settings.section` 添加可选托管模型设置，并通过
+`sidebar.footer.action` 增加工作台和知识库。首启模型输入、会话、工具、审批、插件与工作区继续由 Harness 提供。
 
-`joyhouse` provider 是托管 profile 的默认线路。官方 DeepSeek provider 仍保留，
-只有用户主动选择“改用自己的 API Key”并完成官方配置后才作为显式后备线路。
+产品组合不覆盖 `agent-default-model`。`joyhouse` provider 作为可选线路保留；没有配置网关时不影响其他模型。若用户在旧版本中手动保存过 JoyHouse 模型选择，升级不会擅自覆盖用户设置，请在模型选择器切回已配置的提供方。
 
 未来若要拥有更完整的产品外框，可以通过 profile 组合接管 `root/layout`，但仍应承载官方 feature slots，而不是复制它们。Tauri 自己的 React 页面只负责安装、启动、恢复、更新和原生设置；运行后的产品内容继续放在 DSH Client 插件里。
 

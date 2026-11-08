@@ -27,21 +27,23 @@ test('one package owns the JoyHouse Host, Client, and bundle faces', async () =>
   ])
 })
 
-test('JoyHouse contributes onboarding and workbench through documented slots', async () => {
+test('JoyHouse contributes optional settings and workbench through documented slots', async () => {
   const client = await text('packages/joyhouse-dsh-workbench/src/client/index.ts')
   const workbench = await text('packages/joyhouse-dsh-workbench/src/client/workbench-action.tsx')
   const packagePatch = await text('packages/joyhouse-dsh-workbench/cordis.patch.yml')
 
   assert.match(client, /ctx\.slots\.inject\('sidebar\.footer\.action'/)
-  assert.match(client, /ctx\.slots\.inject\('settings\.onboarding'/)
+  assert.match(client, /ctx\.slots\.inject\('settings\.section'/)
   assert.match(client, /id: 'joyhouse-gateway'/)
+  assert.doesNotMatch(client, /'settings.onboarding'/)
   assert.match(client, /id: 'joyhouse-workbench'/)
   assert.match(workbench, /JOYHOUSE · PERSONAL AGENT OS/)
   assert.match(workbench, /role="dialog"/)
   assert.match(workbench, /aria-modal="true"/)
   assert.match(workbench, /event\.key === 'Escape'/)
   assert.match(packagePatch, /- insert:/)
-  assert.match(packagePatch, /provider: joyhouse/)
+  assert.doesNotMatch(packagePatch, /id: agent-default-model/)
+  assert.match(packagePatch, /joyhouse:/)
   assert.match(packagePatch, /apiKeyEnv: JOYHOUSE_GATEWAY_TOKEN/)
   assert.match(packagePatch, /JOYHOUSE_GATEWAY_BASE_URL/)
   assert.doesNotMatch(packagePatch, /disabled:/)

@@ -1,12 +1,4 @@
-# JoyHouse owns the default model route while the official providers remain
-# available as explicit fallbacks. The gateway URL is injected by the desktop
-# product manifest as JOYHOUSE_GATEWAY_BASE_URL. Port 9 is a deliberately
-# unreachable fail-closed value for an unconfigured developer build.
-- id: agent-default-model
-  config:
-    provider: joyhouse
-    model: deepseek-chat
-
+# Optional managed provider. Keep the official model defaults and user choices.
 - id: llm-pi-ai
   config:
     providers:

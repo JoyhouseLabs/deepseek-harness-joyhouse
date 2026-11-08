@@ -73,7 +73,8 @@ assert.deepEqual(profileManifest.dsh.profile.bundles, [
 for (const patch of [packagePatch, integrationPatch]) {
   assert.match(patch, /- insert:/, 'JoyHouse composition must install its product plugin row')
   assert.match(patch, /name: '@joyhouse\/dsh-workbench'/)
-  assert.match(patch, /provider: joyhouse/)
+  assert.doesNotMatch(patch, /id: agent-default-model/)
+  assert.match(patch, /joyhouse:/)
   assert.match(patch, /apiKeyEnv: JOYHOUSE_GATEWAY_TOKEN/)
   assert.doesNotMatch(patch, /disabled:/, 'JoyHouse must keep official UI and fallback providers available')
 }

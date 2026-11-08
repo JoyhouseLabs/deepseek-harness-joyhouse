@@ -1,13 +1,13 @@
 # JoyHouse 付费控制面与模型网关
 
-托管 `joyhouse` profile 默认选择 `joyhouse/deepseek-chat`。桌面端不保存
-DeepSeek 官方 Key；用户支付并获得有效套餐后，JoyHouse 网关使用服务端持有的
-上游凭证转发 OpenAI Chat Completions 兼容请求。
+托管模型是可选扩展，通过「设置 → JoyHouse 托管模型（可选）」进入。默认沿用 Harness 官方模型配置，个人 API Key 由其凭证服务管理，不要求 JoyHouse 订阅或网关。选择托管服务后，网关使用服务端持有的上游凭证转发 OpenAI Chat Completions 兼容请求。
+
+本仓库包含桌面客户端、协议与开发 mock；没有已经部署可用的生产控制面或模型网关。
 
 ## 数据流与信任边界
 
 ```text
-DSH Client onboarding (iframe)
+DSH Client optional settings (iframe)
   │ 仅 status / checkout / sync，不含任何密钥
   ▼
 JoyHouse Desktop (Tauri/Rust)
@@ -39,7 +39,7 @@ JOYHOUSE_GATEWAY_BASE_URL=https://gateway.joyhouse.example/v1 \
 
 两个 URL 均允许带基础路径，但不允许 userinfo、query 或 fragment。生产只接受
 HTTPS；HTTP 仅允许 `127.0.0.1`、`localhost` 和 IPv6 loopback。缺少任意 URL 时
-首启页显示配置错误，默认 provider 使用不可达的 fail-closed 地址。
+可选设置显示服务未配置；仅 JoyHouse provider 使用不可达的 fail-closed 地址，不覆盖 Harness 默认模型。
 
 ## 控制面协议 v1
 
@@ -143,8 +143,7 @@ JOYHOUSE_GATEWAY_BASE_URL=http://127.0.0.1:4400/v1 \
   corepack pnpm desktop:dev
 ```
 
-在系统浏览器的模拟支付页点击“完成模拟支付”。桌面首启页最多约 3 秒后自动完成，
-随后新建对话应返回“JoyHouse 本地网关链路已连通”。如需重新测试，停止桌面开发
+进入可选托管模型设置，打开模拟支付页并点击“完成模拟支付”。桌面设置最多约 3 秒后显示已激活；在模型选择器中主动选择 JoyHouse Gateway，再新建对话应返回“JoyHouse 本地网关链路已连通”。如需重新测试，停止桌面开发
 进程并删除 debug 数据中的该测试凭证，或在官方模型设置中取消对应凭证。
 
 mock 只用于 loopback 开发，不包含真实身份、支付 webhook、数据库、计费或上游

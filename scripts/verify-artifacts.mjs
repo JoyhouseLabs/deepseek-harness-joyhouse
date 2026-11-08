@@ -75,8 +75,8 @@ clientExports.apply({
 })
 
 assert.deepEqual(slots.map(slot => slot.options.id), ['joyhouse-gateway', 'joyhouse-workbench', 'joyhouse-knowledge'])
-assert.equal(slots[0].options.name, 'settings.onboarding')
-assert.equal(slots[0].options.order, -50)
+assert.equal(slots[0].options.name, 'settings.section')
+assert.equal(slots[0].options.order, 20)
 assert.equal(typeof slots[0].component, 'function')
 assert.equal(slots[1].options.name, 'sidebar.footer.action')
 assert.equal(typeof slots[1].component, 'function')

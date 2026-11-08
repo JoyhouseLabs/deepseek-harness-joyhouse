@@ -3,7 +3,6 @@ import type { CSSProperties, ReactNode } from 'react'
 import type { InjectFace, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import {
-  JoyHouseGatewayBridgeError,
   requestJoyHouseGateway,
   type JoyHouseGatewayMethod,
   type JoyHouseGatewayStatus,
@@ -14,8 +13,8 @@ export interface JoyHouseGatewayInjected {
   t: (key: JoyHouseKey) => string
 }
 
-export type JoyHouseGatewayOnboardingProps =
-  PropsRuntime<'settings.onboarding'> & InjectFace<JoyHouseGatewayInjected>
+export type JoyHouseGatewaySettingsProps =
+  PropsRuntime<'settings.section'> & InjectFace<JoyHouseGatewayInjected>
 
 type ViewState =
   | { kind: 'loading' }
@@ -43,8 +42,8 @@ const actionButton: CSSProperties = {
   fontWeight: 700,
 }
 
-/** JoyHouse subscription onboarding, ordered before the official key prompt. */
-export function JoyHouseGatewayOnboarding({ complete, t }: JoyHouseGatewayOnboardingProps): ReactNode {
+/** Optional hosted-model settings; never mounted by first-run onboarding. */
+export function JoyHouseGatewaySettings({ close, t }: JoyHouseGatewaySettingsProps): ReactNode {
   const [view, setView] = useState<ViewState>({ kind: 'loading' })
   const [busy, setBusy] = useState(false)
   const titleRef = useRef<HTMLHeadingElement>(null)
@@ -58,11 +57,6 @@ export function JoyHouseGatewayOnboarding({ complete, t }: JoyHouseGatewayOnboar
       const status = await requestJoyHouseGateway(method)
       setView({ kind: 'ready', status })
     } catch (error) {
-      if (error instanceof JoyHouseGatewayBridgeError
-        && error.code === 'DESKTOP_BRIDGE_UNAVAILABLE') {
-        complete()
-        return
-      }
       setView({
         kind: 'error',
         message: error instanceof Error ? error.message : String(error),
@@ -84,16 +78,10 @@ export function JoyHouseGatewayOnboarding({ complete, t }: JoyHouseGatewayOnboar
   }, [view.kind, view.kind === 'ready' ? view.status.phase : undefined])
 
   useEffect(() => {
-    if (view.kind !== 'ready' || view.status.phase !== 'active') return
-    const timer = window.setTimeout(complete, 350)
-    return () => { window.clearTimeout(timer) }
-  }, [complete, view])
-
-  useEffect(() => {
     if (view.kind !== 'loading') titleRef.current?.focus()
   }, [view.kind])
 
-  if (view.kind === 'loading') return null
+  if (view.kind === 'loading') return <p role="status">{t('gatewayChecking')}</p>
 
   const phase = view.kind === 'ready' ? view.status.phase : 'error'
   const primary = phase === 'needs-checkout'
@@ -117,21 +105,9 @@ export function JoyHouseGatewayOnboarding({ complete, t }: JoyHouseGatewayOnboar
       : view.kind === 'error' ? view.message : undefined
 
   return (
-    <div
-      role="presentation"
-      style={{
-        position: 'fixed',
-        zIndex: 2000,
-        inset: 0,
-        display: 'grid',
-        placeItems: 'center',
-        padding: 16,
-        background: 'rgba(3, 10, 16, .74)',
-        backdropFilter: 'blur(12px)',
-      }}
-    >
+    <section>
       <div style={{
-        width: 'min(700px, calc(100vw - 32px))',
+        width: '100%',
         maxHeight: 'calc(100vh - 32px)',
         overflowY: 'auto',
         boxSizing: 'border-box',
@@ -140,7 +116,7 @@ export function JoyHouseGatewayOnboarding({ complete, t }: JoyHouseGatewayOnboar
         borderRadius: 20,
         color: '#edf9f7',
         background: 'radial-gradient(circle at 85% 0%, rgba(75, 205, 176, .16), transparent 34%), linear-gradient(145deg, #102d32, #081923 58%, #0c1422)',
-      }} role="dialog" aria-modal="true" aria-labelledby="joyhouse-gateway-title">
+      }} aria-labelledby="joyhouse-gateway-title">
         <p style={{ margin: '0 0 12px', color: '#7ee7ca', fontSize: 11, fontWeight: 800, letterSpacing: '.15em' }}>
           {t('gatewayEyebrow')}
         </p>
@@ -172,8 +148,8 @@ export function JoyHouseGatewayOnboarding({ complete, t }: JoyHouseGatewayOnboar
         )}
 
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginTop: 22 }}>
-          <button type="button" onClick={complete} style={{ minHeight: 40, padding: '0 4px', border: 0, color: '#93aaa7', background: 'transparent', cursor: 'pointer', font: 'inherit', fontSize: 13 }}>
-            {t('gatewayFallback')}
+          <button type="button" onClick={close} style={{ minHeight: 40, padding: '0 4px', border: 0, color: '#93aaa7', background: 'transparent', cursor: 'pointer', font: 'inherit', fontSize: 13 }}>
+            {t('gatewayClose')}
           </button>
           {phase !== 'active' && (
             <button type="button" disabled={busy} onClick={() => { void run(primary.method) }} style={{ ...actionButton, opacity: busy ? .62 : 1, cursor: busy ? 'wait' : 'pointer' }}>
@@ -185,6 +161,6 @@ export function JoyHouseGatewayOnboarding({ complete, t }: JoyHouseGatewayOnboar
           {t('gatewayPrivate')}
         </p>
       </div>
-    </div>
+    </section>
   )
 }
