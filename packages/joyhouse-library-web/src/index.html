@@ -8,7 +8,7 @@
 <body>
   <header class="topbar">
     <a class="brand" href="/" aria-label="Joyhouse Life OS 资料中心"><span class="brand-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M12 7v14M12 7C9 4 5 4 2 5v15c3-1 7-1 10 1 3-2 7-2 10-1V5c-3-1-7-1-10 2Z"/></svg></span><span>JOYHOUSE <b>LIFE OS</b><small>我的云端资料中心</small></span></a>
-    <div id="account-bar" hidden><span id="account-label"></span><button id="refresh" class="quiet">刷新</button><button id="logout" class="quiet">退出</button></div>
+    <div id="account-bar" hidden><span id="account-label"></span><button id="manage-library" class="quiet" hidden>资料库与设备</button><button id="refresh" class="quiet">刷新</button><button id="logout" class="quiet">退出</button></div>
   </header>
   <div id="notice" role="status" aria-live="polite" hidden></div>
   <main id="login" class="login-wrap">
@@ -20,14 +20,26 @@
     </section>
     <section class="login-card" aria-labelledby="login-heading">
       <span class="eyebrow">开始浏览</span><h2 id="login-heading">登录你的资料库</h2>
-      <p>选择桌面端使用的设备连接文件，打开同一个云端资料库。</p>
+      <p>微信扫码登录，随时回看你的笔记和图片。</p>
+      <a id="wechat-login" class="primary login-link" href="/web/oauth/start" hidden>微信扫码登录</a>
+      <p id="auth-status" class="small">正在检查登录服务…</p>
+      <details><summary>使用设备连接文件登录</summary><p class="small">已有桌面连接文件时，可使用这个入口。</p>
       <label for="connection" class="file-label">设备连接文件（JSON）</label>
       <input id="connection" type="file" accept=".json,application/json">
       <button id="login-button" class="primary" disabled>登录资料中心</button>
       <p id="login-error" class="error" role="alert" hidden></p>
-      <p class="small">登录会话有效期为 12 小时。这里显示已经同步到云端的内容；还在本地的记录，需要先在桌面端开启同步。</p>
+      </details><p class="small">登录会话有效期为 12 小时。这里显示已经同步到云端的内容；还在本地的记录，需要先在桌面端开启同步。</p>
     </section>
   </main>
+  <section id="library-manager" class="library-manager" aria-labelledby="manager-heading" hidden>
+    <div class="manager-heading"><div><span class="eyebrow">MY LIBRARIES</span><h1 id="manager-heading">连接你的资料库</h1></div><button id="manager-close" class="quiet" hidden>返回资料</button></div>
+    <p id="manager-intro">首次使用？已有桌面资料库，请先绑定；还没有资料库，可以新建一个。</p>
+    <div id="library-choice" hidden><label for="library-select">选择资料库</label><select id="library-select"></select><button id="select-library" class="quiet">打开资料库</button></div>
+    <section class="manager-card"><h2>绑定已有资料库</h2><p>选择桌面端原来的设备连接文件，将对应的云端资料库绑定到当前微信账号。原来的记录和同步连接会保留。</p><label class="file-label" for="bind-connection">原设备连接文件（JSON）</label><input id="bind-connection" type="file" accept=".json,application/json"><button id="bind-library" class="primary" disabled>绑定到当前微信账号</button></section>
+    <section class="manager-card"><h2>开始一个新资料库</h2><p>创建空白资料库后，下载连接文件，在桌面资料中心导入并开启同步。</p><button id="create-library" class="quiet">新建资料库</button></section>
+    <section id="device-section" class="manager-card" hidden><h2>连接桌面设备</h2><p id="device-vault" class="small"></p><p>下载专属连接文件，回到 Joyhouse Life OS → 资料中心 → 云同步中导入。文件包含访问凭据，请妥善保管。</p><label for="device-label">设备名称</label><input id="device-label" type="text" maxlength="100" value="我的电脑"><button id="download-connection" class="primary">下载设备连接文件</button><h3>已连接设备</h3><div id="device-list"></div></section>
+    <p id="manager-error" class="error" role="alert" hidden></p>
+  </section>
   <main id="workspace" class="workspace" hidden>
     <aside class="sidebar">
       <div class="sidebar-heading"><span class="eyebrow">LIBRARY</span><h1>我的资料</h1><p id="vault-label" class="small"></p></div>

@@ -9,6 +9,8 @@ Group=joyhouse-sync
 WorkingDirectory=/opt/joyhouse-library-sync/current
 Environment=JOYHOUSE_SYNC_DB=/var/lib/joyhouse-library-sync/library.sqlite
 Environment=JOYHOUSE_SYNC_PUBLIC_URL=https://cloud.joyhouse.chat
+Environment=JOYHOUSE_LIBRARY_AUTH_ORIGIN=https://auth.joyhouse.chat
+Environment=JOYHOUSE_LIBRARY_OAUTH_CLIENT_ID=happyhouse-cloud-web
 Environment=JOYHOUSE_SYNC_HOST=127.0.0.1
 Environment=JOYHOUSE_SYNC_PORT=4410
 ExecStart=/opt/joyhouse-library-sync/runtime/node /opt/joyhouse-library-sync/current/services/library-sync/cli.mjs serve

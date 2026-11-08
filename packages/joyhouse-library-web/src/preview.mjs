@@ -25,10 +25,10 @@ export function externalLink(value) {
   try { const url=new URL(value);return ['https:','http:'].includes(url.protocol) && !url.username && !url.password ? url.href : null }
   catch { return null }
 }
-export function imageUrl(path, rev) { const query=new URLSearchParams({path});if (rev) query.set('rev',String(rev));return `/web/api/image?${query}` }
+export function imageUrl(path, rev, vault) { const query=new URLSearchParams({path});if (rev) query.set('rev',String(rev));if(vault)query.set('vault',vault);return `/web/api/image?${query}` }
 function element(tag,text) { const node=document.createElement(tag);if (text!==undefined) node.textContent=text;return node }
 
-export function renderMarkdown(content, { path, manifest, onOpen }) {
+export function renderMarkdown(content, { path, manifest, onOpen, vault }) {
   const fragment=document.createDocumentFragment()
   function inline(parent,text) {
     const pattern=/!\[\[([^\]]+)\]\]|\[\[([^\]]+)\]\]|!\[([^\]]*)\]\(([^)]+)\)|\[([^\]]+)\]\(([^)]+)\)|`([^`]+)`|\*\*([^*]+)\*\*/g
@@ -39,7 +39,7 @@ export function renderMarkdown(content, { path, manifest, onOpen }) {
       if (imageTarget!==undefined) {
         const resolved=resolvePath(imageTarget,path,manifest,true)
         if (resolved && /\.(png|jpe?g|gif|webp|avif)$/i.test(resolved)) {
-          const img=element('img');img.alt=match[3] || resolved.split('/').at(-1);img.loading='lazy';img.decoding='async';img.src=imageUrl(resolved,manifest.find(entry=>entry.path===resolved)?.rev)
+          const img=element('img');img.alt=match[3] || resolved.split('/').at(-1);img.loading='lazy';img.decoding='async';img.src=imageUrl(resolved,manifest.find(entry=>entry.path===resolved)?.rev,vault)
           img.addEventListener('error',()=>{ const label=element('span',`图片暂时无法显示：${img.alt}`);label.className='image-caption';img.replaceWith(label) },{once:true});parent.append(img)
         } else { const label=element('span',`[图片：${match[3] || imageTarget}]`);label.className='image-caption';parent.append(label) }
       } else if (linkTarget!==undefined) {

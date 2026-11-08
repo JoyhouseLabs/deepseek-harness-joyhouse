@@ -1,30 +1,33 @@
 import { renderMarkdown, imageUrl } from './preview.mjs'
 const $=id=>document.getElementById(id)
 const state={session:null,manifest:[],kind:'all',next:null,active:null,preview:null,historyNext:null,restoring:false,listRequest:0,fileRequest:0,historyRequest:0}
-const messages={WEB_FILE_NOT_FOUND:'没有找到这份资料，请刷新列表。',WEB_UNAUTHORIZED:'登录已过期或设备凭据已撤销，请重新登录。',SYNC_UNAUTHORIZED:'设备连接文件无效或已撤销。',WEB_WRONG_SERVER:'这个连接文件属于其他服务器。',WEB_ORIGIN_REJECTED:'请求来源不匹配，请从本站重新打开。',WEB_CSRF_REJECTED:'登录状态已变化，请刷新页面后重试。',WEB_RATE_LIMITED:'登录尝试较多，请稍后再试。',SYNC_RATE_LIMITED:'访问较频繁，请稍后重试。',SYNC_CONFLICT:'同名恢复副本已被修改，未覆盖现有内容。',SYNC_QUOTA_EXCEEDED:'资料库空间不足，暂时无法恢复副本。',WEB_DELETED:'这份文件已删除，可以在版本历史中恢复。',SYNC_VERSION_NOT_FOUND:'没有找到这个版本，请刷新列表。'}
+const messages={WEB_DEVICE_LIMIT:'连接设备数量已达上限，请先撤销不再使用的设备。',WEB_DEVICE_NOT_FOUND:'这台设备已撤销或不可访问，请刷新。',WEB_LIBRARY_CHANGED:'资料库已在其他窗口切换，请刷新页面后重试。',WEB_LIBRARY_ALREADY_BOUND:'这个资料库已绑定其他微信账号，无法重复绑定。',WEB_LIBRARY_ACCESS:'当前微信账号无权访问这个资料库。',WEB_LIBRARY_LIMIT:'资料库数量已达上限。',WEB_INVALID_DEVICE:'请填写有效的设备名称。',WEB_WECHAT_REQUIRED:'请先使用微信扫码登录。',WEB_FILE_NOT_FOUND:'没有找到这份资料，请刷新列表。',WEB_UNAUTHORIZED:'登录已过期或设备凭据已撤销，请重新登录。',SYNC_UNAUTHORIZED:'设备连接文件无效或已撤销。',WEB_WRONG_SERVER:'这个连接文件属于其他服务器。',WEB_ORIGIN_REJECTED:'请求来源不匹配，请从本站重新打开。',WEB_CSRF_REJECTED:'登录状态已变化，请刷新页面后重试。',WEB_RATE_LIMITED:'登录尝试较多，请稍后再试。',SYNC_RATE_LIMITED:'访问较频繁，请稍后重试。',SYNC_CONFLICT:'同名恢复副本已被修改，未覆盖现有内容。',SYNC_QUOTA_EXCEEDED:'资料库空间不足，暂时无法恢复副本。',WEB_DELETED:'这份文件已删除，可以在版本历史中恢复。',SYNC_VERSION_NOT_FOUND:'没有找到这个版本，请刷新列表。'}
 function el(tag,text,className) { const node=document.createElement(tag);if(text!==undefined)node.textContent=text;if(className)node.className=className;return node }
 function date(time){return new Date(time).toLocaleString('zh-CN',{dateStyle:'medium',timeStyle:'short'})}
 function notice(text,error=false){$('notice').textContent=text;$('notice').className=error?'error':'';$('notice').hidden=!text}
-function clearSession(){state.session=null;state.manifest=[];state.active=null;state.preview=null;state.listRequest++;state.fileRequest++;state.historyRequest++;$('workspace').hidden=true;$('account-bar').hidden=true;$('login').hidden=false;$('file-list').replaceChildren();$('content').replaceChildren();$('history-list').replaceChildren();$('search').value='';$('history-panel').hidden=true;$('document').hidden=true;$('reader-empty').hidden=false}
+function clearSession(){state.session=null;state.manifest=[];state.active=null;state.preview=null;state.listRequest++;state.fileRequest++;state.historyRequest++;$('workspace').hidden=true;$('library-manager').hidden=true;$('account-bar').hidden=true;$('login').hidden=false;$('file-list').replaceChildren();$('content').replaceChildren();$('history-list').replaceChildren();$('search').value='';$('history-panel').hidden=true;$('document').hidden=true;$('reader-empty').hidden=false}
 async function api(route,{method='GET',data,signal}={}) {
   let response
-  try { response=await fetch(`/web/api/${route}`,{method,credentials:'same-origin',cache:'no-store',redirect:'error',signal,headers:method==='POST'?{'Content-Type':'application/json','X-CSRF-Token':state.session?.csrf??''}:{},body:data===undefined?undefined:JSON.stringify(data)}) }
+  try { response=await fetch(`/web/api/${route}`,{method,credentials:'same-origin',cache:'no-store',redirect:'error',signal,headers:{...(state.session?.mode==='wechat'?{'X-Library-Vault':state.session.vault??''}:{}),...(method==='POST'?{'Content-Type':'application/json','X-CSRF-Token':state.session?.csrf??''}:{})},body:data===undefined?undefined:JSON.stringify(data)}) }
   catch(error){if(error.name==='AbortError')throw error;throw new Error('连接暂时不可用，请检查网络后重试。')}
   const result=await response.json()
   if(!response.ok){if(response.status===401 && route!=='login')clearSession();throw new Error(messages[result.error]??`暂时无法完成请求（${response.status}），请稍后重试。`)}
   return result
 }
 async function enter(session) {
-  state.session=session;state.kind='all';state.active=null
-  $('login').hidden=true;$('workspace').hidden=false;$('account-bar').hidden=false
-  $('account-label').textContent=session.account;$('vault-label').textContent=session.vault
+  clearSession();state.session=session;state.kind='all'
+  $('login').hidden=true;$('account-bar').hidden=false
+  $('account-label').textContent=session.account;$('vault-label').textContent=session.vault??''
+  $('manage-library').hidden=session.mode!=='wechat';$('refresh').hidden=!session.vault
   setFilters();notice('')
+  if(!session.vault){await showManager();return}
+  $('workspace').hidden=false
   await refresh()
 }
 function setFilters(){document.querySelectorAll('[data-kind]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.kind===state.kind)))}
 function setListSelection(){document.querySelectorAll('.file-item').forEach(button=>button.setAttribute('aria-current',String(button.dataset.path===state.active?.path)))}
 async function loadEntries(append=false) {
-  if(!state.session)return
+  if(!state.session?.vault)return
   const request=++state.listRequest
   const params=new URLSearchParams({kind:state.kind,q:$('search').value.trim(),offset:String(append?state.next??0:0)})
   $('more').disabled=true;$('count').textContent='正在查找…'
@@ -46,7 +49,7 @@ async function loadEntries(append=false) {
 }
 async function refresh(){
   const session=state.session
-  if(!session)return
+  if(!session?.vault)return
   $('refresh').disabled=true
   try{const manifest=await api('manifest');if(state.session!==session)return;state.manifest=manifest;await loadEntries();if(state.active && !state.preview)await openFile(state.active.path)}catch(error){notice(error.message,true)}finally{$('refresh').disabled=false}
 }
@@ -66,9 +69,9 @@ async function openFile(path,entry=null,revision=null){
       if(request!==state.fileRequest || !state.session)return
       $('document-meta').textContent=`${date(file.time)} · 版本 ${file.rev}${revision===null?' · 云端已保存':''}`
       $('document-title').textContent=/^#\s+(.+)$/m.exec(file.content)?.[1]??$('document-title').textContent
-      $('content').replaceChildren(renderMarkdown(file.content,{path,manifest:state.manifest,onOpen:target=>void openFile(target)}))
+      $('content').replaceChildren(renderMarkdown(file.content,{path,manifest:state.manifest,vault:state.session.vault,onOpen:target=>void openFile(target)}))
     }else{
-      const img=el('img');img.src=imageUrl(path,revision??current?.rev);img.alt=path.split('/').at(-1);img.decoding='async'
+      const img=el('img');img.src=imageUrl(path,revision??current?.rev,state.session.vault);img.alt=path.split('/').at(-1);img.decoding='async'
       img.addEventListener('error',()=>{if(request===state.fileRequest)$('content').replaceChildren(el('p','图片暂时无法显示，请刷新或查看历史版本。','small'))},{once:true})
       $('content').replaceChildren(img,el('p',path,'image-caption'));$('document-meta').textContent=`版本 ${revision??current?.rev??''}`
     }
@@ -125,11 +128,7 @@ $('login-button').addEventListener('click',async()=>{
   const file=$('connection').files[0];if(!file)return
   $('login-button').disabled=true;$('login-button').textContent='正在登录…';$('login-error').hidden=true
   try{
-    if(file.size>16384)throw new Error('请选择设备连接 JSON 文件。')
-    let connection;try{connection=JSON.parse(await file.text())}catch{throw new Error('无法识别这个连接文件。')}
-    if(connection.protocol!==1 || typeof connection.token!=='string' || typeof connection.vault!=='string')throw new Error('连接文件不完整，请使用桌面端的设备连接文件。')
-    let origin;try{origin=new URL(connection.endpoint).origin}catch{throw new Error('连接文件中的服务器地址无效。')}
-    if(origin!==location.origin)throw new Error('这个连接文件属于其他服务器，请在对应的 Cloud 网站登录。')
+    let connection=await readConnection(file)
     const session=await api('login',{method:'POST',data:{endpoint:connection.endpoint,vault:connection.vault,token:connection.token}})
     connection=null;$('connection').value='';await enter(session)
   }catch(error){$('login-error').textContent=error.message;$('login-error').hidden=false}
@@ -146,4 +145,57 @@ $('history-toggle').addEventListener('click',()=>{if($('history-panel').hidden)v
 $('history-close').addEventListener('click',()=>{$('history-panel').hidden=true;$('history-toggle').setAttribute('aria-expanded','false');state.historyRequest++})
 $('back-current').addEventListener('click',()=>{if(state.active)void openFile(state.active.path)})
 $('restore-preview').addEventListener('click',()=>{if(state.active&&state.preview)confirmRestore(state.active.path,state.preview)})
-try{await enter(await api('session'))}catch(error){if(state.session)notice(error.message,true)}
+async function readConnection(file){
+  if(!file||file.size>16384)throw new Error('请选择设备连接 JSON 文件。')
+  let connection;try{connection=JSON.parse(await file.text())}catch{throw new Error('无法识别这个连接文件。')}
+  if(connection?.protocol!==1 || typeof connection.token!=='string' || typeof connection.vault!=='string')throw new Error('连接文件不完整，请使用桌面端的设备连接文件。')
+  let origin;try{origin=new URL(connection.endpoint).origin}catch{throw new Error('连接文件中的服务器地址无效。')}
+  if(origin!==location.origin)throw new Error('这个连接文件属于其他服务器，请在对应的 Cloud 网站登录。')
+  return connection
+}
+let managing=false
+async function managerAction(button,action){
+  if(managing)return;managing=true;button.disabled=true;$('manager-error').hidden=true
+  try{await action()}catch(error){$('manager-error').textContent=error.message;$('manager-error').hidden=false}
+  finally{managing=false;button.disabled=false}
+}
+async function showManager(){
+  if(state.session?.mode!=='wechat')return
+  state.listRequest++;state.fileRequest++;state.historyRequest++
+  $('workspace').hidden=true;$('library-manager').hidden=false;$('manager-close').hidden=!state.session.vault
+  $('manager-error').hidden=true;$('library-choice').hidden=!state.session.libraries.length
+  $('library-select').replaceChildren(...state.session.libraries.map(({vault})=>{const option=el('option',vault);option.value=vault;option.selected=vault===state.session.vault;return option}))
+  $('device-section').hidden=!state.session.vault;$('device-vault').textContent=state.session.vault??''
+  $('device-list').replaceChildren()
+  if(state.session.vault){
+    const session=state.session
+    try{
+      const devices=await api('devices');if(state.session!==session)return
+      for(const device of devices){const row=el('div',undefined,'device-row'),button=el('button','撤销','quiet');row.append(el('span',device.label),button);button.addEventListener('click',()=>void managerAction(button,async()=>{if(!confirm(`撤销「${device.label}」的连接？这台设备将无法继续同步。`))return;await api('revoke-device',{method:'POST',data:{id:device.id}});await showManager()}));$('device-list').append(row)}
+      if(!devices.length)$('device-list').append(el('p','还没有连接桌面设备。','small'))
+    }catch(error){$('manager-error').textContent=error.message;$('manager-error').hidden=false}
+  }
+}
+$('manage-library').addEventListener('click',()=>void showManager())
+$('manager-close').addEventListener('click',()=>{if(!managing){$('library-manager').hidden=true;$('workspace').hidden=false;void refresh()}})
+$('bind-connection').addEventListener('change',()=>{$('bind-library').disabled=!$('bind-connection').files.length})
+$('bind-library').addEventListener('click',()=>void managerAction($('bind-library'),async()=>{
+  let connection=await readConnection($('bind-connection').files[0])
+  if(!confirm(`将资料库「${connection.vault}」绑定到当前微信账号「${state.session.account}」？请确认这是你要使用的账号。`))return
+  const session=await api('bind',{method:'POST',data:{vault:connection.vault,token:connection.token,endpoint:connection.endpoint}})
+  connection=null;$('bind-connection').value='';await enter(session);notice('资料库已绑定。以后微信扫码即可查看。')
+}))
+$('create-library').addEventListener('click',()=>void managerAction($('create-library'),async()=>{
+  if(!confirm('创建一个空白资料库？如果你已有同步记录，请取消并使用原设备连接文件绑定。'))return
+  await enter(await api('create-library',{method:'POST',data:{}}));await showManager()
+}))
+$('select-library').addEventListener('click',()=>void managerAction($('select-library'),async()=>{await enter(await api('select-library',{method:'POST',data:{vault:$('library-select').value}}))}))
+$('download-connection').addEventListener('click',()=>void managerAction($('download-connection'),async()=>{
+  const connection=await api('device-connection',{method:'POST',data:{label:$('device-label').value.trim()}})
+  const url=URL.createObjectURL(new Blob([JSON.stringify(connection,null,2)],{type:'application/json'}))
+  const link=el('a');link.href=url;link.download=`${connection.vault}.joyhouse-connection.json`;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)
+  await showManager();notice('连接文件已生成。请导入桌面资料中心；若下载失败，可撤销这条设备连接后重试。')
+}))
+if(new URLSearchParams(location.search).get('login')==='failed'){notice('登录未完成或已过期，请重新扫码。',true);history.replaceState(null,'','/')}
+try{const options=await api('auth-options');$('wechat-login').hidden=!options.wechat;$('auth-status').textContent=options.wechat?'使用 Joyhouse 统一微信账号登录。首次登录可绑定已有资料库。':'微信登录暂不可用，可使用设备连接文件登录。'}catch{$('auth-status').textContent='暂时无法连接登录服务，请刷新重试。'}
+try{await enter(await api('session'));if(new URLSearchParams(location.search).get('connect')==='desktop'&&state.session?.mode==='wechat')await showManager()}catch(error){if(state.session)notice(error.message,true)}
