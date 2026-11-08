@@ -1,9 +1,33 @@
-# P0 overlay for a DSH Web profile.
-#
-# The package must first be resolvable from the profile's node_modules and its
-# browser bundle must be built. This row is deliberately additive: the
-# official Web shell keeps owning the root, layout, sidebar, conversation, and
-# tool surfaces.
+# Direct Loader overlay equivalent to the product bundle patch. The package
+# must be resolvable from the profile's node_modules and its browser bundle
+# must already be built.
+- id: agent-default-model
+  config:
+    provider: joyhouse
+    model: deepseek-chat
+
+- id: llm-pi-ai
+  config:
+    providers:
+      joyhouse:
+        displayName: JoyHouse Gateway
+        apiKeyEnv: JOYHOUSE_GATEWAY_TOKEN
+        api: openai-completions
+        baseURL: !!js process.env.JOYHOUSE_GATEWAY_BASE_URL ?? 'http://127.0.0.1:9/v1'
+        compat:
+          thinkingFormat: deepseek
+        models:
+          - id: deepseek-chat
+            name: DeepSeek Chat
+            contextWindow: 131072
+            maxTokens: 8192
+            input: [text]
+          - id: deepseek-reasoner
+            name: DeepSeek Reasoner
+            contextWindow: 131072
+            maxTokens: 32768
+            input: [text]
+
 - insert:
     - id: joyhouse-workbench
       name: '@joyhouse/dsh-workbench'

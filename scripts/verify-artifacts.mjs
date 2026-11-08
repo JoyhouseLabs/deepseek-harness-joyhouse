@@ -39,29 +39,50 @@ try {
 
 assert.equal(registration.id, '@joyhouse/dsh-workbench')
 const clientExports = registration.factory((id) => {
-  if (id === 'react') return { useState: () => [false, () => {}] }
+  if (id === 'react') return {
+    useEffect: () => {},
+    useId: () => 'fixture-id',
+    useRef: value => ({ current: value }),
+    useState: value => [typeof value === 'function' ? value() : value, () => {}],
+  }
   if (id === 'react/jsx-runtime') return { Fragment: Symbol('Fragment'), jsx: () => null, jsxs: () => null }
   throw new Error(`unexpected client external during smoke: ${id}`)
 })
 
-assert.deepEqual(clientExports.inject, ['slots'])
-let slot
+assert.deepEqual(clientExports.inject, ['slots', 'locale'])
+const slots = []
 clientExports.apply({
+  effect(install) {
+    install()
+  },
+  locale: {
+    register() {
+      return () => {}
+    },
+    bind() {
+      return key => key
+    },
+  },
   slots: {
     inject(name, install) {
-      assert.equal(name, 'sidebar.footer.action')
       install()
     },
     register(options, component) {
-      slot = { options, component }
+      slots.push({ options, component })
       return () => {}
     },
   },
 })
 
-assert.equal(slot.options.name, 'sidebar.footer.action')
-assert.equal(slot.options.id, 'joyhouse-workbench')
-assert.equal(typeof slot.component, 'function')
+assert.deepEqual(slots.map(slot => slot.options.id), ['joyhouse-gateway', 'joyhouse-workbench', 'joyhouse-knowledge'])
+assert.equal(slots[0].options.name, 'settings.onboarding')
+assert.equal(slots[0].options.order, -50)
+assert.equal(typeof slots[0].component, 'function')
+assert.equal(slots[1].options.name, 'sidebar.footer.action')
+assert.equal(typeof slots[1].component, 'function')
+assert.equal(slots[2].options.name, 'sidebar.footer.action')
+assert.equal(slots[2].options.order, -9)
+assert.equal(typeof slots[2].component, 'function')
 
 const host = await import(new URL('lib/index.js', packageRoot))
 assert.equal(host.name, 'joyhouse-workbench')

@@ -48,7 +48,7 @@ export function Webview() {
     )
   }
 
-  // 预装插件引导：独立于安装/加载界面，渲染推荐插件列表与安装控制台
+  // 预设插件页：兼容档案可自动进入，JoyHouse 档案仅由设置页主动打开
   if (status === 'preinstall') {
     return (
       <main className="relative flex min-h-0 w-full flex-col bg-canvas">

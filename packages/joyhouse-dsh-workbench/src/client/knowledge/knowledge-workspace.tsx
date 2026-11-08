@@ -1,0 +1,655 @@
+/**
+ * JoyHouse 知识库工作区：全屏三栏（文件树/标签 · 编辑预览 · 反链/子笔记/大纲）。
+ *
+ * 数据全部经 `vault-bridge` 的 postMessage 桥从桌面宿主获取；未配置 vault 时
+ * 显示创建/选择流程。自动保存（800ms debounce）在失焦、关闭时冲刷。
+ */
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  JoyHouseVaultBridgeError,
+  requestJoyHouseVault,
+  type VaultEntry,
+  type VaultFile,
+  type VaultIndex,
+  type VaultNoteInfo,
+  type VaultSearchHit,
+  type VaultStatus,
+} from '../vault-bridge.ts'
+import { FileTree, SearchResults, buildTree } from './file-tree.tsx'
+import { MarkdownView, dirOf, parseOutline } from './markdown.tsx'
+
+type Phase = 'loading' | 'setup' | 'ready' | 'error'
+
+export interface KnowledgeWorkspaceProps {
+  t: (key: string) => string
+  open: boolean
+  onClose: () => void
+}
+
+const Z_INDEX = 1100
+
+export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.Element | null {
+  const { t, open, onClose } = props
+  const [phase, setPhase] = useState<Phase>('loading')
+  const [bridgeError, setBridgeError] = useState<string | null>(null)
+  const [status, setStatus] = useState<VaultStatus | null>(null)
+  const [entries, setEntries] = useState<VaultEntry[]>([])
+  const [index, setIndex] = useState<VaultIndex | null>(null)
+  const [activePath, setActivePath] = useState<string | null>(null)
+  const [file, setFile] = useState<VaultFile | null>(null)
+  const [draft, setDraft] = useState('')
+  const [savedDraft, setSavedDraft] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [mode, setMode] = useState<'preview' | 'edit'>('preview')
+  const [query, setQuery] = useState('')
+  const [searchHits, setSearchHits] = useState<VaultSearchHit[]>([])
+  const [activeTag, setActiveTag] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  // 最新值引用：关闭/卸载时冲刷未保存内容
+  const draftRef = useRef({ activePath, draft, savedDraft, saving })
+  draftRef.current = { activePath, draft, savedDraft, saving }
+  const saveTimer = useRef<number | null>(null)
+  const searchTimer = useRef<number | null>(null)
+
+  const noteByPath = useMemo(() => {
+    const map = new Map<string, VaultNoteInfo>()
+    for (const note of index?.notes ?? [])
+      map.set(note.path, note)
+    return map
+  }, [index])
+
+  const flushSave = useCallback(async () => {
+    if (saveTimer.current !== null) {
+      window.clearTimeout(saveTimer.current)
+      saveTimer.current = null
+    }
+    const current = draftRef.current
+    if (current.activePath === null || current.saving || current.draft === current.savedDraft)
+      return
+    setSaving(true)
+    try {
+      await requestJoyHouseVault('write', { path: current.activePath, content: current.draft })
+      draftRef.current.savedDraft = current.draft
+      setSavedDraft(current.draft)
+    }
+    catch (error) {
+      setBridgeError(describeError(error))
+    }
+    finally {
+      setSaving(false)
+    }
+  }, [])
+
+  const refresh = useCallback(async (keepActive: boolean) => {
+    setPhase('loading')
+    setBridgeError(null)
+    try {
+      const vaultStatus = await requestJoyHouseVault('status')
+      setStatus(vaultStatus)
+      if (!vaultStatus.configured) {
+        setPhase('setup')
+        return
+      }
+      const [list, vaultIndex] = await Promise.all([
+        requestJoyHouseVault('list'),
+        requestJoyHouseVault('index'),
+      ])
+      setEntries(list)
+      setIndex(vaultIndex)
+      if (!keepActive) {
+        setActivePath(null)
+        setFile(null)
+      }
+      setPhase('ready')
+    }
+    catch (error) {
+      if (error instanceof JoyHouseVaultBridgeError
+        && error.code === 'DESKTOP_BRIDGE_UNAVAILABLE') {
+        // 直接在浏览器打开 DSH 页面（而非桌面壳 iframe）时给出可理解的提示
+        setBridgeError(t('knowledgeBridgeUnavailable'))
+      }
+      else {
+        setBridgeError(describeError(error))
+      }
+      setPhase('error')
+    }
+  }, [t])
+
+  useEffect(() => {
+    if (open)
+      void refresh(true)
+  }, [open, refresh])
+
+  // 自动保存：编辑内容变化 800ms 后写回
+  useEffect(() => {
+    if (activePath === null || draft === savedDraft)
+      return
+    if (saveTimer.current !== null)
+      window.clearTimeout(saveTimer.current)
+    saveTimer.current = window.setTimeout(() => void flushSave(), 800)
+    return () => {
+      if (saveTimer.current !== null) {
+        window.clearTimeout(saveTimer.current)
+        saveTimer.current = null
+      }
+    }
+  }, [draft, savedDraft, activePath, flushSave])
+
+  // 搜索：输入停顿 400ms 后执行
+  useEffect(() => {
+    if (searchTimer.current !== null)
+      window.clearTimeout(searchTimer.current)
+    const trimmed = query.trim()
+    if (trimmed === '') {
+      setSearchHits([])
+      return
+    }
+    searchTimer.current = window.setTimeout(() => {
+      void requestJoyHouseVault('search', { query: trimmed })
+        .then(setSearchHits)
+        .catch(() => setSearchHits([]))
+    }, 400)
+    return () => {
+      if (searchTimer.current !== null)
+        window.clearTimeout(searchTimer.current)
+    }
+  }, [query])
+
+  // Escape 关闭（先冲刷保存）
+  useEffect(() => {
+    if (!open)
+      return
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape')
+        void handleClose()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  })
+
+  async function handleClose(): Promise<void> {
+    await flushSave()
+    onClose()
+  }
+
+  async function openNote(path: string): Promise<void> {
+    if (!path.endsWith('.md'))
+      return
+    await flushSave()
+    try {
+      const next = await requestJoyHouseVault('read', { path })
+      setActivePath(next.path)
+      setFile(next)
+      setDraft(next.content)
+      setSavedDraft(next.content)
+      setMode('preview')
+      setQuery('')
+    }
+    catch (error) {
+      setBridgeError(describeError(error))
+    }
+  }
+
+  async function createNote(dir: string, rawName?: string): Promise<void> {
+    const name = (rawName ?? window.prompt(t('knowledgeNewNotePrompt') ?? '', '') ?? '').trim()
+    if (name === '')
+      return
+    try {
+      const created = await requestJoyHouseVault('create', { dir, name })
+      await refresh(true)
+      await openNote(created)
+    }
+    catch (error) {
+      setBridgeError(describeError(error))
+    }
+  }
+
+  async function renameActive(): Promise<void> {
+    if (activePath === null || file === null)
+      return
+    const currentName = activePath.includes('/') ? activePath.slice(activePath.lastIndexOf('/') + 1) : activePath
+    const next = (window.prompt(t('knowledgeRenamePrompt') ?? '', currentName.replace(/\.md$/, '')) ?? '').trim()
+    if (next === '' || next === currentName.replace(/\.md$/, ''))
+      return
+    await flushSave()
+    try {
+      const renamed = await requestJoyHouseVault('rename', { path: activePath, newName: next })
+      await refresh(true)
+      await openNote(renamed)
+    }
+    catch (error) {
+      setBridgeError(describeError(error))
+    }
+  }
+
+  async function deleteActive(): Promise<void> {
+    if (activePath === null)
+      return
+    if (!window.confirm(t('knowledgeConfirmDelete') ?? ''))
+      return
+    if (saveTimer.current !== null) {
+      window.clearTimeout(saveTimer.current)
+      saveTimer.current = null
+    }
+    setActivePath(null)
+    setFile(null)
+    setDraft('')
+    setSavedDraft('')
+    try {
+      await requestJoyHouseVault('delete', { path: activePath })
+      await refresh(false)
+    }
+    catch (error) {
+      setBridgeError(describeError(error))
+    }
+  }
+
+  async function setupVault(path?: string): Promise<void> {
+    setBusy(true)
+    try {
+      if (path === undefined) {
+        await requestJoyHouseVault('set-root', {})
+      }
+      else {
+        await requestJoyHouseVault('set-root', { path })
+      }
+      await refresh(false)
+    }
+    catch (error) {
+      setBridgeError(describeError(error))
+    }
+    finally {
+      setBusy(false)
+    }
+  }
+
+  async function pickVaultFolder(): Promise<void> {
+    try {
+      const picked = await requestJoyHouseVault('pick-folder')
+      if (picked !== null)
+        await setupVault(picked)
+    }
+    catch (error) {
+      setBridgeError(describeError(error))
+    }
+  }
+
+  /** wikilink 点击：解析到笔记则打开，否则按该名字创建（Obsidian 行为）。 */
+  async function openLink(target: string): Promise<void> {
+    const direct = noteByPath.get(target)
+    if (direct) {
+      await openNote(direct.path)
+      return
+    }
+    if (target.includes('/')) {
+      const withExt = target.endsWith('.md') ? target : `${target}.md`
+      if (noteByPath.has(withExt)) {
+        await openNote(withExt)
+        return
+      }
+    }
+    const lowered = target.toLowerCase()
+    const matches = (index?.notes ?? []).filter(note => {
+      const name = note.path.slice(note.path.lastIndexOf('/') + 1).replace(/\.md$/, '')
+      return name.toLowerCase() === lowered
+    })
+    if (matches.length === 1) {
+      await openNote(matches[0]?.path ?? '')
+      return
+    }
+    const dir = activePath !== null ? dirOf(activePath) : 'notes'
+    await createNote(dir === '' ? 'notes' : dir, target)
+  }
+
+  /** vault 内资源解析：先按路径、再按文件名（Obsidian 的全库名字解析）。 */
+  const resolveAsset = useCallback((src: string): string | undefined => {
+    const byPath = entries.find(entry => entry.path === src)
+    if (byPath)
+      return byPath.path
+    const byName = entries.filter(entry => entry.name === src)
+    if (byName.length >= 1)
+      return (byName.find(entry => entry.path.startsWith('attachments/')) ?? byName[0])?.path
+    return undefined
+  }, [entries])
+
+  const filteredEntries = useMemo(() => {
+    if (activeTag === null)
+      return entries
+    const tagged = new Set(
+      (index?.notes ?? []).filter(note => note.tags.includes(activeTag)).map(note => note.path),
+    )
+    return entries.filter(entry => entry.kind === 'dir' || tagged.has(entry.path))
+  }, [entries, index, activeTag])
+
+  const treeNodes = useMemo(() => buildTree(filteredEntries), [filteredEntries])
+  const activeNote = activePath === null ? undefined : noteByPath.get(activePath)
+  const dirty = draft !== savedDraft
+  const outline = useMemo(() => parseOutline(draft), [draft])
+  const noteTitle = (path: string): string => noteByPath.get(path)?.title
+    ?? path.slice(path.lastIndexOf('/') + 1).replace(/\.md$/, '')
+
+  if (!open)
+    return null
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={t('knowledgeTitle')}
+      style={{
+        position: 'fixed', zIndex: Z_INDEX, inset: 0, display: 'flex', flexDirection: 'column',
+        color: '#eaf7f4', background: 'linear-gradient(160deg, #0b2229 0%, #07141d 55%, #0a1220 100%)',
+        font: '14px/1.6 system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif',
+      }}
+    >
+      <style>{VAULT_MARKDOWN_CSS}</style>
+
+      <header style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '12px 18px', borderBottom: '1px solid rgba(123,226,199,.14)', flex: '0 0 auto' }}>
+        <span style={{ color: '#76e0c3', fontSize: 10.5, fontWeight: 750, letterSpacing: '.16em' }}>{t('knowledgeEyebrow')}</span>
+        <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>{t('knowledgeTitle')}</h2>
+        {status?.root && (
+          <span title={status.root} style={{ color: '#78928f', fontSize: 11.5, maxWidth: 320, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            {t('knowledgeVaultAt')}: {status.root}
+          </span>
+        )}
+        {status?.configured && <span style={{ color: '#78928f', fontSize: 11.5 }}>{status.noteCount} {t('knowledgeNotesSuffix')}</span>}
+        <span style={{ flex: 1 }} />
+        {bridgeError && <span style={{ color: '#ff9d9d', fontSize: 11.5, maxWidth: 360, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={bridgeError}>{bridgeError}</span>}
+        <button type="button" aria-label={t('knowledgeClose')} onClick={() => void handleClose()} style={HEADER_BUTTON}>×</button>
+      </header>
+
+      {phase === 'loading' && <div style={{ padding: 40, color: '#91aaa7' }}>…</div>}
+
+      {phase === 'error' && (
+        <div style={{ padding: 40, display: 'grid', gap: 12, justifyItems: 'start' }}>
+          <span style={{ color: '#ff9d9d' }}>{t('knowledgeLoadFailed')}</span>
+          <button type="button" onClick={() => void refresh(true)} style={ACTION_BUTTON}>{t('knowledgeRetry')}</button>
+        </div>
+      )}
+
+      {phase === 'setup' && (
+        <SetupScreen t={t} busy={busy} onCreate={() => void setupVault()} onPick={() => void pickVaultFolder()} />
+      )}
+
+      {phase === 'ready' && (
+        <div style={{ flex: 1, display: 'grid', gridTemplateColumns: '250px 1fr 264px', minHeight: 0 }}>
+          {/* 左栏：搜索 + 标签 + 文件树 */}
+          <aside style={{ display: 'flex', flexDirection: 'column', minHeight: 0, borderRight: '1px solid rgba(255,255,255,.07)', padding: '10px 10px 12px', gap: 10 }}>
+            <input
+              value={query}
+              placeholder={t('knowledgeSearchPlaceholder')}
+              onChange={event => setQuery(event.target.value)}
+              style={SEARCH_INPUT}
+            />
+            <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', display: 'grid', gap: 4, alignContent: 'start' }}>
+              {query.trim() !== ''
+                ? <SearchResults hits={searchHits} onSelect={path => void openNote(path)} />
+                : (
+                  <>
+                    {(index?.tags.length ?? 0) > 0 && (
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, padding: '2px 2px 8px', borderBottom: '1px solid rgba(255,255,255,.06)', marginBottom: 4 }}>
+                        <TagChip label={t('knowledgeAllTags')} active={activeTag === null} onClick={() => setActiveTag(null)} />
+                        {index?.tags.slice(0, 24).map(tag => (
+                          <TagChip key={tag.tag} label={`${tag.tag} ${tag.count}`} active={activeTag === tag.tag} onClick={() => setActiveTag(activeTag === tag.tag ? null : tag.tag)} />
+                        ))}
+                      </div>
+                    )}
+                    <FileTree nodes={treeNodes} activePath={activePath} fileLabel={entry => noteTitle(entry.path)} onSelect={path => void openNote(path)} />
+                  </>
+                )}
+            </div>
+            <button type="button" onClick={() => void createNote(activeTag === null ? (activePath !== null && dirOf(activePath) !== '' ? dirOf(activePath) : 'notes') : 'notes')} style={ACTION_BUTTON}>+ {t('knowledgeNewNote')}</button>
+          </aside>
+
+          {/* 中栏：工具条 + 编辑/预览 */}
+          <main style={{ display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '9px 14px', borderBottom: '1px solid rgba(255,255,255,.07)', flexWrap: 'wrap' }}>
+              <Breadcrumb activeNote={activeNote} activePath={activePath} onOpen={path => void openNote(path)} />
+              <span style={{ flex: 1 }} />
+              {activeNote?.parent && <span style={{ color: '#78928f', fontSize: 11 }}>↑ <button type="button" style={LINK_BUTTON} onClick={() => void openNote(activeNote.parent?.target ?? '')}>{noteTitle(activeNote.parent.target)}</button></span>}
+              {file !== null && (
+                <>
+                  <button type="button" onClick={() => void renameActive()} style={ACTION_BUTTON}>{t('knowledgeRename')}</button>
+                  <button type="button" onClick={() => void deleteActive()} style={DANGER_BUTTON}>{t('knowledgeDelete')}</button>
+                  <button type="button" onClick={() => setMode(mode === 'preview' ? 'edit' : 'preview')} style={ACTION_BUTTON}>
+                    {mode === 'preview' ? t('knowledgeEdit') : t('knowledgePreview')}
+                  </button>
+                </>
+              )}
+              <span style={{ color: saving ? '#e8c37a' : dirty ? '#8aa39f' : '#76e0c3', fontSize: 11 }}>
+                {saving ? t('knowledgeSaving') : dirty ? t('knowledgeDirty') : file !== null ? t('knowledgeSaved') : ''}
+              </span>
+            </div>
+            {file === null
+              ? (
+                <div style={{ flex: 1, display: 'grid', placeContent: 'center', gap: 8, justifyItems: 'center', color: '#78928f' }}>
+                  <div style={{ fontSize: 40, opacity: .35 }}>✎</div>
+                  <div style={{ fontSize: 15, color: '#9db9b5' }}>{t('knowledgeEmptyTitle')}</div>
+                  <div style={{ fontSize: 12.5 }}>{t('knowledgeEmptyBody')}</div>
+                  <button type="button" onClick={() => void createNote('notes')} style={ACTION_BUTTON}>+ {t('knowledgeNewNote')}</button>
+                </div>
+              )
+              : mode === 'edit'
+                ? (
+                  <textarea
+                    value={draft}
+                    onChange={event => setDraft(event.target.value)}
+                    onBlur={() => void flushSave()}
+                    spellCheck={false}
+                    style={{
+                      flex: 1, minHeight: 0, resize: 'none', border: 0, outline: 'none',
+                      padding: '16px 22px', color: '#dcefe9', background: 'transparent',
+                      font: '13px/1.75 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
+                    }}
+                  />
+                )
+                : (
+                  <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '18px 26px 60px' }}>
+                    <MarkdownView content={draft} notePath={file.path} resolveAsset={resolveAsset} onOpenLink={target => void openLink(target)} />
+                  </div>
+                )}
+          </main>
+
+          {/* 右栏：反链/子笔记/链接/大纲/标签 */}
+          <aside style={{ minHeight: 0, overflowY: 'auto', borderLeft: '1px solid rgba(255,255,255,.07)', padding: '12px 14px', display: 'grid', gap: 16, alignContent: 'start' }}>
+            {activeNote === undefined
+              ? <span style={{ color: '#78928f', fontSize: 12 }}>—</span>
+              : (
+                <>
+                  <SideSection title={t('knowledgeBacklinks')}>
+                    {activeNote.backlinks.length === 0 ? null : activeNote.backlinks.map(path => (
+                      <SideLink key={path} onClick={() => void openNote(path)} label={noteTitle(path)} hint={path} />
+                    ))}
+                  </SideSection>
+                  <SideSection title={t('knowledgeChildren')}>
+                    {activeNote.children.length === 0 ? null : activeNote.children.map(path => (
+                      <SideLink key={path} onClick={() => void openNote(path)} label={noteTitle(path)} hint={path} />
+                    ))}
+                  </SideSection>
+                  <SideSection title={t('knowledgeLinks')}>
+                    {activeNote.links.length === 0 ? null : activeNote.links.map(link => (
+                      <SideLink
+                        key={link.target}
+                        onClick={() => void openLink(link.target)}
+                        label={link.resolved ? noteTitle(link.target) : link.target}
+                        hint={link.resolved ? link.target : t('knowledgeUnresolved')}
+                        muted={!link.resolved}
+                      />
+                    ))}
+                  </SideSection>
+                  <SideSection title={t('knowledgeOutline')}>
+                    {outline.length === 0 ? null : outline.map((heading, position) => (
+                      <button
+                        key={`${position}-${heading.text}`}
+                        type="button"
+                        onClick={() => scrollOutline(position)}
+                        style={{
+                          display: 'block', width: '100%', border: 0, background: 'transparent',
+                          color: '#9db9b5', cursor: 'pointer', font: 'inherit', textAlign: 'left',
+                          fontSize: 12, padding: `2px 0 2px ${(heading.level - 1) * 12}px`,
+                          overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+                        }}
+                      >
+                        {heading.text}
+                      </button>
+                    ))}
+                  </SideSection>
+                  <SideSection title={t('knowledgeTags')}>
+                    {activeNote.tags.length === 0 ? null : (
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
+                        {activeNote.tags.map(tag => (
+                          <TagChip key={tag} label={tag} active={activeTag === tag} onClick={() => setActiveTag(activeTag === tag ? null : tag)} />
+                        ))}
+                      </div>
+                    )}
+                  </SideSection>
+                </>
+              )}
+          </aside>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function scrollOutline(position: number): void {
+  const heading = document.querySelector(`[data-vault-h="${position}"]`)
+  heading?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
+
+function describeError(error: unknown): string {
+  if (error instanceof JoyHouseVaultBridgeError)
+    return `${error.code}: ${error.message}`
+  return error instanceof Error ? error.message : String(error)
+}
+
+function SetupScreen(props: { t: (key: string) => string, busy: boolean, onCreate: () => void, onPick: () => void }): React.JSX.Element {
+  return (
+    <div style={{ flex: 1, display: 'grid', placeContent: 'center', gap: 14, justifyItems: 'center', padding: 30 }}>
+      <div style={{ fontSize: 40, opacity: .4 }}>✎</div>
+      <h3 style={{ margin: 0, fontSize: 19 }}>{props.t('knowledgeSetupTitle')}</h3>
+      <p style={{ margin: 0, maxWidth: 430, color: '#91aaa7', fontSize: 13, textAlign: 'center', lineHeight: 1.7 }}>{props.t('knowledgeSetupIntro')}</p>
+      <div style={{ display: 'flex', gap: 10, marginTop: 6 }}>
+        <button type="button" disabled={props.busy} onClick={props.onCreate} style={PRIMARY_BUTTON}>{props.t('knowledgeSetupCreate')}</button>
+        <button type="button" disabled={props.busy} onClick={props.onPick} style={ACTION_BUTTON}>{props.t('knowledgeSetupPick')}</button>
+      </div>
+      {props.busy && <span style={{ color: '#78928f', fontSize: 12 }}>{props.t('knowledgeSetupBusy')}</span>}
+    </div>
+  )
+}
+
+function Breadcrumb(props: { activeNote: VaultNoteInfo | undefined, activePath: string | null, onOpen: (path: string) => void }): React.JSX.Element | null {
+  if (props.activePath === null)
+    return null
+  const segments = props.activePath.split('/')
+  return (
+    <span style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 12, color: '#78928f', minWidth: 0, overflow: 'hidden' }}>
+      {segments.map((segment, position) => (
+        <span key={`${position}-${segment}`} style={{ display: 'flex', gap: 5, minWidth: 0 }}>
+          {position > 0 && <span aria-hidden="true">/</span>}
+          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            {position === segments.length - 1 ? segment.replace(/\.md$/, '') : segment}
+          </span>
+        </span>
+      ))}
+    </span>
+  )
+}
+
+function SideSection(props: { title: string, children: React.ReactNode }): React.JSX.Element {
+  return (
+    <section style={{ display: 'grid', gap: 6 }}>
+      <h4 style={{ margin: 0, fontSize: 11, fontWeight: 750, letterSpacing: '.1em', color: '#78928f', textTransform: 'uppercase' }}>{props.title}</h4>
+      {props.children ?? <span style={{ color: '#5f7a76', fontSize: 12 }}>—</span>}
+    </section>
+  )
+}
+
+function SideLink(props: { onClick: () => void, label: string, hint: string, muted?: boolean }): React.JSX.Element {
+  return (
+    <button
+      type="button"
+      title={props.hint}
+      onClick={props.onClick}
+      style={{
+        display: 'block', width: '100%', border: 0, background: 'transparent', cursor: 'pointer',
+        color: props.muted === true ? '#6b8884' : '#9ff0d9', font: 'inherit', fontSize: 12.5,
+        textAlign: 'left', padding: '3px 6px', borderRadius: 6,
+        overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+      }}
+    >
+      {props.muted === true ? `${props.label} · ${props.hint}` : props.label}
+    </button>
+  )
+}
+
+function TagChip(props: { label: string, active: boolean, onClick: () => void }): React.JSX.Element {
+  return (
+    <button
+      type="button"
+      onClick={props.onClick}
+      style={{
+        border: '1px solid rgba(123,226,199,.22)', borderRadius: 999, padding: '1.5px 9px',
+        background: props.active ? 'rgba(110,231,199,.18)' : 'transparent',
+        color: props.active ? '#9ff0d9' : '#9db9b5', cursor: 'pointer', font: 'inherit', fontSize: 11,
+      }}
+    >
+      {props.label}
+    </button>
+  )
+}
+
+const HEADER_BUTTON: React.CSSProperties = {
+  display: 'grid', placeItems: 'center', width: 30, height: 30, flex: '0 0 30px',
+  border: '1px solid rgba(255,255,255,.13)', borderRadius: 9, color: '#d9ebe6',
+  background: 'rgba(255,255,255,.055)', cursor: 'pointer', font: 'inherit', fontSize: 18, lineHeight: 1,
+}
+
+const ACTION_BUTTON: React.CSSProperties = {
+  border: '1px solid rgba(123,226,199,.25)', borderRadius: 8, padding: '4px 11px',
+  background: 'rgba(110,231,199,.08)', color: '#9ff0d9', cursor: 'pointer', font: 'inherit', fontSize: 12,
+}
+
+const DANGER_BUTTON: React.CSSProperties = {
+  border: '1px solid rgba(255,140,140,.3)', borderRadius: 8, padding: '4px 11px',
+  background: 'rgba(255,120,120,.08)', color: '#ffb3b3', cursor: 'pointer', font: 'inherit', fontSize: 12,
+}
+
+const PRIMARY_BUTTON: React.CSSProperties = {
+  border: '1px solid rgba(123,226,199,.4)', borderRadius: 10, padding: '8px 16px',
+  background: 'rgba(110,231,199,.16)', color: '#b8ffe7', cursor: 'pointer', font: 'inherit', fontSize: 13,
+}
+
+const SEARCH_INPUT: React.CSSProperties = {
+  border: '1px solid rgba(255,255,255,.12)', borderRadius: 8, padding: '6px 10px',
+  background: 'rgba(255,255,255,.05)', color: '#dcefe9', font: 'inherit', fontSize: 12.5, outline: 'none',
+}
+
+const LINK_BUTTON: React.CSSProperties = {
+  border: 0, padding: 0, background: 'transparent', color: '#9ff0d9',
+  cursor: 'pointer', font: 'inherit', fontSize: 11,
+}
+
+const VAULT_MARKDOWN_CSS = `
+.vault-markdown { font-size: 14px; line-height: 1.8; color: #cfe6e0; max-width: 780px; }
+.vault-markdown h1, .vault-markdown h2, .vault-markdown h3,
+.vault-markdown h4, .vault-markdown h5, .vault-markdown h6 {
+  color: #eaf7f4; line-height: 1.3; margin: 1.4em 0 .5em; font-weight: 700;
+}
+.vault-markdown h1 { font-size: 24px; } .vault-markdown h2 { font-size: 19px; }
+.vault-markdown h3 { font-size: 16px; }
+.vault-markdown p { margin: .6em 0; }
+.vault-markdown a { color: #7de3c6; }
+.vault-markdown a[data-vault-link] { color: #7de3c6; cursor: pointer; text-decoration: none; border-bottom: 1px dashed rgba(125,227,198,.5); }
+.vault-markdown a[data-vault-link]:hover { background: rgba(110,231,199,.12); }
+.vault-markdown img { max-width: 100%; border-radius: 10px; margin: .5em 0; }
+.vault-markdown code { background: rgba(255,255,255,.08); border-radius: 5px; padding: .1em .4em; font-size: .92em; }
+.vault-markdown pre { background: rgba(0,0,0,.35); border: 1px solid rgba(255,255,255,.08); border-radius: 10px; padding: 12px 14px; overflow-x: auto; }
+.vault-markdown pre code { background: transparent; padding: 0; }
+.vault-markdown blockquote { margin: .8em 0; padding: .2em 1em; border-left: 3px solid rgba(110,231,199,.4); color: #9db9b5; }
+.vault-markdown table { border-collapse: collapse; margin: .8em 0; }
+.vault-markdown th, .vault-markdown td { border: 1px solid rgba(255,255,255,.14); padding: 5px 10px; }
+.vault-markdown hr { border: 0; border-top: 1px solid rgba(255,255,255,.12); margin: 1.6em 0; }
+.vault-markdown ul, .vault-markdown ol { padding-left: 1.5em; }
+`

@@ -23,6 +23,29 @@
   },
   "product": {
     "plugin": "@joyhouse/dsh-workbench",
-    "version": "0.1.0"
+    "version": "0.2.2",
+    "gateway": {
+      "contractVersion": 1,
+      "provider": "joyhouse",
+      "displayName": "JoyHouse Gateway",
+      "credentialRef": "JOYHOUSE_GATEWAY_TOKEN",
+      "protocol": "openai-completions",
+      "gatewayBaseUrl": null,
+      "controlPlaneUrl": null,
+      "models": [
+        {
+          "id": "deepseek-chat",
+          "name": "DeepSeek Chat",
+          "contextWindow": 131072,
+          "maxTokens": 8192
+        },
+        {
+          "id": "deepseek-reasoner",
+          "name": "DeepSeek Reasoner",
+          "contextWindow": 131072,
+          "maxTokens": 32768
+        }
+      ]
+    }
   }
 }

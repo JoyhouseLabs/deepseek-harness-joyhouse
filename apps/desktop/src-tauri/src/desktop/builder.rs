@@ -353,6 +353,9 @@ pub fn handler() -> impl Fn(Invoke<Wry>) -> bool + Send + Sync + 'static {
         crate::bridge::shutdown_harness,
         crate::bridge::restart_harness,
         crate::bridge::get_dsh_status,
+        crate::bridge::get_joyhouse_gateway_status,
+        crate::bridge::start_joyhouse_checkout,
+        crate::bridge::sync_joyhouse_gateway,
         crate::bridge::get_preinstall_plugins,
         crate::bridge::get_preinstall_pending,
         crate::bridge::install_preinstall_plugins,
@@ -398,6 +401,19 @@ pub fn handler() -> impl Fn(Invoke<Wry>) -> bool + Send + Sync + 'static {
         crate::bridge::get_desktop_about,
         crate::bridge::open_external_url,
         crate::bridge::read_clipboard_image,
+        crate::bridge::vault_status,
+        crate::bridge::vault_pick_folder,
+        crate::bridge::vault_set_root,
+        crate::bridge::vault_list,
+        crate::bridge::vault_read,
+        crate::bridge::vault_write,
+        crate::bridge::vault_create,
+        crate::bridge::vault_rename,
+        crate::bridge::vault_delete,
+        crate::bridge::vault_index,
+        crate::bridge::vault_search,
+        crate::bridge::vault_read_asset,
+        crate::bridge::vault_write_asset,
         crate::desktop::notification::show_native_notification,
         crate::bridge::log_frontend,
     ]
@@ -457,6 +473,11 @@ pub fn builder() -> tauri::Builder<tauri::Wry> {
     }));
 
     builder
+        // vault:// 资产协议：向 webview（含远程 DSH iframe）提供 vault 内图片
+        // 的只读访问；路径守卫与扩展名白名单见 service::vault::protocol。
+        .register_uri_scheme_protocol("vault", |ctx, request| {
+            crate::service::vault::protocol::handle(ctx.app_handle(), request)
+        })
         // Opener plugin
         .plugin(tauri_plugin_opener::init())
         // Notification plugin（Windows 上以 tauri-winrt-notification 实现点击回调，

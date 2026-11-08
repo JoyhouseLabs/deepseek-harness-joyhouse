@@ -1,4 +1,4 @@
-/** Package invariant companion for the static JoyHouse P0 contribution. */
+/** Package invariant companion for the JoyHouse product contribution. */
 import type { Context } from '@deepseek-ai/cordis'
 import type { InvariantInstaller } from '@deepseek-ai/dsh-invariants'
 
@@ -10,11 +10,11 @@ export const name = 'joyhouse-dsh-workbench-invariant'
 export const inject = ['invariants']
 
 /**
- * No runtime invariant: P0 owns only one sidebar registration whose lifecycle
- * is covered by the DSH client plugin's loader disposal semantics.
+ * No Host runtime invariant: both Client slot registrations follow the DSH
+ * client loader's disposal lifecycle, while native activation belongs to Tauri.
  */
 const install: InvariantInstaller = () => {}
 
-/** Registers the P0 package invariant companion. */
+/** Registers the package invariant companion. */
 export const apply = (ctx: Context): Promise<() => void> =>
   Promise.resolve(ctx.invariants.register(PACKAGE_NAME, install))

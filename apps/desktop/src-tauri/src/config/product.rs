@@ -26,6 +26,29 @@ pub struct ProductManifest {
     pub source: ProductSource,
     pub runtime: ProductRuntime,
     pub plugin: ProductPlugin,
+    pub gateway: ProductGateway,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProductGateway {
+    pub contract_version: u32,
+    pub provider: String,
+    pub display_name: String,
+    pub credential_ref: String,
+    pub protocol: String,
+    pub gateway_base_url: Option<String>,
+    pub control_plane_url: Option<String>,
+    pub models: Vec<ProductGatewayModel>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProductGatewayModel {
+    pub id: String,
+    pub name: String,
+    pub context_window: u64,
+    pub max_tokens: u64,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -113,7 +136,7 @@ fn sha256(bytes: &[u8]) -> String {
 }
 
 fn validate_manifest(manifest: &ProductManifest) -> Result<(), String> {
-    if manifest.schema_version != 1 {
+    if manifest.schema_version != 2 {
         return Err(format!(
             "PRODUCT_MANIFEST_SCHEMA: unsupported schema {}",
             manifest.schema_version
@@ -181,7 +204,87 @@ fn validate_manifest(manifest: &ProductManifest) -> Result<(), String> {
     {
         return Err("PRODUCT_MANIFEST_PLUGIN: invalid JoyHouse plugin pin".to_string());
     }
+    if manifest.gateway.contract_version != 1
+        || manifest.gateway.provider != "joyhouse"
+        || manifest.gateway.display_name.trim().is_empty()
+        || manifest.gateway.credential_ref != "JOYHOUSE_GATEWAY_TOKEN"
+        || manifest.gateway.protocol != "openai-completions"
+        || manifest.gateway.models.is_empty()
+        || manifest.gateway.models.iter().any(|model| {
+            model.id.trim().is_empty()
+                || model.name.trim().is_empty()
+                || model.context_window == 0
+                || model.max_tokens == 0
+        })
+    {
+        return Err("PRODUCT_MANIFEST_GATEWAY: invalid JoyHouse gateway contract".to_string());
+    }
+    let mut model_ids = std::collections::HashSet::new();
+    if manifest
+        .gateway
+        .models
+        .iter()
+        .any(|model| !model_ids.insert(model.id.as_str()))
+    {
+        return Err("PRODUCT_MANIFEST_GATEWAY: duplicate gateway model id".to_string());
+    }
+    validate_optional_product_url(
+        manifest.gateway.gateway_base_url.as_deref(),
+        "gatewayBaseUrl",
+    )?;
+    validate_optional_product_url(
+        manifest.gateway.control_plane_url.as_deref(),
+        "controlPlaneUrl",
+    )?;
     Ok(())
+}
+
+fn validate_optional_product_url(value: Option<&str>, field: &str) -> Result<(), String> {
+    let Some(value) = value else {
+        return Ok(());
+    };
+    let url = reqwest::Url::parse(value)
+        .map_err(|_| format!("PRODUCT_MANIFEST_GATEWAY: {field} is not an absolute URL"))?;
+    let loopback_http = url.scheme() == "http"
+        && url.host_str().is_some_and(|host| {
+            host == "127.0.0.1" || host == "localhost" || host == "[::1]" || host == "::1"
+        });
+    if url.scheme() != "https" && !loopback_http {
+        return Err(format!(
+            "PRODUCT_MANIFEST_GATEWAY: {field} must use HTTPS or loopback HTTP"
+        ));
+    }
+    if url.host_str().is_none()
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.query().is_some()
+        || url.fragment().is_some()
+    {
+        return Err(format!(
+            "PRODUCT_MANIFEST_GATEWAY: {field} contains unsupported URL components"
+        ));
+    }
+    Ok(())
+}
+
+fn environment_url(name: &str, fallback: &Option<String>) -> Option<String> {
+    std::env::var(name)
+        .ok()
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+        .or_else(|| fallback.clone())
+}
+
+/// 解析产品清单与运行时环境覆盖后的 JoyHouse 网关配置。
+pub fn resolved_product_gateway(app_handle: &AppHandle) -> Result<ProductGateway, String> {
+    let mut gateway = product_manifest(app_handle)?.gateway;
+    gateway.gateway_base_url =
+        environment_url("JOYHOUSE_GATEWAY_BASE_URL", &gateway.gateway_base_url);
+    gateway.control_plane_url =
+        environment_url("JOYHOUSE_CONTROL_PLANE_URL", &gateway.control_plane_url);
+    validate_optional_product_url(gateway.gateway_base_url.as_deref(), "gatewayBaseUrl")?;
+    validate_optional_product_url(gateway.control_plane_url.as_deref(), "controlPlaneUrl")?;
+    Ok(gateway)
 }
 
 #[derive(Debug, Clone)]
@@ -298,6 +401,9 @@ mod tests {
         assert_eq!(sha256(&artifact), manifest.plugin.sha256);
         assert_eq!(manifest.profile.id, MANAGED_PROFILE_ID);
         assert_eq!(manifest.runtime.version, "0.1.1-rc.2");
+        assert_eq!(manifest.schema_version, 2);
+        assert_eq!(manifest.gateway.provider, "joyhouse");
+        assert_eq!(manifest.gateway.credential_ref, "JOYHOUSE_GATEWAY_TOKEN");
     }
 
     #[test]

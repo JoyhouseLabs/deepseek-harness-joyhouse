@@ -30,6 +30,10 @@ pub fn allowed_roots(app_handle: &AppHandle) -> Vec<PathBuf> {
     if let Some(dir) = crate::service::core::local_core_package_dir(app_handle) {
         roots.push(dir);
     }
+    // 知识库 vault 根目录：允许「在文件夹中显示」定位 vault 内文件。
+    if let Ok(vault_root) = crate::service::vault::files::vault_root(app_handle) {
+        roots.push(vault_root);
+    }
     roots
 }
 

@@ -40,6 +40,75 @@ interface ClipboardImageRequest {
   id?: string
 }
 
+type JoyHouseGatewayMethod = 'status' | 'checkout' | 'sync'
+
+interface JoyHouseGatewayRequest {
+  source?: 'joyhouse-gateway-client'
+  type?: string
+  id?: string
+  method?: JoyHouseGatewayMethod
+}
+
+/** 知识库 vault 桥请求（workbench client 插件发来） */
+interface JoyHouseVaultRequest {
+  source?: 'joyhouse-vault-client'
+  type?: string
+  id?: string
+  method?: string
+  params?: Record<string, unknown>
+}
+
+/** vault 桥方法白名单：method → Tauri 命令与参数键校验 */
+const VAULT_METHODS: Record<string, { command: string, keys: string[] }> = {
+  'status': { command: 'vault_status', keys: [] },
+  'pick-folder': { command: 'vault_pick_folder', keys: [] },
+  'set-root': { command: 'vault_set_root', keys: ['path'] },
+  'list': { command: 'vault_list', keys: [] },
+  'read': { command: 'vault_read', keys: ['path'] },
+  'write': { command: 'vault_write', keys: ['path', 'content'] },
+  'create': { command: 'vault_create', keys: ['dir', 'name'] },
+  'rename': { command: 'vault_rename', keys: ['path', 'newName'] },
+  'delete': { command: 'vault_delete', keys: ['path'] },
+  'index': { command: 'vault_index', keys: [] },
+  'search': { command: 'vault_search', keys: ['query'] },
+  'read-asset': { command: 'vault_read_asset', keys: ['path'] },
+  'write-asset': { command: 'vault_write_asset', keys: ['path', 'dataBase64'] },
+}
+
+/** 各参数键的类型与长度上限（Rust 侧仍会完整校验，这里拦明显滥用） */
+function validVaultParam(key: string, value: unknown): boolean {
+  if (typeof value !== 'string')
+    return value === undefined
+  const limits: Record<string, number> = {
+    path: 1024,
+    dir: 1024,
+    name: 255,
+    newName: 255,
+    query: 256,
+    content: 2 * 1024 * 1024,
+    dataBase64: 14 * 1024 * 1024,
+  }
+  return value.length <= (limits[key] ?? 0)
+}
+
+interface JoyHouseGatewayStatus {
+  phase: 'configuration-required' | 'needs-checkout' | 'pending' | 'active'
+  provider: string
+  displayName: string
+  accountLabel?: string
+  plan?: string
+  expiresAt?: string
+}
+
+function gatewayError(error: unknown) {
+  const message = error instanceof Error ? error.message : String(error)
+  const match = /^([A-Z][A-Z0-9_]+):(.*)$/s.exec(message)
+  return {
+    code: match?.[1] ?? 'JOYHOUSE_GATEWAY_FAILED',
+    message: (match?.[2] ?? message).trim().slice(0, 500),
+  }
+}
+
 export function useIframeShim(iframeRef: RefObject<HTMLIFrameElement | null>) {
   const isMounted = useMountedState()
 
@@ -137,9 +206,97 @@ export function useIframeShim(iframeRef: RefObject<HTMLIFrameElement | null>) {
       })
   }
 
+  // JoyHouse 首启页只通过这条受来源约束的桥请求公开状态。支付、控制面访问和
+  // 网关 token 写入均由 Rust 命令完成；响应中没有凭证字段。
+  function handleJoyHouseGateway(event: MessageEvent<JoyHouseGatewayRequest>) {
+    const data = event.data
+    if (!data || typeof data !== 'object' || data.source !== 'joyhouse-gateway-client')
+      return
+    if (event.source !== iframeRef.current?.contentWindow)
+      return
+    const iframeOrigin = getIframeOrigin(iframeRef)
+    if (!iframeOrigin || event.origin !== iframeOrigin)
+      return
+    if (data.type !== 'joyhouse://gateway/request'
+      || typeof data.id !== 'string'
+      || data.id.length === 0
+      || data.id.length > 128
+      || !['status', 'checkout', 'sync'].includes(data.method ?? '')) {
+      return
+    }
+
+    const id = data.id
+    const origin = iframeOrigin
+    const command = data.method === 'checkout'
+      ? 'start_joyhouse_checkout'
+      : data.method === 'sync'
+        ? 'sync_joyhouse_gateway'
+        : 'get_joyhouse_gateway_status'
+
+    function reply(payload: object) {
+      iframeRef.current?.contentWindow?.postMessage({
+        source: 'joyhouse-desktop-gateway',
+        type: 'joyhouse://gateway/response',
+        id,
+        ...payload,
+      }, origin)
+    }
+
+    void invoke<JoyHouseGatewayStatus>(command)
+      .then(status => reply({ ok: true, status }))
+      .catch(error => reply({ ok: false, error: gatewayError(error) }))
+  }
+
+  // 知识库 vault 桥：workbench client 插件经此请求 vault 文件操作。方法白名单
+  // 映射到 Tauri 命令，参数逐键校验类型与长度；路径安全（守卫、白名单）在
+  // Rust service 层强制执行，宿主只做转发。
+  function handleJoyHouseVault(event: MessageEvent<JoyHouseVaultRequest>) {
+    const data = event.data
+    if (!data || typeof data !== 'object' || data.source !== 'joyhouse-vault-client')
+      return
+    if (event.source !== iframeRef.current?.contentWindow)
+      return
+    const iframeOrigin = getIframeOrigin(iframeRef)
+    if (!iframeOrigin || event.origin !== iframeOrigin)
+      return
+    if (data.type !== 'joyhouse://vault/request'
+      || typeof data.id !== 'string'
+      || data.id.length === 0
+      || data.id.length > 128) {
+      return
+    }
+    const method = VAULT_METHODS[data.method ?? '']
+    const params = (data.params ?? {}) as Record<string, unknown>
+    if (!method
+      || typeof params !== 'object'
+      || Array.isArray(params)
+      || Object.keys(params).some(key =>
+        !method.keys.includes(key) || !validVaultParam(key, params[key]))) {
+      return
+    }
+
+    const id = data.id
+    const origin = iframeOrigin
+    const command = method.command
+    function reply(payload: object) {
+      iframeRef.current?.contentWindow?.postMessage({
+        source: 'joyhouse-desktop-vault',
+        type: 'joyhouse://vault/response',
+        id,
+        ...payload,
+      }, origin)
+    }
+
+    void invoke<unknown>(command, params)
+      .then(data => reply({ ok: true, data }))
+      .catch(error => reply({ ok: false, error: gatewayError(error) }))
+  }
+
   useEvent('message', handleMessage)
   useEvent('message', handlePluginError)
   useEvent('message', handleClipboardImage)
+  useEvent('message', handleJoyHouseGateway)
+  useEvent('message', handleJoyHouseVault)
 
   // 系统通知点击 → 通知 iframe 聚焦对应会话
   useEffect(() => {

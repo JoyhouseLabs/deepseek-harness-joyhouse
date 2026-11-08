@@ -15,7 +15,7 @@ const [product, upstream, plugin, profile] = await Promise.all([
   json('integration/profile.manifest.json'),
 ])
 
-assert.equal(product.schemaVersion, 1)
+assert.equal(product.schemaVersion, 2)
 assert.equal(product.source.repository, upstream.repository)
 assert.equal(product.source.commit, upstream.source.commit)
 assert.equal(product.source.version, upstream.source.version)
@@ -26,6 +26,13 @@ assert.equal(product.profile.id, 'joyhouse')
 assert.equal(product.profile.name, 'JoyHouse')
 assert.equal(product.profile.package, profile.name)
 assert.deepEqual(product.profile.bundles, profile.dsh.profile.bundles)
+assert.deepEqual(product.gateway, {
+  ...upstream.product.gateway,
+  gatewayBaseUrl: process.env.JOYHOUSE_GATEWAY_BASE_URL?.trim()
+    || upstream.product.gateway.gatewayBaseUrl,
+  controlPlaneUrl: process.env.JOYHOUSE_CONTROL_PLANE_URL?.trim()
+    || upstream.product.gateway.controlPlaneUrl,
+})
 assert.match(product.plugin.sha256, /^[0-9a-f]{64}$/)
 
 const artifact = await readFile(

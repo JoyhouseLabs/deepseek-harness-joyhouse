@@ -2,9 +2,8 @@
 export const name = 'joyhouse-workbench'
 
 /**
- * Activates the Host face reserved for JoyHouse product capabilities.
- *
- * P0 contributes no privileged service. Identity, entitlement, Market, and
- * native operations will be introduced here instead of in browser code.
+ * Activates the package Host face reserved for JoyHouse product invariants.
+ * Privileged checkout and credential provisioning stay in the Tauri host;
+ * browser code reaches them only through the narrow desktop bridge.
  */
 export function apply(): void {}

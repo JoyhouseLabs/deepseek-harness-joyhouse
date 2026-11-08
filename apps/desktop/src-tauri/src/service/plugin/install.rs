@@ -15,7 +15,7 @@ use crate::service::cli;
 use crate::service::core;
 use crate::service::download;
 use crate::service::download::Installable;
-use crate::service::profile::active_profile;
+use crate::service::profile::{active_profile, profile_dir_of};
 use crate::service::workflow;
 use serde_yaml::{Mapping, Value};
 use std::collections::HashMap;
@@ -508,22 +508,19 @@ fn pick_error_message(output: &str, hint: Option<&str>) -> String {
     base.chars().take(2000).collect()
 }
 
-/// 去除 ANSI 转义序列（`\x1B[...m`，含颜色/样式码）。
+/// 去除 ANSI CSI 转义序列（颜色、样式、清行、光标控制等）。
 fn strip_ansi(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     let mut chars = s.chars().peekable();
     while let Some(c) = chars.next() {
         if c == '\x1b' && chars.peek() == Some(&'[') {
             chars.next(); // '['
-            while let Some(&n) = chars.peek() {
-                if n.is_ascii_digit() || n == ';' {
-                    chars.next();
-                } else {
+            // CSI 的最终字节位于 ASCII 0x40..=0x7e；中间参数可能不只有数字和
+            // 分号（例如清行 `ESC[2K`、私有模式 `ESC[?25l`）。
+            for n in chars.by_ref() {
+                if ('@'..='~').contains(&n) {
                     break;
                 }
-            }
-            if chars.peek() == Some(&'m') {
-                chars.next();
             }
         } else {
             out.push(c);
@@ -682,17 +679,118 @@ fn bundled_pnpm_major(app_handle: &AppHandle) -> Option<u32> {
         .ok()
 }
 
+/// pnpm 的 pretty reporter 会给警告套 `│`/`╭` 等边框；这些字符只属于终端
+/// 排版，绝不能被写成 `allowBuilds` 键。
+fn is_terminal_decoration(c: char) -> bool {
+    ('\u{2500}'..='\u{257f}').contains(&c) || matches!(c, '>' | '›' | '»' | '•' | '●' | '○')
+}
+
+/// 去掉一行两侧的终端边框，返回正文以及「原行是否有缩进/边框」。后者用于
+/// `extract_allow_line_key` 区分示例里的子项与无缩进的顶层 YAML 键。
+fn terminal_line_payload(line: &str) -> (&str, bool) {
+    let leading = line.trim_start();
+    let had_indent = leading.len() != line.len();
+    let without_prefix = leading.trim_start_matches(is_terminal_decoration);
+    let had_frame = without_prefix.len() != leading.len();
+    let payload = without_prefix
+        .trim_start()
+        .trim_end()
+        .trim_end_matches(is_terminal_decoration)
+        .trim_end();
+    (payload, had_indent || had_frame)
+}
+
+/// npm 包名的保守校验。这里允许历史包名里的大写字母，但拒绝空段、路径穿越、
+/// 非 ASCII 字符以及句号结尾；后者正是 pnpm 句末 `node-pty.` 被误收录的根因。
+fn is_package_name(name: &str) -> bool {
+    fn valid_component(component: &str) -> bool {
+        !component.is_empty()
+            && !component.starts_with(['.', '_'])
+            && !component.ends_with('.')
+            && component
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '~'))
+    }
+
+    if name.is_empty() || name.len() > 214 {
+        return false;
+    }
+    if let Some(scoped) = name.strip_prefix('@') {
+        let mut parts = scoped.split('/');
+        return parts.next().is_some_and(valid_component)
+            && parts.next().is_some_and(valid_component)
+            && parts.next().is_none();
+    }
+    !name.contains('/') && valid_component(name)
+}
+
+/// 把 `<package>@<version-or-resolution>` 拆成包名与后半段；scoped 包的首个 `@`
+/// 属于包名，因此从 `/` 之后寻找版本分隔符。
+fn split_package_resolution(value: &str) -> Option<(&str, &str)> {
+    let separator = if value.starts_with('@') {
+        let slash = value.find('/')?;
+        slash + 1 + value[slash + 1..].find('@')?
+    } else {
+        value.find('@')?
+    };
+    Some((&value[..separator], &value[separator + 1..]))
+}
+
+/// `allowBuilds` 支持普通包名与 pnpm 报出的 git depPath。两者都必须以合法 npm
+/// 包名开头且不含空白/控制字符，避免把 pretty reporter 的碎片写进 YAML。
+fn is_allow_build_key(key: &str) -> bool {
+    if key.is_empty()
+        || key.len() > 2048
+        || !key.chars().all(|c| c.is_ascii_graphic())
+        || key.chars().any(is_terminal_decoration)
+    {
+        return false;
+    }
+    if is_package_name(key) {
+        return true;
+    }
+    split_package_resolution(key).is_some_and(|(package, resolution)| {
+        is_package_name(package)
+            && !resolution.is_empty()
+            && resolution.chars().all(|c| c.is_ascii_graphic())
+    })
+}
+
+/// 从 `name@version`（或没有版本、但带句末标点的 `name.`）中提取包名。
+fn package_name_from_build_token(token: &str) -> Option<String> {
+    let token = token
+        .trim()
+        .trim_start_matches(|c: char| {
+            is_terminal_decoration(c) || matches!(c, '(' | '[' | '{' | '"' | '\'' | '`' | ',')
+        })
+        .trim_end_matches(|c: char| {
+            is_terminal_decoration(c)
+                || matches!(
+                    c,
+                    '.' | ',' | ';' | ':' | ')' | ']' | '}' | '"' | '\'' | '`'
+                )
+        });
+    if token.is_empty() {
+        return None;
+    }
+    let package = split_package_resolution(token)
+        .map(|(name, _)| name)
+        .unwrap_or(token);
+    is_package_name(package).then(|| package.to_string())
+}
+
 /// 从 pnpm 失败输出中解析需写入 `allowBuilds` 的键集合：
 /// - git 托管插件 prepare 被拦时，pnpm 会提示 `allowBuilds:\n  <depPath>: true`，
 ///   原样采纳 depPath（形式随克隆方式变化，只能是运行期报出的值）；
 /// - 传递原生依赖被忽略构建（`Ignored build scripts:`）时，取其 `name@version` 的包名。
 fn parse_allowlist_keys(output: &str) -> Vec<String> {
     let mut keys: Vec<String> = Vec::new();
-    let lines: Vec<&str> = output.lines().collect();
+    let clean_output = strip_ansi(output);
+    let lines: Vec<&str> = clean_output.lines().collect();
 
     // 1) git depPath 允许键：跟随 `allowBuilds:` 示例行后的缩进 `<key>: true`。
     for (idx, line) in lines.iter().enumerate() {
-        if line.trim() == "allowBuilds:" {
+        if terminal_line_payload(line).0 == "allowBuilds:" {
             if let Some(next) = lines.get(idx + 1) {
                 if let Some(key) = extract_allow_line_key(next) {
                     if !keys.iter().any(|k| k == &key) {
@@ -705,15 +803,15 @@ fn parse_allowlist_keys(output: &str) -> Vec<String> {
 
     // 2) 传递原生构建包名：`Ignored build scripts: <name>@<ver>, ...`。
     for line in &lines {
-        if let Some(sub) = line.split("Ignored build scripts:").nth(1) {
-            for token in sub.split([',', ' ']) {
-                let token = token.trim();
-                if token.is_empty() {
-                    continue;
-                }
-                let name = token.split('@').next().unwrap_or(token).trim();
-                if !name.is_empty() && !keys.iter().any(|k| k == name) {
-                    keys.push(name.to_string());
+        let payload = terminal_line_payload(line).0;
+        if let Some((_, rest)) = payload.split_once("Ignored build scripts:") {
+            // pnpm 可能把后续指引放在同一行（`name. Run ...`），只解析第一句。
+            let package_list = rest.split_once(". ").map_or(rest, |(list, _)| list);
+            for token in package_list.split([',', ' ']) {
+                if let Some(name) = package_name_from_build_token(token) {
+                    if !keys.iter().any(|key| key == &name) {
+                        keys.push(name);
+                    }
                 }
             }
         }
@@ -725,13 +823,14 @@ fn parse_allowlist_keys(output: &str) -> Vec<String> {
 /// 若 `line` 形如 `  <key>: true`（有缩进），返回 `<key>`（去缩进与后缀）。
 /// pnpm 报出的 depPath 键本身不带引号，这里只做剥离该行格式。
 fn extract_allow_line_key(line: &str) -> Option<String> {
-    let trimmed = line.trim_start();
-    if trimmed.len() == line.len() {
+    let clean = strip_ansi(line);
+    let (trimmed, nested) = terminal_line_payload(&clean);
+    if !nested {
         return None; // 无缩进，不是白名单条目
     }
     let suffix = trimmed.strip_suffix(": true")?;
-    let key = suffix.trim_end();
-    if key.is_empty() {
+    let key = suffix.trim_end().trim_matches(|c| matches!(c, '\'' | '"'));
+    if !is_allow_build_key(key) {
         return None;
     }
     Some(key.to_string())
@@ -782,6 +881,24 @@ fn add_allow_build_keys(app_handle: &AppHandle, keys: &[String]) -> Result<(), S
     std::fs::write(&path, rendered).map_err(|e| format!("PREINSTALL_WRITE_WORKSPACE: {e}"))
 }
 
+/// 清理 JoyHouse 托管档案里旧版本误写的 `allowBuilds` 终端碎片。只触碰产品拥有的
+/// `joyhouse` 档案；其它用户档案保持原样。返回是否实际改写了文件。
+pub(crate) fn repair_managed_allow_builds(app_handle: &AppHandle) -> Result<bool, String> {
+    let path = profile_dir_of(app_handle, config::MANAGED_PROFILE_ID).join("pnpm-workspace.yaml");
+    if !path.is_file() {
+        return Ok(false);
+    }
+    let content = std::fs::read_to_string(&path)
+        .map_err(|e| format!("PRODUCT_WORKSPACE_READ_FAILED: {}: {e}", path.display()))?;
+    let rendered = apply_allow_build_keys(&content, &[])?;
+    if rendered == content {
+        return Ok(false);
+    }
+    std::fs::write(&path, rendered)
+        .map_err(|e| format!("PRODUCT_WORKSPACE_WRITE_FAILED: {}: {e}", path.display()))?;
+    Ok(true)
+}
+
 /// 把新的 `allowBuilds` 键合并进 `pnpm-workspace.yaml` 文本并返回新文本。
 ///
 /// 用 YAML 库（serde_yaml）整体改写而非字符串拼接，避免格式错乱：
@@ -793,6 +910,12 @@ fn add_allow_build_keys(app_handle: &AppHandle, keys: &[String]) -> Result<(), S
 /// `'node-pty': true` 并存，见 issue #49）。此处先尝试严格解析；解析失败时
 /// 做一次 `allowBuilds` 同键去重再解析，把损坏文件自愈回合法 YAML。
 fn apply_allow_build_keys(content: &str, keys: &[String]) -> Result<String, String> {
+    if let Some(invalid) = keys.iter().find(|key| !is_allow_build_key(key)) {
+        return Err(format!(
+            "PREINSTALL_ALLOWBUILDS_INVALID_KEY: refusing malformed key {invalid:?}"
+        ));
+    }
+
     // 先尝试严格解析。旧的损坏文件（重复映射键）严格解析会失败：
     // 把 `allowBuilds` 内同名键去重（保留最后写入的值）后再解析，自愈损坏状态。
     let mut repaired = false;
@@ -820,6 +943,13 @@ fn apply_allow_build_keys(content: &str, keys: &[String]) -> Result<String, Stri
     })?;
 
     let allow_key = Value::String("allowBuilds".to_string());
+    if !map.contains_key(&allow_key) && keys.is_empty() {
+        return if repaired {
+            serde_yaml::to_string(&doc).map_err(|e| format!("PREINSTALL_WORKSPACE_RENDER: {e}"))
+        } else {
+            Ok(content.to_string())
+        };
+    }
     if !map.contains_key(&allow_key) {
         map.insert(allow_key.clone(), Value::Mapping(Mapping::new()));
     }
@@ -831,6 +961,20 @@ fn apply_allow_build_keys(content: &str, keys: &[String]) -> Result<String, Stri
         })?;
 
     let mut dirty = false;
+    // 旧解析器曾把句末标点和 pnpm 边框写成 `node-pty.`、`│`；非字符串键或
+    // 非布尔值同样不是合法 allowBuilds 配置。遇到时顺手清理，自愈已有档案。
+    let invalid_existing: Vec<Value> = allow_builds
+        .iter()
+        .filter_map(|(key, value)| {
+            let valid =
+                key.as_str().is_some_and(is_allow_build_key) && matches!(value, Value::Bool(_));
+            (!valid).then(|| key.clone())
+        })
+        .collect();
+    for key in invalid_existing {
+        allow_builds.remove(&key);
+        dirty = true;
+    }
     for key in keys {
         let k = Value::String(key.clone());
         if allow_builds.get(&k) == Some(&Value::Bool(true)) {
@@ -838,6 +982,11 @@ fn apply_allow_build_keys(content: &str, keys: &[String]) -> Result<String, Stri
         }
         // 直接覆盖旧值（含占位值/旧 false），由库负责按需加引号
         allow_builds.insert(k, Value::Bool(true));
+        dirty = true;
+    }
+    let remove_empty_allow_builds = allow_builds.is_empty();
+    if remove_empty_allow_builds {
+        map.remove(&allow_key);
         dirty = true;
     }
     if !dirty && !repaired {
@@ -1069,6 +1218,34 @@ allowBuilds:
     }
 
     #[test]
+    fn parse_ignored_builds_strips_pretty_reporter_artifacts() {
+        // pnpm 10 的 pretty reporter 会加边框，并可能省略版本、在包名后加句号。
+        // 旧解析器会把它们误写成 `│` 与 `node-pty.` 两个 allowBuilds 键。
+        let out = "\x1b[33m│\x1b[0m Ignored build scripts: │ node-pty. Run pnpm approve-builds to pick which dependencies may run scripts. │\n";
+        let keys = parse_allowlist_keys(out);
+        assert_eq!(keys, vec!["node-pty".to_string()]);
+        assert!(!keys.iter().any(|key| key == "│" || key.ends_with('.')));
+    }
+
+    #[test]
+    fn parse_ignored_builds_supports_scoped_packages_and_dedupes() {
+        let out = "Ignored build scripts: @scope/native-addon@2.1.0, node-pty@1.1.0, node-pty.\n";
+        assert_eq!(
+            parse_allowlist_keys(out),
+            vec!["@scope/native-addon".to_string(), "node-pty".to_string()]
+        );
+    }
+
+    #[test]
+    fn parse_framed_allow_builds_example() {
+        let out = "╭ Warning ─╮\n│ allowBuilds:\n│   native-addon@git+https://github.com/acme/native-addon.git#abc123: true │\n╰───────────╯\n";
+        assert_eq!(
+            parse_allowlist_keys(out),
+            vec!["native-addon@git+https://github.com/acme/native-addon.git#abc123".to_string()]
+        );
+    }
+
+    #[test]
     fn parse_empty_when_irrelevant() {
         let out = "everything looks fine output\nno allowlist here\n";
         assert!(parse_allowlist_keys(out).is_empty());
@@ -1079,9 +1256,14 @@ allowBuilds:
         let key = extract_allow_line_key("  node-pty: true");
         assert_eq!(key.as_deref(), Some("node-pty"));
 
+        let framed = extract_allow_line_key("│   node-pty: true │");
+        assert_eq!(framed.as_deref(), Some("node-pty"));
+
         // 无缩进（顶层键）不应被当作白名单条目
         assert_eq!(extract_allow_line_key("packages:"), None);
         assert_eq!(extract_allow_line_key("allowBuilds:"), None);
+        assert_eq!(extract_allow_line_key("  │: true"), None);
+        assert_eq!(extract_allow_line_key("  node-pty.: true"), None);
     }
 
     // ---- 归并写回 pnpm-workspace.yaml（issue #49 回归）----
@@ -1114,6 +1296,32 @@ allowBuilds:
         let base = "packages:\n  - .\nnodeLinker: hoisted\nautoInstallPeers: false\nallowBuilds:\n  node-pty: true\n";
         let out = apply_allow_build_keys(base, &["node-pty".to_string()]).unwrap();
         assert_eq!(out, base);
+    }
+
+    #[test]
+    fn apply_prunes_legacy_reporter_artifacts() {
+        let corrupted = "packages:\n- .\nnodeLinker: hoisted\nautoInstallPeers: false\nallowBuilds:\n  node-pty.: true\n  │: true\n  esbuild: false\n";
+        let out = apply_allow_build_keys(corrupted, &[]).unwrap();
+        let map = allow_builds_map(&out);
+        assert_eq!(map.len(), 1);
+        assert_eq!(map.get("esbuild"), Some(&serde_yaml::Value::Bool(false)));
+        assert!(map.get("node-pty.").is_none());
+        assert!(map.get("│").is_none());
+    }
+
+    #[test]
+    fn apply_removes_empty_allow_builds_after_repair() {
+        let corrupted = "packages:\n- .\nallowBuilds:\n  node-pty.: true\n  │: true\n";
+        let out = apply_allow_build_keys(corrupted, &[]).unwrap();
+        let doc: serde_yaml::Value = serde_yaml::from_str(&out).unwrap();
+        assert!(doc.get("allowBuilds").is_none());
+    }
+
+    #[test]
+    fn apply_refuses_malformed_new_keys() {
+        let err = apply_allow_build_keys("packages:\n- .\n", &["node-pty.".to_string()])
+            .expect_err("malformed terminal artifact must be rejected");
+        assert!(err.starts_with("PREINSTALL_ALLOWBUILDS_INVALID_KEY:"));
     }
 
     #[test]

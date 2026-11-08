@@ -21,22 +21,29 @@ test('one package owns the JoyHouse Host, Client, and bundle faces', async () =>
   assert.equal(manifest.dsh.bundle.patch, './cordis.patch.yml')
   assert.deepEqual(manifest.dsh.client.inject, [
     '@deepseek-ai/dsh-client-runtime',
+    '@deepseek-ai/dsh-client-ui-settings',
+    '@deepseek-ai/dsh-client-locale',
     '@deepseek-ai/dsh-client-ui-sidebar',
   ])
 })
 
-test('P0 contributes through a documented sidebar slot', async () => {
+test('JoyHouse contributes onboarding and workbench through documented slots', async () => {
   const client = await text('packages/joyhouse-dsh-workbench/src/client/index.ts')
   const workbench = await text('packages/joyhouse-dsh-workbench/src/client/workbench-action.tsx')
   const packagePatch = await text('packages/joyhouse-dsh-workbench/cordis.patch.yml')
 
   assert.match(client, /ctx\.slots\.inject\('sidebar\.footer\.action'/)
+  assert.match(client, /ctx\.slots\.inject\('settings\.onboarding'/)
+  assert.match(client, /id: 'joyhouse-gateway'/)
   assert.match(client, /id: 'joyhouse-workbench'/)
   assert.match(workbench, /JOYHOUSE · PERSONAL AGENT OS/)
   assert.match(workbench, /role="dialog"/)
   assert.match(workbench, /aria-modal="true"/)
   assert.match(workbench, /event\.key === 'Escape'/)
   assert.match(packagePatch, /- insert:/)
+  assert.match(packagePatch, /provider: joyhouse/)
+  assert.match(packagePatch, /apiKeyEnv: JOYHOUSE_GATEWAY_TOKEN/)
+  assert.match(packagePatch, /JOYHOUSE_GATEWAY_BASE_URL/)
   assert.doesNotMatch(packagePatch, /disabled:/)
 })
 
@@ -51,6 +58,10 @@ test('source and runtime pins remain independently explicit', async () => {
   assert.equal(Object.keys(metadata.runtime.release.assets).length, 4)
   for (const digest of Object.values(metadata.runtime.release.assets))
     assert.match(digest, /^sha256:[0-9a-f]{64}$/)
+  assert.equal(metadata.product.gateway.provider, 'joyhouse')
+  assert.equal(metadata.product.gateway.credentialRef, 'JOYHOUSE_GATEWAY_TOKEN')
+  assert.equal(metadata.product.gateway.gatewayBaseUrl, null)
+  assert.equal(metadata.product.gateway.controlPlaneUrl, null)
 })
 
 test('the managed desktop profile composes official features before JoyHouse UI', async () => {

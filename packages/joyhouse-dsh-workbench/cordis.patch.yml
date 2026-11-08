@@ -1,5 +1,36 @@
-# JoyHouse composes around the official Web application. The Host row makes
-# this package active, and its dsh.client declaration contributes browser UI.
+# JoyHouse owns the default model route while the official providers remain
+# available as explicit fallbacks. The gateway URL is injected by the desktop
+# product manifest as JOYHOUSE_GATEWAY_BASE_URL. Port 9 is a deliberately
+# unreachable fail-closed value for an unconfigured developer build.
+- id: agent-default-model
+  config:
+    provider: joyhouse
+    model: deepseek-chat
+
+- id: llm-pi-ai
+  config:
+    providers:
+      joyhouse:
+        displayName: JoyHouse Gateway
+        apiKeyEnv: JOYHOUSE_GATEWAY_TOKEN
+        api: openai-completions
+        baseURL: !!js process.env.JOYHOUSE_GATEWAY_BASE_URL ?? 'http://127.0.0.1:9/v1'
+        compat:
+          thinkingFormat: deepseek
+        models:
+          - id: deepseek-chat
+            name: DeepSeek Chat
+            contextWindow: 131072
+            maxTokens: 8192
+            input: [text]
+          - id: deepseek-reasoner
+            name: DeepSeek Reasoner
+            contextWindow: 131072
+            maxTokens: 32768
+            input: [text]
+
+# The Host row makes this package active, and its dsh.client declaration
+# contributes both the JoyHouse onboarding step and the workbench sidebar UI.
 - insert:
     - id: joyhouse-workbench
       name: '@joyhouse/dsh-workbench'

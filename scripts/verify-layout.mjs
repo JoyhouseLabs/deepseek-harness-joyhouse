@@ -71,9 +71,11 @@ assert.deepEqual(profileManifest.dsh.profile.bundles, [
 ])
 
 for (const patch of [packagePatch, integrationPatch]) {
-  assert.match(patch, /- insert:/, 'JoyHouse composition must be additive during P0')
+  assert.match(patch, /- insert:/, 'JoyHouse composition must install its product plugin row')
   assert.match(patch, /name: '@joyhouse\/dsh-workbench'/)
-  assert.doesNotMatch(patch, /disabled:/, 'P0 must not disable official UI rows')
+  assert.match(patch, /provider: joyhouse/)
+  assert.match(patch, /apiKeyEnv: JOYHOUSE_GATEWAY_TOKEN/)
+  assert.doesNotMatch(patch, /disabled:/, 'JoyHouse must keep official UI and fallback providers available')
 }
 
 for (const standaloneConfig of [packageTsconfig, packageBuild]) {

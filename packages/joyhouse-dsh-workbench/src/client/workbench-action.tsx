@@ -12,6 +12,15 @@ const WORKSPACES = [
     detail: '继续使用 Harness 的会话、工具、审批与工作区能力。',
     status: '当前可用',
     color: '#6ee7c7',
+    action: undefined,
+  },
+  {
+    eyebrow: 'KNOWLEDGE',
+    name: '知识库',
+    detail: '本地 Markdown vault，双链与标签组织，Obsidian 兼容。',
+    status: '当前可用',
+    color: '#e8c37a',
+    action: 'knowledge',
   },
   {
     eyebrow: 'RESEARCH',
@@ -19,6 +28,7 @@ const WORKSPACES = [
     detail: '把研究任务、来源和结论组织为可回看的成果。',
     status: '规划中',
     color: '#80bfff',
+    action: undefined,
   },
   {
     eyebrow: 'GROWTH',
@@ -26,6 +36,7 @@ const WORKSPACES = [
     detail: '将目标、行动与复盘串成持续推进的个人循环。',
     status: '规划中',
     color: '#d7b8ff',
+    action: undefined,
   },
 ] as const
 
@@ -42,12 +53,6 @@ export function JoyHouseWorkbenchAction({ wide }: WorkbenchActionProps): React.J
     closeRef.current?.focus()
     const onKeyDown = (event: globalThis.KeyboardEvent): void => {
       if (event.key === 'Escape') setOpen(false)
-      // The close control is the only interactive element in this read-only
-      // P0 panel, so keep modal focus there until the panel is dismissed.
-      if (event.key === 'Tab') {
-        event.preventDefault()
-        closeRef.current?.focus()
-      }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => {
@@ -198,12 +203,19 @@ export function JoyHouseWorkbenchAction({ wide }: WorkbenchActionProps): React.J
                 {WORKSPACES.map(workspace => (
                   <article
                     key={workspace.name}
+                    onClick={() => {
+                      if (workspace.action === 'knowledge') {
+                        window.dispatchEvent(new CustomEvent('joyhouse:knowledge:open'))
+                        setOpen(false)
+                      }
+                    }}
                     style={{
                       minHeight: 164,
                       padding: 18,
                       border: '1px solid rgba(255, 255, 255, .09)',
                       borderRadius: 16,
                       background: 'rgba(255, 255, 255, .045)',
+                      cursor: workspace.action === 'knowledge' ? 'pointer' : 'default',
                     }}
                   >
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>

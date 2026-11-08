@@ -23,6 +23,7 @@
     "check": "pnpm check:layout && pnpm check:upstream && pnpm build && pnpm verify:artifacts && pnpm verify:product && pnpm typecheck && pnpm test",
     "desktop:dev": "pnpm --filter @joyhouse/desktop tauri dev",
     "desktop:check:rust": "cargo check --manifest-path apps/desktop/src-tauri/Cargo.toml && cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml",
+    "gateway:mock": "node scripts/mock-joyhouse-gateway.mjs",
     "upstream:pin": "node scripts/pin-upstream.mjs",
     "upstream:status": "node scripts/upstream-status.mjs"
   }

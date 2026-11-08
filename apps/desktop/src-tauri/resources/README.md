@@ -23,6 +23,25 @@ these files together: the manifest fixes the compatible DSH runtime and the
 tarball digest, while the tarball supplies JoyHouse's Host, Client, and bundle
 faces without resolving an unverified npm `latest` at runtime.
 
+Manifest schema 2 additionally carries the JoyHouse model-gateway contract.
+Release builds set both endpoints while staging the resources:
+
+```bash
+JOYHOUSE_CONTROL_PLANE_URL=https://account.example.com \
+JOYHOUSE_GATEWAY_BASE_URL=https://gateway.example.com/v1 \
+  pnpm desktop:prepare
+```
+
+The same environment variables override the manifest during development. Only
+HTTPS endpoints are accepted outside loopback. If either value is missing, the
+managed onboarding fails closed with a configuration-required state.
+
+Checkout creation, entitlement polling, and credential provisioning run in the
+Rust host. The pending checkout poll bearer is process-memory-only; the final
+gateway token is written directly to the DSH credential service and is never
+serialized into `.store.dat` or returned to the iframe. See
+[`docs/gateway.md`](../../../../docs/gateway.md) for the wire contract.
+
 ## `$DSH_HOME` — shared with the official Node.js install
 
 The user data directory (`$DSH_HOME`) used by the running `dsh` process follows
@@ -42,16 +61,21 @@ place and the migration retries on the next launch.
 
 ## Preset plugins — `preset-plugins.json`
 
-The first-run wizard / sidebar preset list is driven by `preset-plugins.json`
-(loaded at runtime by `src-tauri/src/service/plugin/mod.rs` — **no Rust code
-change needed to add a preset**). To propose a new preset plugin, open a PR
-that adds one entry to the JSON array:
+The compatibility-profile first-run wizard and the Settings preset list are
+driven by `preset-plugins.json` (loaded at runtime by
+`src-tauri/src/service/plugin/mod.rs` — **no Rust code change needed to add a
+preset**). The managed `joyhouse` profile never opens this wizard
+automatically: third-party downloads must not block product startup, but users
+can still open the list explicitly from Settings. Plugins that compete with
+JoyHouse's owned UI slots must not be added as presets. To propose a new preset
+plugin, open a PR that adds one entry to the JSON array:
 
 > **Note on "new preset" detection**: the file ships with the installer and is
 > force-overwritten on every install, so the app records a fingerprint of its
 > content into the user-data settings after the wizard ends (install or skip)
-> and re-opens the wizard on the next launch when the content differs. No extra
-> action is needed when adding an entry.
+> and re-opens the wizard on the next compatible-profile launch when the content
+> differs. The managed `joyhouse` profile remains unaffected. No extra action is
+> needed when adding an entry.
 
 ```json
 {

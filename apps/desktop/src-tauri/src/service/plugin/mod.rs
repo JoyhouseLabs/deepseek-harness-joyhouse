@@ -1,4 +1,5 @@
-//! 预装插件：首次启动引导安装官方推荐插件（当前为 DSH Market）。
+//! 预设插件：兼容档案可在首次启动引导安装，JoyHouse 托管档案则仅从设置页
+//! 主动打开，第三方网络安装不参与产品启动关键路径。
 //!
 //! 安装通过 `dsh plugin --profile <当前档案> add <pkg>` 完成：该子命令是 pnpm
 //! 转发器，会在 `$DSH_HOME/profiles/<当前档案>` 初始化 profile 并执行 `pnpm add`，
@@ -8,11 +9,13 @@
 //!
 //! 预设清单存放在随安装包分发的 `resources/preset-plugins.json`：社区新增推荐插件
 //! 只需在该 JSON 中追加一项并提交 PR，无需改动 Rust 代码；界面与安装逻辑自动生效。
+//! 与 JoyHouse 自有 UI 竞争同一槽位的插件不得列入产品预设。
 //!
 //! **重新进入引导的判定**：该 JSON 随安装包发布、每次安装都被强制覆盖，旧文件不可比对，
 //! 因此引导结束（确认/跳过）时把文件内容指纹（FNV-1a）写入 app-data 的 `.store.dat`；
-//! 每次启动重新计算当前指纹，不一致（清单有变更）即重新进入预设引导；老用户无基线时
-//! 弹一次建立基线（见 [`preset::preinstall_pending`]）。
+//! 兼容档案每次启动重新计算当前指纹，不一致（清单有变更）即重新进入预设引导；
+//! 老用户无基线时弹一次建立基线。JoyHouse 托管档案始终跳过自动引导
+//! （见 [`preset::preinstall_pending`]）。
 //!
 //! 模块划分（参考 `service/cli/`、`service/download/`）：
 //! - [`preset`]：预设清单读取与解析（`resources/preset-plugins.json`）
@@ -36,6 +39,7 @@ pub mod watch;
 pub use cancel::cancel;
 pub(crate) use install::harness_prefer_bundled_pnpm;
 pub(crate) use install::install_product_plugin;
+pub(crate) use install::repair_managed_allow_builds;
 pub use install::{install, remove, update};
 pub(crate) use installed::ensure_profile_npmrc;
 pub use installed::{list, PreinstallPlugin};

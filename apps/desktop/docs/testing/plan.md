@@ -99,7 +99,7 @@
 | 1 | 运行时与内核依赖安装 | 高 | 首次启动自动下载内置 Node 运行时与 Harness 内核；安装状态机（Initial→Installing→Running）；`install_dependencies` 返回 bool |
 | 2 | 下载与解压进度 | 高 | 两阶段进度（下载 0–50、解压 50–100）；进度事件实时推送；失败重试（官方直连→ghfast.top 镜像兜底） |
 | 3 | 本机 Node/Pnpm 复用 | 高 | 本机已有兼容 Node/pnpm 时直接复用，不修改系统环境；未检测到才走内置运行时 |
-| 4 | 首次启动预设插件引导 | 高 | 预设清单（`resources/preset-plugins.json`）；`get_preinstall_plugins`/`install_preinstall_plugins`/`skip_preinstall_plugins`/`cancel_preinstall_plugins`/`get_preinstall_pending`/`open_preinstall_repo`；指纹（preset_hash）决定重新进入引导 |
+| 4 | 兼容档案预设插件引导 | 高 | JoyHouse 托管档案跳过自动引导；预设清单（`resources/preset-plugins.json`）；`get_preinstall_plugins`/`install_preinstall_plugins`/`skip_preinstall_plugins`/`cancel_preinstall_plugins`/`get_preinstall_pending`/`open_preinstall_repo`；兼容档案由指纹（preset_hash）决定重新进入引导 |
 | 5 | 安装失败与网络异常处理 | 高 | GitHub 不可达；下载/校验/解压失败；镜像兜底失败；提示与重试 |
 
 ### ITEM 2：Harness 核心管理（目录 `02-core`，风险：高）

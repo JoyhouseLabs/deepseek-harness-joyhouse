@@ -43,6 +43,19 @@ pub struct Setting {
     /// `Some("app")` = 桌面端预打包核心；`None` = 自动（本地核心存在时优先）。
     #[serde(default)]
     pub active_core: Option<String>,
+    /// 已激活账户的公开显示名，用于离线展示，不包含邮箱或访问凭证。
+    #[serde(default)]
+    pub joyhouse_account_label: Option<String>,
+    /// 最近一次确认的套餐名称。
+    #[serde(default)]
+    pub joyhouse_plan: Option<String>,
+    /// 最近一次确认的权益到期时间（控制面原样返回的 RFC 3339 字符串）。
+    #[serde(default)]
+    pub joyhouse_entitlement_expires_at: Option<String>,
+    /// 知识库 vault 根目录（canonicalize 后的绝对路径）。
+    /// `None` = 尚未创建/选择知识库（默认位置为应用数据目录下的 vault）。
+    #[serde(default)]
+    pub vault_root: Option<String>,
 }
 
 /// 默认档案：桌面端托管的 JoyHouse 产品档案
@@ -80,6 +93,10 @@ impl Default for Setting {
             active_profile: default_active_profile(),
             product_profile_migrated: false,
             active_core: None,
+            joyhouse_account_label: None,
+            joyhouse_plan: None,
+            joyhouse_entitlement_expires_at: None,
+            vault_root: None,
         }
     }
 }

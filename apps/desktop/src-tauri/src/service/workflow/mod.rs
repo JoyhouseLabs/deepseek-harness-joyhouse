@@ -633,6 +633,24 @@ pub async fn launch(app_handle: tauri::AppHandle) -> Result<(), String> {
     envs.insert("DSH_TELEMETRY_DISABLED".to_string(), "1".to_string());
     envs.insert("NO_COLOR".to_string(), "1".to_string());
     envs.insert("DSH_WEB_PORT".to_string(), setting.port.to_string());
+    if crate::service::profile::active_profile(&app_handle) == config::MANAGED_PROFILE_ID {
+        match config::resolved_product_gateway(&app_handle) {
+            Ok(gateway) => {
+                if let Some(base_url) = gateway.gateway_base_url {
+                    envs.insert("JOYHOUSE_GATEWAY_BASE_URL".to_string(), base_url);
+                }
+                if let Some(control_plane_url) = gateway.control_plane_url {
+                    envs.insert(
+                        "JOYHOUSE_CONTROL_PLANE_URL".to_string(),
+                        control_plane_url,
+                    );
+                }
+            }
+            Err(error) => {
+                return Err(format!("JOYHOUSE_GATEWAY_CONFIG: {error}"));
+            }
+        }
+    }
 
     // 扩展 PATH，让 dsh 及其子进程能找到 node；Windows 上再注入 Git Bash 的
     // bin 目录：persistent bash（--noprofile --norc）不执行 profile 脚本、PATH

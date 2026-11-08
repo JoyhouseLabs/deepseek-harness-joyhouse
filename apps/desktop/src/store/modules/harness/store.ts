@@ -357,8 +357,9 @@ export const harness = defineStore({
           await invoke('install_dependencies')
         }
 
-        // 预装插件引导：首次安装、老版本升级（无指纹基线）或 preset-plugins.json
-        // 内容变更（社区新增推荐插件）时重新进入预设流程，装完/跳过后才拉起服务。
+        // 预设插件引导：仅兼容档案会在首次安装、老版本升级（无指纹基线）或
+        // preset-plugins.json 内容变更时进入。JoyHouse 托管档案由后端直接返回 false，
+        // 第三方网络安装不会阻塞产品启动，用户可在设置中主动打开预设列表。
         // preset-plugins.json 随安装包发布、每次安装被强制覆盖，旧文件不可比对，
         // 由 Rust 侧记录内容指纹到 app-data（.store.dat），启动时比对是否有变更。
         if (await invoke<boolean>('get_preinstall_pending')) {
@@ -657,7 +658,7 @@ export const harness = defineStore({
     },
 
     /**
-     * 从侧边栏重新打开预装插件引导：可重新选择/安装推荐插件。
+     * 从设置页主动打开预设插件列表：可重新选择/安装推荐插件。
      * 关闭引导（确定/跳过）后回到正常启动流程，服务若在运行则保持原状态。
      */
     async openPreinstall() {

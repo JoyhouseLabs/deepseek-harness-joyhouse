@@ -137,6 +137,15 @@ pub async fn ensure(app_handle: &AppHandle) -> Result<(), String> {
         .collect();
     profile::ensure_managed_scaffold(app_handle, &scaffold_bundles)?;
 
+    // 旧版插件安装日志解析器可能把 pnpm 的句末标点/边框误写成 allowBuilds 键
+    // （如 `node-pty.`、`│`）。该文件属于 JoyHouse 托管档案，启动时最佳努力自愈；
+    // 清理失败只告警，不能反过来阻断产品启动。
+    match plugin::repair_managed_allow_builds(app_handle) {
+        Ok(true) => log::info!("Repaired malformed allowBuilds entries in JoyHouse profile"),
+        Ok(false) => {}
+        Err(e) => log::warn!("JoyHouse allowBuilds repair skipped: {e}"),
+    }
+
     if let Err(reason) = validate_installation(app_handle, &manifest) {
         log::info!("Repairing JoyHouse managed profile: {reason}");
         plugin::install_product_plugin(app_handle, &manifest.profile.id, &artifact).await?;

@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "profile": {
     "id": "joyhouse",
     "name": "JoyHouse",
@@ -32,8 +32,31 @@
   },
   "plugin": {
     "package": "@joyhouse/dsh-workbench",
-    "version": "0.1.0",
-    "artifact": "joyhouse-dsh-workbench-0.1.0.tgz",
-    "sha256": "8520951ed256fda5d13f375596e213fb76c249c53a129083a489c5874792295e"
+    "version": "0.2.2",
+    "artifact": "joyhouse-dsh-workbench-0.2.2.tgz",
+    "sha256": "d01043d96dde157f0e72eed80f6719af8e964c15370c2abf8b04aad0734cb79e"
+  },
+  "gateway": {
+    "contractVersion": 1,
+    "provider": "joyhouse",
+    "displayName": "JoyHouse Gateway",
+    "credentialRef": "JOYHOUSE_GATEWAY_TOKEN",
+    "protocol": "openai-completions",
+    "gatewayBaseUrl": null,
+    "controlPlaneUrl": null,
+    "models": [
+      {
+        "id": "deepseek-chat",
+        "name": "DeepSeek Chat",
+        "contextWindow": 131072,
+        "maxTokens": 8192
+      },
+      {
+        "id": "deepseek-reasoner",
+        "name": "DeepSeek Reasoner",
+        "contextWindow": 131072,
+        "maxTokens": 32768
+      }
+    ]
   }
 }

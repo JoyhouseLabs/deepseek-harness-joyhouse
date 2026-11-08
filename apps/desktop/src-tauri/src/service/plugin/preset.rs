@@ -1,7 +1,8 @@
 //! 预设插件清单：读取并解析随安装包分发的 `resources/preset-plugins.json`。
 //!
 //! 社区新增推荐插件只需在该 JSON 中追加一项并提交 PR，无需改动 Rust 代码；
-//! 界面与安装逻辑自动生效。资源缺失/损坏时报错并回落为空清单，不阻断启动。
+//! 界面与安装逻辑自动生效。JoyHouse 托管档案只从设置页按需打开该列表，不把
+//! 第三方网络安装放进产品启动关键路径。资源缺失/损坏时报错并回落为空清单。
 
 use serde::Deserialize;
 use std::path::PathBuf;
@@ -122,21 +123,45 @@ pub(crate) fn current_preset_hash(app_handle: &AppHandle) -> Option<String> {
     Some(format!("{:016x}", fnv1a(&raw)))
 }
 
+/// 纯函数版预装判定，生产逻辑与单测共用，避免两套判定逐渐漂移。
+fn should_prompt_preinstall(
+    profile_id: &str,
+    preinstall_done: bool,
+    recorded: Option<&str>,
+    current: Option<&str>,
+) -> bool {
+    // JoyHouse 档案由产品清单和内置 Workbench 托管。社区插件可能依赖未固定的
+    // GitHub HEAD、构建脚本或彼此冲突的 UI 槽位，不能阻塞桌面产品启动；用户仍可
+    // 在「设置 → 插件」中主动打开预设列表安装。
+    if profile_id == config::MANAGED_PROFILE_ID {
+        return false;
+    }
+    if !preinstall_done {
+        return true;
+    }
+    match (recorded, current) {
+        (None, Some(_)) => true,
+        (Some(prev), Some(cur)) => prev != cur,
+        _ => false,
+    }
+}
+
 /// 是否需要进入预装插件引导：
+/// - JoyHouse 托管档案 → 不自动进入，社区插件改为设置页主动安装
 /// - 引导从未完成（首启/中途退出）→ 需要
 /// - 老用户升级无指纹基线（文件在）→ 弹一次建立基线
 /// - 有基线且内容已变更 → 需要
 /// - 文件缺失视为无变化，避免每次启动都弹空引导
 pub(crate) fn preinstall_pending(app_handle: &AppHandle) -> bool {
     let setting = config::get_store_dat_setting(app_handle);
-    if !setting.preinstall_done {
-        return true;
-    }
-    match (setting.preset_hash.as_deref(), current_preset_hash(app_handle)) {
-        (None, Some(_)) => true,
-        (Some(prev), Some(cur)) => prev != cur,
-        _ => false,
-    }
+    let active_profile = crate::service::profile::active_profile(app_handle);
+    let current_hash = current_preset_hash(app_handle);
+    should_prompt_preinstall(
+        &active_profile,
+        setting.preinstall_done,
+        setting.preset_hash.as_deref(),
+        current_hash.as_deref(),
+    )
 }
 
 #[cfg(test)]
@@ -152,7 +177,7 @@ mod tests {
     }
 
     #[test]
-    fn preset_list_contains_dshmarket() {
+    fn preset_list_contains_dshmarket_without_competing_sidebar() {
         let presets = load_presets_for_test();
         assert!(presets.iter().any(|p| p.id == "dshmarket"));
         assert_eq!(
@@ -162,14 +187,17 @@ mod tests {
                 .map(|p| p.repo_url.as_str()),
             Some("https://github.com/dsh-market/dsh-market")
         );
+        assert!(
+            !presets.iter().any(|p| p.id == "dsh-better-sidebar"),
+            "JoyHouse owns the product UI; the competing sidebar must not be a preset"
+        );
         assert!(!presets.iter().any(|p| p.id == "unknown-package"));
     }
 
     #[test]
     fn preset_json_ids_are_unique() {
         let presets = load_presets_for_test();
-        let ids: std::collections::HashSet<&str> =
-            presets.iter().map(|p| p.id.as_str()).collect();
+        let ids: std::collections::HashSet<&str> = presets.iter().map(|p| p.id.as_str()).collect();
         assert_eq!(ids.len(), presets.len(), "preset ids must be unique");
     }
 
@@ -228,33 +256,46 @@ mod tests {
 
     #[test]
     fn pending_decision_matrix() {
-        // 未完成引导 → 一定需要
-        assert!(preinstall_pending_for_test(false, None, Some("h1")));
-        assert!(preinstall_pending_for_test(false, Some("h1"), Some("h1")));
-        // 老用户升级：无基线且文件在 → 弹一次建立基线
-        assert!(preinstall_pending_for_test(true, None, Some("h1")));
-        // 基线一致 → 不弹
-        assert!(!preinstall_pending_for_test(true, Some("h1"), Some("h1")));
-        // 内容变更 → 弹
-        assert!(preinstall_pending_for_test(true, Some("h1"), Some("h2")));
-        // 文件缺失：视为无变化不弹（有基线或老用户都不弹）
-        assert!(!preinstall_pending_for_test(true, Some("h1"), None));
-        assert!(!preinstall_pending_for_test(true, None, None));
-    }
+        // 托管产品档案永不让第三方插件安装阻塞启动。
+        assert!(!should_prompt_preinstall(
+            config::MANAGED_PROFILE_ID,
+            false,
+            None,
+            Some("h1")
+        ));
+        assert!(!should_prompt_preinstall(
+            config::MANAGED_PROFILE_ID,
+            true,
+            Some("h1"),
+            Some("h2")
+        ));
 
-    /// 纯函数版 pending 判定（便于单测，不依赖 AppHandle）
-    fn preinstall_pending_for_test(
-        preinstall_done: bool,
-        recorded: Option<&str>,
-        current: Option<&str>,
-    ) -> bool {
-        if !preinstall_done {
-            return true;
-        }
-        match (recorded, current) {
-            (None, Some(_)) => true,
-            (Some(prev), Some(cur)) => prev != cur,
-            _ => false,
-        }
+        // 未完成引导 → 一定需要
+        assert!(should_prompt_preinstall("web", false, None, Some("h1")));
+        assert!(should_prompt_preinstall(
+            "web",
+            false,
+            Some("h1"),
+            Some("h1")
+        ));
+        // 老用户升级：无基线且文件在 → 弹一次建立基线
+        assert!(should_prompt_preinstall("web", true, None, Some("h1")));
+        // 基线一致 → 不弹
+        assert!(!should_prompt_preinstall(
+            "web",
+            true,
+            Some("h1"),
+            Some("h1")
+        ));
+        // 内容变更 → 弹
+        assert!(should_prompt_preinstall(
+            "web",
+            true,
+            Some("h1"),
+            Some("h2")
+        ));
+        // 文件缺失：视为无变化不弹（有基线或老用户都不弹）
+        assert!(!should_prompt_preinstall("web", true, Some("h1"), None));
+        assert!(!should_prompt_preinstall("web", true, None, None));
     }
 }

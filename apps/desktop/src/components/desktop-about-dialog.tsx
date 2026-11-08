@@ -50,21 +50,23 @@ export function DesktopAboutDialog(props: DesktopAboutDialogProps) {
                 <Info term={t('about.updates')}>
                   {t(about?.updatesEnabled ? 'about.updates_enabled' : 'about.updates_disabled')}
                 </Info>
-                {about?.repo && <div className="flex items-center justify-between text-sm border-t border-line/40 pt-2 ">
-                  <span className="text-muted">{t('about.source_code')}</span>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="rounded-md h-8"
-                    onPress={() => {
-                      if (about?.repo)
-                        void invoke('open_external_url', { url: about.repo })
-                    }}
-                  >
-                    {t('about.github')}
-                    <ArrowUpRightFromSquare />
-                  </Button>
-                </div>}
+                {about?.repo && (
+                  <div className="flex items-center justify-between text-sm border-t border-line/40 pt-2 ">
+                    <span className="text-muted">{t('about.source_code')}</span>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="rounded-md h-8"
+                      onPress={() => {
+                        if (about?.repo)
+                          void invoke('open_external_url', { url: about.repo })
+                      }}
+                    >
+                      {t('about.github')}
+                      <ArrowUpRightFromSquare />
+                    </Button>
+                  </div>
+                )}
                 <Description className="text-xs pt-2 flex justify-center text-center">
                   {about?.copyright ?? '-'}
                 </Description>
