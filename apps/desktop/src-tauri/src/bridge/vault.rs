@@ -14,6 +14,7 @@ where
     T: Send + 'static,
     F: FnOnce(&AppHandle) -> Result<T, String> + Send + 'static,
 {
+    let _guard = vault::sync::gate().lock().await;
     tauri::async_runtime::spawn_blocking(move || op(&app_handle))
         .await
         .map_err(|e| format!("VAULT_TASK_FAILED: {e}"))?
@@ -61,8 +62,9 @@ pub async fn vault_write(
     app_handle: AppHandle,
     path: String,
     content: String,
+    expected_content: Option<String>,
 ) -> Result<(), String> {
-    run_blocking(app_handle, move |app| vault::write(app, &path, &content)).await
+    run_blocking(app_handle, move |app| vault::write_guarded(app, &path, &content, expected_content.as_deref())).await
 }
 
 #[tauri::command]
@@ -121,4 +123,33 @@ pub async fn vault_write_asset(
         vault::write_asset(app, &path, &data_base64)
     })
     .await
+}
+
+#[tauri::command]
+pub async fn vault_sync_status(app_handle: AppHandle) -> Result<vault::sync::Status, String> {
+    run_blocking(app_handle, vault::sync::status).await
+}
+#[tauri::command]
+pub async fn vault_sync_connect(app_handle: AppHandle) -> Result<vault::sync::Status, String> {
+    let _guard = vault::sync::gate().lock().await;
+    vault::sync::connect(&app_handle).await
+}
+#[tauri::command]
+pub async fn vault_sync_configure(app_handle: AppHandle, mode: String) -> Result<vault::sync::Status, String> {
+    run_blocking(app_handle, move |app| vault::sync::configure(app, &mode)).await
+}
+#[tauri::command]
+pub async fn vault_sync_run(app_handle: AppHandle) -> Result<vault::sync::engine::Report, String> {
+    let _guard = vault::sync::gate().lock().await;
+    vault::sync::run(&app_handle).await
+}
+#[tauri::command]
+pub async fn vault_sync_history(app_handle: AppHandle, path: String, before: String) -> Result<serde_json::Value, String> {
+    let _guard = vault::sync::gate().lock().await;
+    vault::sync::history(&app_handle, &path, &before).await
+}
+#[tauri::command]
+pub async fn vault_sync_restore(app_handle: AppHandle, path: String, revision: String) -> Result<String, String> {
+    let _guard = vault::sync::gate().lock().await;
+    vault::sync::restore(&app_handle, &path, &revision).await
 }

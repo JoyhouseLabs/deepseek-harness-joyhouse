@@ -11,3 +11,5 @@ cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml
 ```
 
 架构、上游升级和发布边界见根目录 [README](../../README.md)、[Tauri 托管契约](../../docs/tauri-integration.md) 与 [上游升级作业手册](../../docs/upstream-update.md)。不要在此目录恢复独立 lockfile、`.github` 工作流或未锁定的 DSH 更新逻辑。
+
+资料中心默认本地保存；可导入每设备连接文件，按资料库启用云同步、冲突副本和云端历史恢复。服务需独立部署，详见 [同步服务](../../services/library-sync/README.md)。

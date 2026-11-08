@@ -37,3 +37,10 @@ Active checkout: `/Users/joyhouse/workspace/train-child/joyhouse-desktop`. The u
 - Product plugins inherit Harness semantic CSS tokens for light, dark and system themes. Do not maintain a separate fixed dark palette.
 - Footer entries stack vertically in expanded and collapsed views. Style the documented `[data-slot="sidebar.footer.action"]` outlet; its inline `display: contents` means styling a direct child’s parent with `:has()` does not control layout.
 - Workbench and library use neutral line icons sized like the settings icon, not letter badges.
+
+## Optional library sync (2026-11-08)
+
+- `services/library-sync` owns the independent SQLite-backed cloud service. Device credentials are account/vault scoped and revocable; do not reuse model gateway or Island credentials.
+- Libraries remain local by default. Upload requires explicit per-library connection; sync never grants agent/model access. Keep credentials and sync baselines outside the vault in the native host's private data directory.
+- Preserve all conflicting content. Use baseline/hash comparisons, compare-and-swap remote revisions, retained deletion tombstones, and recovery copies. Never treat partial directory scans, unreadable files or missing remote history as intentional deletion.
+- First-version identity is administrator-provisioned device connection files, not web account login. Distinguish implementation and in-process verification from real HTTPS deployment and two-device desktop acceptance.

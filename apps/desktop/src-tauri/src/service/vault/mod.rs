@@ -10,6 +10,7 @@ pub mod files;
 pub mod index;
 pub mod protocol;
 pub mod search;
+pub mod sync;
 
 use serde::Serialize;
 use std::fs;
@@ -151,6 +152,20 @@ pub fn read(app_handle: &AppHandle, rel: &str) -> Result<VaultFile, String> {
         size: meta.len(),
         modified_ms: files::mtime_ms(&meta),
     })
+}
+
+/// 编辑器读入后文件可能被外部软件改变，覆盖前保留外部内容作为冲突副本。
+pub fn write_guarded(app_handle: &AppHandle, rel: &str, content: &str, expected: Option<&str>) -> Result<(), String> {
+    if !files::is_note_name(rel) || content.len() as u64 > files::MAX_NOTE_BYTES { return Err("VAULT_WRITE_REJECTED: invalid note".into()); }
+    let root = files::vault_root(app_handle)?;
+    if let Some(previous) = expected {
+        if let Some(current) = sync::engine::read_local(&root, rel)? {
+            if current != previous.as_bytes() && current != content.as_bytes() {
+                sync::engine::preserve(&root, rel, "conflict", &current)?;
+            }
+        }
+    }
+    write(app_handle, rel, content)
 }
 
 pub fn write(app_handle: &AppHandle, rel: &str, content: &str) -> Result<(), String> {

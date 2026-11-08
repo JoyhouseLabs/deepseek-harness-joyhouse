@@ -402,6 +402,13 @@ pub fn handler() -> impl Fn(Invoke<Wry>) -> bool + Send + Sync + 'static {
         crate::bridge::open_external_url,
         crate::bridge::read_clipboard_image,
         crate::bridge::vault_status,
+        crate::bridge::vault_sync_status,
+        crate::bridge::vault_sync_connect,
+        crate::bridge::vault_sync_configure,
+        crate::bridge::vault_sync_run,
+        crate::bridge::vault_sync_history,
+        crate::bridge::vault_sync_restore,
+
         crate::bridge::vault_pick_folder,
         crate::bridge::vault_set_root,
         crate::bridge::vault_list,

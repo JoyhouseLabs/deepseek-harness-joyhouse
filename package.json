@@ -25,6 +25,7 @@
     "desktop:check:rust": "cargo check --manifest-path apps/desktop/src-tauri/Cargo.toml && cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml",
     "gateway:mock": "node scripts/mock-joyhouse-gateway.mjs",
     "upstream:pin": "node scripts/pin-upstream.mjs",
-    "upstream:status": "node scripts/upstream-status.mjs"
+    "upstream:status": "node scripts/upstream-status.mjs",
+    "sync:serve": "node services/library-sync/cli.mjs serve"
   }
 }

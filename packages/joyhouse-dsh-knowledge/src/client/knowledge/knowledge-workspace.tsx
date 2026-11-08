@@ -15,6 +15,8 @@ import {
   type VaultSearchHit,
   type VaultStatus,
 } from '../vault-bridge.ts'
+import { SyncPanel } from './sync-panel.tsx'
+import type { SyncStatus } from '../vault-bridge.ts'
 import { clipboardImages, insertImage, type ImageSelection } from '../clipboard.ts'
 import type { ClipboardEvent } from 'react'
 import { createSaveQueue, imageAssetPath, getOrCreateWorkLog } from '../library.ts'
@@ -52,8 +54,13 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
   const uploadInput = useRef<HTMLInputElement>(null)
   const editor = useRef<HTMLTextAreaElement>(null)
   const importing = useRef(false)
+  const [syncStatus, setSyncStatus] = useState<SyncStatus | null>(null)
+  const [syncOpen, setSyncOpen] = useState(false)
+  const [syncMessage, setSyncMessage] = useState('')
+  const [syncError, setSyncError] = useState('')
+  const syncTick = useRef<() => void>(() => {})
   const pendingSaves = useRef(0)
-  const saveQueue = useRef(createSaveQueue((path, content) => requestJoyHouseVault('write', { path, content })))
+  const saveQueue = useRef(createSaveQueue((path, content) => requestJoyHouseVault('write', { path, content, ...(draftRef.current.activePath === path ? { expectedContent: draftRef.current.savedDraft } : {}) })))
 
   // 最新值引用：关闭/卸载时冲刷未保存内容
   const draftRef = useRef({ activePath, draft, savedDraft, saving })
@@ -103,6 +110,7 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
     try {
       const vaultStatus = await requestJoyHouseVault('status')
       setStatus(vaultStatus)
+      setSyncStatus(await requestJoyHouseVault('sync-status').catch(() => null))
       if (!vaultStatus.configured) {
         setPhase('setup')
         return
@@ -183,6 +191,62 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
   })
+
+  // Always mounted by the sidebar, so enabled libraries also sync while this dialog is closed.
+  useEffect(() => {
+    void requestJoyHouseVault('sync-status').then(setSyncStatus).catch(() => {})
+    const timer = window.setInterval(() => syncTick.current(), 30_000)
+    return () => window.clearInterval(timer)
+  }, [])
+  syncTick.current = () => { if (syncStatus?.enabled && !busy && !importing.current && document.activeElement !== editor.current) void runSync() }
+
+  async function syncOperation<T>(operation: () => Promise<T>): Promise<T | undefined> {
+    if (busy || importing.current) return
+    importing.current = true
+    setBusy(true)
+    setSyncError('')
+    try {
+      if (!(await flushSave())) return
+      const result = await operation()
+      const [list, vaultIndex, nextStatus] = await Promise.all([
+        requestJoyHouseVault('list'), requestJoyHouseVault('index'), requestJoyHouseVault('sync-status'),
+      ])
+      setEntries(list); setIndex(vaultIndex); setSyncStatus(nextStatus)
+      const current = draftRef.current.activePath
+      if (current !== null) {
+        if (list.some(e => e.path === current)) {
+          const next = await requestJoyHouseVault('read', { path: current })
+          draftRef.current.draft = next.content; draftRef.current.savedDraft = next.content
+          setDraft(next.content); setSavedDraft(next.content); setFile(next)
+        } else {
+          draftRef.current.activePath = null
+          setActivePath(null); setFile(null); setDraft(''); setSavedDraft('')
+        }
+      }
+      return result
+    } catch (error) {
+      setSyncError(`${t('knowledgeSyncFailure')} (${describeError(error)})`)
+      // A partial sync can already have applied a remote version. Reload before editing resumes.
+      try {
+        const current = draftRef.current.activePath
+        if (current !== null) {
+          const list = await requestJoyHouseVault('list')
+          setEntries(list)
+          if (list.some(e => e.path === current)) {
+            const next = await requestJoyHouseVault('read', { path: current })
+            draftRef.current.draft = next.content; draftRef.current.savedDraft = next.content
+            setDraft(next.content); setSavedDraft(next.content); setFile(next)
+          } else { draftRef.current.activePath = null; setActivePath(null); setFile(null); setDraft(''); setSavedDraft('') }
+        }
+      } catch { setPhase('error') }
+    } finally { importing.current = false; setBusy(false) }
+  }
+  async function runSync(): Promise<void> {
+    setSyncMessage(t('knowledgeSyncBusy'))
+    const report = await syncOperation(() => requestJoyHouseVault('sync-run'))
+    if (report) setSyncMessage(`${t('knowledgeSyncDone')} · ${t('knowledgeSyncUploaded')} ${report.uploaded} · ${t('knowledgeSyncDownloaded')} ${report.downloaded} · ${t('knowledgeSyncConflicts')} ${report.conflicts}`)
+    else setSyncMessage('')
+  }
 
   async function handleClose(): Promise<void> {
     if (busy || importing.current) return
@@ -470,11 +534,14 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
         )}
         {status?.configured && <span style={{ color: 'var(--dsw-alias-label-secondary)', fontSize: 11.5 }}>{status.noteCount} {t('knowledgeNotesSuffix')}</span>}
         <span style={{ flex: 1 }} />
+        {status?.configured && <button type="button" onClick={() => setSyncOpen(!syncOpen)} style={ACTION_BUTTON}>{t('knowledgeSync')} · {t(syncStatus?.enabled ? 'knowledgeSyncActive' : syncStatus?.configured ? 'knowledgeSyncPaused' : 'knowledgeSyncLocal')}{syncError ? ' !' : ''}</button>}
         {bridgeError && <span style={{ color: 'var(--dsw-alias-state-error-primary)', fontSize: 11.5, maxWidth: 360, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={bridgeError}>{bridgeError}</span>}
         <button type="button" aria-label={t('knowledgeClose')} onClick={() => void handleClose()} style={HEADER_BUTTON}>×</button>
       </header>
 
-      {phase === 'loading' && <div style={{ padding: 40, color: 'var(--dsw-alias-label-secondary)' }}>…</div>}
+      {syncOpen && <SyncPanel t={t} status={syncStatus} busy={busy} message={syncMessage} error={syncError} run={syncOperation} onSync={runSync} onClose={() => setSyncOpen(false)} />}
+
+      {phase === 'loading'  && <div style={{ padding: 40, color: 'var(--dsw-alias-label-secondary)' }}>…</div>}
 
       {phase === 'error' && (
         <div style={{ padding: 40, display: 'grid', gap: 12, justifyItems: 'start' }}>
@@ -515,7 +582,7 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
                 )}
             </div>
             <button type="button" disabled={busy} onClick={() => void openWorkLog()} style={ACTION_BUTTON}>{t('knowledgeToday')}</button>
-            <button type="button" disabled={busy} onClick={() => uploadInput.current?.click()} style={ACTION_BUTTON}>{busy ? t('knowledgeUploading') : t('knowledgeUpload')}</button>
+            <button type="button" disabled={busy} onClick={() => uploadInput.current?.click()} style={ACTION_BUTTON}>{t('knowledgeUpload')}</button>
             <span style={{ fontSize: 11, color: 'var(--dsw-alias-label-secondary)' }}>{t('knowledgeImageHelp')}</span>
             <input ref={uploadInput} type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden
               onChange={event => { const files = Array.from(event.target.files ?? []); event.target.value = ''; void importImages(files) }} />

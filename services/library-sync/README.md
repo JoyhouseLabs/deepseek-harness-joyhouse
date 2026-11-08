@@ -1,0 +1,104 @@
+# Joyhouse Life OS 资料同步
+
+独立的 Node + SQLite 服务，默认仅监听 `127.0.0.1:4410`。桌面默认本地保存；只有用户为当前资料库导入连接文件后，才上传 Markdown 和图片。标签与链接保存在 Markdown 中，在各端重新建立索引，不同步缓存、模型凭据、隐藏文件、Agent 配置或工具权限。
+
+当前已实现服务、原生客户端、资料中心入口和自动化测试；没有预设生产域名，也没有已上线公共服务。网页登录、手机／网页编辑和端到端加密属于后续工作。
+
+## 本地启动
+
+使用 Node 22.19+（推荐项目使用的 Node 24），无需安装额外依赖。以下命令从仓库根目录运行；连接文件和数据库放在仓库外。
+
+```sh
+export JOYHOUSE_SYNC_DB="$HOME/.joyhouse-library-cloud/library.sqlite"
+export JOYHOUSE_SYNC_PUBLIC_URL="http://127.0.0.1:4410"
+
+# 同一 account + vault，多设备分别签发，便于分别撤销。
+node services/library-sync/cli.mjs provision my-account personal laptop "$HOME/laptop.joyhouse-connection.json"
+node services/library-sync/cli.mjs provision my-account personal desktop "$HOME/desktop.joyhouse-connection.json"
+node services/library-sync/cli.mjs serve
+```
+
+在新版 Joyhouse Life OS 的「资料中心 → 云同步」导入对应连接文件。导入前提示会上传当前资料库；连接文件包含服务器地址、账号、云库和设备密钥，是敏感文件，请勿提交到 Git。另一台真实设备必须使用共同可达的 HTTPS 地址，不能用 `127.0.0.1`。
+
+第一次连接会合并两端现有资料；同名不同内容保留冲突副本。开启后桌面运行期间每 30 秒重试；编辑区获得焦点时暂缓自动同步，可以点击「立即同步」。桌面关闭后不会运行。网络失败不会回滚本地保存；再次同步扫描相对基线的改动，因此无需内存任务队列。单次同步最长 120 秒，逐文件保存进度，下轮继续。
+
+同步执行期间暂时锁定资料中心操作，以免远端文件替换与编辑器保存交错。已有脏草稿先保存，结束后重读当前笔记；恢复历史保存为 `.restored-<摘要>` 副本，不覆盖当前内容。`.conflict-<摘要>` 冲突副本会在下轮同步到其他设备。原路径删除会进入本地 `.trash`，云端保留删除记录和旧版本。
+
+## 正式部署
+
+1. 将 `services/library-sync/` 放在服务器 `/opt/joyhouse-library-sync/`，以专用非 root 用户运行 Node。
+2. 设置数据库到持久目录，例如 `/var/lib/joyhouse-library-sync/library.sqlite`。默认每库历史内容总额度 1 GiB，可设置 `JOYHOUSE_SYNC_QUOTA_BYTES`。每库最多 10,000 个路径，单篇 Markdown 2 MiB、单张图片 10 MiB；历史默认不清理，达到额度后拒绝新内容，需管理员扩容。
+3. 采用 systemd 示例保持运行，前面配置 HTTPS 反向代理。仅代理 HTTPS 服务，4410 不直接暴露公网。JSON 请求体允许 14 MiB，代理超时至少 150 秒。应用禁止跨源浏览器访问，不使用 Cookie 认证。
+4. 使用实际 HTTPS 域名设置 `JOYHOUSE_SYNC_PUBLIC_URL` 后签发连接文件；更改域名后必须重新签发。公开地址只用于生成连接文件，不会自动建立 DNS 或证书。
+5. 先创建独立 `smoke-...` 测试库、签发设备凭据并运行下述探针，再连接真实资料库。不得把已有笔记上传用于测试。
+
+```ini
+# /etc/systemd/system/joyhouse-library-sync.service
+[Unit]
+Description=Joyhouse library sync
+After=network.target
+
+[Service]
+User=joyhouse-sync
+Group=joyhouse-sync
+WorkingDirectory=/opt/joyhouse-library-sync
+Environment=JOYHOUSE_SYNC_DB=/var/lib/joyhouse-library-sync/library.sqlite
+ExecStart=/usr/bin/node /opt/joyhouse-library-sync/cli.mjs serve
+Restart=on-failure
+UMask=0077
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/joyhouse-library-sync
+
+[Install]
+WantedBy=multi-user.target
+```
+
+反向代理示例（把 `sync.example.com` 替换为实际域名）：
+
+```caddyfile
+sync.example.com {
+    request_body { max_size 14MB }
+    reverse_proxy 127.0.0.1:4410
+}
+```
+
+服务端只保存 token 的 SHA-256 摘要，按设备撤销；每个 token 只能访问一个账号下的一个云库。账号由管理员签发时指定，**目前没有用户注册、密码或网页登录**。云同步与模型调用、岛上 Agent 授权无关。传输使用 HTTPS；服务端 SQLite 是明文资料，请保护服务器磁盘和备份。这不是端到端加密方案。
+
+```sh
+# 撤销设备（使其后续请求返回 401）
+node services/library-sync/cli.mjs revoke "$HOME/laptop.joyhouse-connection.json"
+
+# 一致性备份，可在服务运行期间执行；输出文件必须尚不存在。
+node services/library-sync/cli.mjs backup /secure-backups/library-2026-11-08.sqlite
+```
+
+恢复备份必须先停止服务，并在安全位置保留原数据库及 WAL/SHM 文件，再恢复完整快照。较新的客户端检测到服务端历史回退会停止同步，需管理员确认数据后在客户端断开重连，不能自动把缺失云端历史当作删除。
+
+## 协议 v1
+
+请求头 `Authorization: Bearer <设备 token>`，所有响应 `Cache-Control: no-store`，不提供重定向或公开附件链接。
+
+| 请求 | 含义 |
+| --- | --- |
+| `GET /healthz` | 非敏感健康状态 |
+| `GET /v1/vaults/:id/manifest` | 当前各路径 `{path,rev,hash}`，包含 hash=null 的删除记录 |
+| `POST /v1/vaults/:id/commit` | `{path,baseRev,dataBase64}`；baseRev=0 表示新文件，dataBase64=null 表示删除 |
+| `GET /v1/vaults/:id/version?path=...&rev=...` | 指定版本内容和 SHA-256 |
+| `GET /v1/vaults/:id/history?path=...&before=...` | 最新 100 个版本；path 可空，before 为分页游标 |
+
+写入在 SQLite 事务里比较当前 revision，冲突返回 409；已接受的相同内容重试不产生新版本。401 是凭据失效，413 是大小／额度限制，429 是速率限制。文件名使用保守的跨平台规则，不接受隐藏路径、软链接、路径穿越、大小写冲突或目录／文件路径重叠。历史保留上传成功的版本，不代表每次键盘输入都有云端备份。
+
+## 验证
+
+```sh
+node --test scripts/library-sync.test.mjs
+cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --offline service::vault::sync
+
+# 仅允许以 smoke- 开头的独立测试库，写入并删除一个探针文件。
+node scripts/smoke-library-sync.mjs /secure/smoke.joyhouse-connection.json
+```
+
+自动测试覆盖完整 HTTP 路由处理器（进程内）、SQLite 持久化、账号隔离、撤销、版本分页、上传 CAS、删除、额度，以及 Rust 同步引擎的双文件夹编辑、离线、冲突和恢复。当前开发环境禁止监听端口且桌面 UI 自动化不可用，因此真实 HTTPS、系统文件选择器和两台桌面的验收须在可运行环境完成。

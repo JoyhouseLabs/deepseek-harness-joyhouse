@@ -61,11 +61,18 @@ interface JoyHouseVaultRequest {
 /** vault 桥方法白名单：method → Tauri 命令与参数键校验 */
 const VAULT_METHODS: Record<string, { command: string, keys: string[] }> = {
   'status': { command: 'vault_status', keys: [] },
+  'sync-status': { command: 'vault_sync_status', keys: [] },
+  'sync-connect': { command: 'vault_sync_connect', keys: [] },
+  'sync-configure': { command: 'vault_sync_configure', keys: ['mode'] },
+  'sync-run': { command: 'vault_sync_run', keys: [] },
+  'sync-history': { command: 'vault_sync_history', keys: ['path', 'before'] },
+  'sync-restore': { command: 'vault_sync_restore', keys: ['path', 'revision'] },
+
   'pick-folder': { command: 'vault_pick_folder', keys: [] },
   'set-root': { command: 'vault_set_root', keys: ['path'] },
   'list': { command: 'vault_list', keys: [] },
   'read': { command: 'vault_read', keys: ['path'] },
-  'write': { command: 'vault_write', keys: ['path', 'content'] },
+  'write': { command: 'vault_write', keys: ['path', 'content', 'expectedContent'] },
   'create': { command: 'vault_create', keys: ['dir', 'name'] },
   'rename': { command: 'vault_rename', keys: ['path', 'newName'] },
   'delete': { command: 'vault_delete', keys: ['path'] },
@@ -80,12 +87,16 @@ function validVaultParam(key: string, value: unknown): boolean {
   if (typeof value !== 'string')
     return value === undefined
   const limits: Record<string, number> = {
+    mode: 16,
+    revision: 24,
+    before: 24,
     path: 1024,
     dir: 1024,
     name: 255,
     newName: 255,
     query: 256,
     content: 2 * 1024 * 1024,
+    expectedContent: 2 * 1024 * 1024,
     dataBase64: 14 * 1024 * 1024,
   }
   return value.length <= (limits[key] ?? 0)

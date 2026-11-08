@@ -75,7 +75,12 @@ export interface VaultAsset {
   dataUrl: string
 }
 
+export interface SyncStatus { configured: boolean; enabled: boolean; endpoint: string | null; account: string | null; vault: string | null; lastSuccess: number | null }
+export interface SyncReport { uploaded: number; downloaded: number; conflicts: number }
+export interface SyncVersion { path: string; rev: number; hash: string | null; time: number; device: string }
+
 export type VaultMethod =
+  | 'sync-status' | 'sync-connect' | 'sync-configure' | 'sync-run' | 'sync-history' | 'sync-restore'
   | 'status'
   | 'pick-folder'
   | 'set-root'
@@ -91,12 +96,18 @@ export type VaultMethod =
   | 'write-asset'
 
 export interface VaultMethodParams {
+  'sync-status': Record<string, never>
+  'sync-connect': Record<string, never>
+  'sync-configure': { mode: 'enable' | 'pause' | 'disconnect' }
+  'sync-run': Record<string, never>
+  'sync-history': { path: string; before: string }
+  'sync-restore': { path: string; revision: string }
   status: Record<string, never>
   'pick-folder': Record<string, never>
   'set-root': { path?: string }
   list: Record<string, never>
   read: { path: string }
-  write: { path: string, content: string }
+  write: { path: string, content: string, expectedContent?: string }
   create: { dir: string, name: string }
   rename: { path: string, newName: string }
   delete: { path: string }
@@ -107,7 +118,11 @@ export interface VaultMethodParams {
 }
 
 export type VaultMethodResult<M extends VaultMethod> =
-  M extends 'status' ? VaultStatus
+  M extends 'sync-status' | 'sync-connect' | 'sync-configure' ? SyncStatus
+    : M extends 'sync-run' ? SyncReport
+    : M extends 'sync-history' ? SyncVersion[]
+    : M extends 'sync-restore' ? string
+    : M extends 'status' ? VaultStatus
     : M extends 'set-root' ? VaultStatus
       : M extends 'pick-folder' ? string | null
         : M extends 'list' ? VaultEntry[]
@@ -184,7 +199,7 @@ export function hasJoyHouseDesktopHost(): boolean {
 export function requestJoyHouseVault<M extends VaultMethod>(
   method: M,
   params: VaultMethodParams[M] = {} as VaultMethodParams[M],
-  timeoutMs = method === 'pick-folder' ? 600_000 : 8_000,
+  timeoutMs = method === 'pick-folder' || method === 'sync-connect' ? 600_000 : method.startsWith('sync-') ? 180_000 : 8_000,
 ): Promise<VaultMethodResult<M>> {
   if (!hasJoyHouseDesktopHost()) {
     return Promise.reject(new JoyHouseVaultBridgeError(

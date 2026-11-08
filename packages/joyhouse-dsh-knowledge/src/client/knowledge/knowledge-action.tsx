@@ -50,7 +50,7 @@ export function JoyHouseKnowledgeAction({ wide, t }: KnowledgeActionProps): Reac
           </span>
         )}
       </button>
-      {open && <KnowledgeWorkspace t={t} open={open} onClose={() => setOpen(false)} />}
+      <KnowledgeWorkspace t={t} open={open} onClose={() => setOpen(false)} />
     </div>
   )
 }

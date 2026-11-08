@@ -6,3 +6,8 @@ coverage/
 .env
 .env.*
 !.env.example
+
+# Private cloud-sync data and device connections
+services/library-sync/data/
+data/
+*.joyhouse-connection.json

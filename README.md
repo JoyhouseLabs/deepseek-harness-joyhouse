@@ -74,7 +74,7 @@ cd /Users/joyhouse/workspace/train-child/joyhouse-desktop
 corepack pnpm desktop:dev
 ```
 
-资料中心通过左侧独立入口打开，支持本地笔记、今日工作日志和图片导入。已有资料目录保持不变，详见 [资料中心说明](packages/joyhouse-dsh-knowledge/README.md)。
+资料中心通过左侧独立入口打开，支持本地笔记、今日工作日志、图片粘贴与可选云同步。同步服务部署见 [服务说明](services/library-sync/README.md)。已有资料目录保持不变，详见 [资料中心说明](packages/joyhouse-dsh-knowledge/README.md)。
 
 首次启动在官方模型配置中填写自己的 API Key；之后可通过「设置 → 模型」调整提供方和模型。Harness 在本机运行，模型请求发往你选择的服务；这不代表 DeepSeek 模型权重在本机运行。
 
