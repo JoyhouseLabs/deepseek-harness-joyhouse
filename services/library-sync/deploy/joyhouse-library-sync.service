@@ -1,0 +1,25 @@
+[Unit]
+Description=Joyhouse Life OS personal library synchronization
+After=network.target
+
+[Service]
+Type=simple
+User=joyhouse-sync
+Group=joyhouse-sync
+WorkingDirectory=/opt/joyhouse-library-sync/current
+Environment=JOYHOUSE_SYNC_DB=/var/lib/joyhouse-library-sync/library.sqlite
+Environment=JOYHOUSE_SYNC_PUBLIC_URL=https://cloud.joyhouse.chat
+Environment=JOYHOUSE_SYNC_HOST=127.0.0.1
+Environment=JOYHOUSE_SYNC_PORT=4410
+ExecStart=/opt/joyhouse-library-sync/runtime/node /opt/joyhouse-library-sync/current/services/library-sync/cli.mjs serve
+Restart=on-failure
+RestartSec=3
+UMask=0077
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/joyhouse-library-sync
+
+[Install]
+WantedBy=multi-user.target
