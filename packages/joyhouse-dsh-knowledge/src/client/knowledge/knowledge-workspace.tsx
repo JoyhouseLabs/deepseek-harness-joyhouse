@@ -15,6 +15,8 @@ import {
   type VaultSearchHit,
   type VaultStatus,
 } from '../vault-bridge.ts'
+import { clipboardImages, insertImage, type ImageSelection } from '../clipboard.ts'
+import type { ClipboardEvent } from 'react'
 import { createSaveQueue, imageAssetPath, getOrCreateWorkLog } from '../library.ts'
 import { FileTree, SearchResults, buildTree } from './file-tree.tsx'
 import { MarkdownView, dirOf, parseOutline } from './markdown.tsx'
@@ -48,6 +50,8 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
   const [busy, setBusy] = useState(false)
   const [asset, setAsset] = useState<{ path: string; dataUrl: string } | null>(null)
   const uploadInput = useRef<HTMLInputElement>(null)
+  const editor = useRef<HTMLTextAreaElement>(null)
+  const importing = useRef(false)
   const pendingSaves = useRef(0)
   const saveQueue = useRef(createSaveQueue((path, content) => requestJoyHouseVault('write', { path, content })))
 
@@ -181,13 +185,13 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
   })
 
   async function handleClose(): Promise<void> {
-    if (busy) return
+    if (busy || importing.current) return
     if (!(await flushSave())) return
     onClose()
   }
 
   async function openNote(path: string): Promise<void> {
-    if (busy) return
+    if (busy || importing.current) return
     if (!(await flushSave())) return
     try {
       if (!path.endsWith('.md')) {
@@ -214,7 +218,7 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
   }
 
   async function createNote(dir: string, rawName?: string): Promise<void> {
-    if (busy) return
+    if (busy || importing.current) return
     if (!(await flushSave())) return
     if (dir === 'notes' && !entries.some(entry => entry.kind === 'dir' && entry.path === dir)) dir = ''
     const name = (rawName ?? window.prompt(t('knowledgeNewNotePrompt') ?? '', '') ?? '').trim()
@@ -232,7 +236,7 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
   }
 
   async function openWorkLog(): Promise<void> {
-    if (busy || !(await flushSave())) return
+    if (busy || importing.current || !(await flushSave())) return
     setBusy(true)
     try {
       const path = await getOrCreateWorkLog(requestJoyHouseVault, new Date(), t('knowledgeLogTitle'), t('knowledgeLogTemplate'))
@@ -243,40 +247,76 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
     finally { setBusy(false) }
   }
 
-  async function importImages(files: File[]): Promise<void> {
-    if (busy || files.length === 0 || !(await flushSave())) return
+  function handlePaste(event: ClipboardEvent<HTMLTextAreaElement>): void {
+    const files = clipboardImages(event.clipboardData)
+    if (files.length === 0) return // Text-only paste retains the textarea's native behavior.
+    event.preventDefault()
+    event.stopPropagation()
+    if (busy || importing.current) return
+    const { selectionStart, selectionEnd } = event.currentTarget
+    void importImages(files, { start: selectionStart, end: selectionEnd })
+  }
+
+  async function importImages(files: File[], selection?: ImageSelection): Promise<void> {
+    if (busy || importing.current || files.length === 0) return
+    // Lock before the first await: a rapid paste/navigation must not move the image to another note.
+    importing.current = true
     setBusy(true)
+    const targetNote = draftRef.current.activePath
+    let insertion = selection
+    let caret: number | undefined
     try {
+      if (!(await flushSave())) return
       const prepared = files.map(file => ({ file, path: imageAssetPath(file, crypto.randomUUID()) }))
       let lastImage: string | undefined
       for (const { file: image, path } of prepared) {
         const data = await new Promise<string>((resolve, reject) => {
           const reader = new FileReader()
           reader.onerror = () => reject(new Error('IMAGE_READ_FAILED'))
+          reader.onabort = () => reject(new Error('IMAGE_READ_FAILED'))
           reader.onload = () => resolve(String(reader.result).split(',')[1] ?? '')
           reader.readAsDataURL(image)
         })
         await requestJoyHouseVault('write-asset', { path, dataBase64: data })
         lastImage = path
-        if (draftRef.current.activePath !== null) {
-          const next = `${draftRef.current.draft.trimEnd()}\n\n![[${path}]]\n`
-          draftRef.current.draft = next
-          setDraft(next)
+        if (targetNote !== null && draftRef.current.activePath === targetNote) {
+          const current = draftRef.current.draft
+          const next = insertImage(current, path, insertion ?? { start: current.length, end: current.length })
+          draftRef.current.draft = next.content
+          setDraft(next.content)
+          if (selection) {
+            caret = next.caret
+            insertion = { start: caret, end: caret }
+          }
           if (!(await flushSave())) return
         }
       }
-      await refresh(true)
-      if (draftRef.current.activePath === null && lastImage) await openNote(lastImage)
+      // Refresh metadata without unmounting the focused editor.
+      const [list, vaultIndex] = await Promise.all([requestJoyHouseVault('list'), requestJoyHouseVault('index')])
+      setEntries(list)
+      setIndex(vaultIndex)
+      if (targetNote === null && lastImage) setAsset(await requestJoyHouseVault('read-asset', { path: lastImage }))
     } catch (error) {
       const message = error instanceof Error ? error.message : ''
       setBridgeError(message === 'IMAGE_TYPE' ? t('knowledgeImageType') : message === 'IMAGE_SIZE' ? t('knowledgeImageSize') : describeError(error))
       // Partial imports stay visible and never remove already saved files.
       try { setEntries(await requestJoyHouseVault('list')) } catch { /* Keep original error. */ }
-    } finally { setBusy(false) }
+    } finally {
+      importing.current = false
+      setBusy(false)
+      if (caret !== undefined) {
+        const position = caret
+        window.requestAnimationFrame(() => {
+          if (draftRef.current.activePath !== targetNote || !editor.current) return
+          editor.current.focus()
+          editor.current.setSelectionRange(position, position)
+        })
+      }
+    }
   }
 
   async function renameActive(): Promise<void> {
-    if (busy) return
+    if (busy || importing.current) return
     if (activePath === null || file === null)
       return
     const currentName = activePath.includes('/') ? activePath.slice(activePath.lastIndexOf('/') + 1) : activePath
@@ -295,7 +335,7 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
   }
 
   async function deleteActive(): Promise<void> {
-    if (busy) return
+    if (busy || importing.current) return
     if (activePath === null)
       return
     if (!window.confirm(t('knowledgeConfirmDelete') ?? ''))
@@ -350,7 +390,7 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
 
   /** wikilink 点击：解析到笔记则打开，否则按该名字创建（Obsidian 行为）。 */
   async function openLink(target: string): Promise<void> {
-    if (busy) return
+    if (busy || importing.current) return
     const direct = noteByPath.get(target)
     if (direct) {
       await openNote(direct.path)
@@ -459,7 +499,7 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
             />
             <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', display: 'grid', gap: 4, alignContent: 'start' }}>
               {query.trim() !== ''
-                ? <SearchResults hits={searchHits} onSelect={path => { if (!busy) void openNote(path) }} />
+                ? <SearchResults hits={searchHits} onSelect={path => { if (!busy && !importing.current) void openNote(path) }} />
                 : (
                   <>
                     {(index?.tags.length ?? 0) > 0 && (
@@ -470,7 +510,7 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
                         ))}
                       </div>
                     )}
-                    <FileTree nodes={treeNodes} activePath={activePath} fileLabel={entry => noteTitle(entry.path)} onSelect={path => { if (!busy) void openNote(path) }} />
+                    <FileTree nodes={treeNodes} activePath={activePath} fileLabel={entry => noteTitle(entry.path)} onSelect={path => { if (!busy && !importing.current) void openNote(path) }} />
                   </>
                 )}
             </div>
@@ -492,7 +532,7 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
                 <>
                   <button type="button" disabled={busy} onClick={() => void renameActive()} style={ACTION_BUTTON}>{t('knowledgeRename')}</button>
                   <button type="button" disabled={busy} onClick={() => void deleteActive()} style={DANGER_BUTTON}>{t('knowledgeDelete')}</button>
-                  <button type="button" onClick={() => setMode(mode === 'preview' ? 'edit' : 'preview')} style={ACTION_BUTTON}>
+                  <button type="button" disabled={busy} onClick={() => setMode(mode === 'preview' ? 'edit' : 'preview')} style={ACTION_BUTTON}>
                     {mode === 'preview' ? t('knowledgeEdit') : t('knowledgePreview')}
                   </button>
                 </>
@@ -515,6 +555,8 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
               : mode === 'edit'
                 ? (
                   <textarea
+                    ref={editor}
+                    onPaste={handlePaste}
                     aria-label={t('knowledgeEditor')}
                     disabled={busy}
                     value={draft}
