@@ -252,3 +252,86 @@ fn connection_transport_rejects_plain_http_and_embedded_secrets() {
     connection.endpoint = "http://127.0.0.1:4410".into();
     assert!(validate(&connection).is_ok());
 }
+
+/// 显式使用独立 smoke 云库，临时目录内模拟两台设备，禁止真实资料参与验收。
+#[tokio::test]
+#[ignore = "requires JOYHOUSE_SYNC_TEST_CONNECTION pointing to a smoke- cloud vault"]
+async fn deployed_https_roundtrip() {
+    use super::remote::{Connection, HttpRemote};
+    let config_path =
+        std::env::var("JOYHOUSE_SYNC_TEST_CONNECTION").expect("connection file required");
+    let connection: Connection = serde_json::from_slice(&fs::read(config_path).unwrap()).unwrap();
+    assert!(connection.vault.starts_with("smoke-"));
+    let remote = HttpRemote::new(connection).unwrap();
+    let a = Temp::new();
+    let b = Temp::new();
+    let mut sa = State::default();
+    let mut sb = State::default();
+    let path = format!(
+        "https-{}.md",
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    );
+    let picture = path.replace(".md", ".png");
+    let original = format!("# 日志\n\n![[{picture}]]\n");
+    put_local(&a.0, &path, original.as_bytes()).unwrap();
+    put_local(&a.0, &picture, &[137, 80, 78, 71, 13, 10, 26, 10]).unwrap();
+    synchronize(&a.0, &mut sa, &remote, &|_| Ok(()))
+        .await
+        .unwrap();
+    let first = sa.heads[&path].clone();
+    synchronize(&b.0, &mut sb, &remote, &|_| Ok(()))
+        .await
+        .unwrap();
+    assert_eq!(fs::read(b.0.join(&path)).unwrap(), original.as_bytes());
+    assert_eq!(
+        fs::read(b.0.join(&picture)).unwrap(),
+        [137, 80, 78, 71, 13, 10, 26, 10]
+    );
+    put_local(&a.0, &path, b"A offline change").unwrap();
+    put_local(&b.0, &path, b"B concurrent change").unwrap();
+    synchronize(&b.0, &mut sb, &remote, &|_| Ok(()))
+        .await
+        .unwrap();
+    assert_eq!(
+        synchronize(&a.0, &mut sa, &remote, &|_| Ok(()))
+            .await
+            .unwrap()
+            .conflicts,
+        1
+    );
+    let copy = copy_path(&path, "conflict", b"A offline change");
+    assert_eq!(fs::read(a.0.join(&copy)).unwrap(), b"A offline change");
+    let history = remote
+        .request("history", &[("path", path.clone())], None)
+        .await
+        .unwrap();
+    assert!(history.as_array().unwrap().len() >= 2);
+    let old = remote.version(&path, first.rev).await.unwrap().unwrap();
+    assert_eq!(old, original.as_bytes());
+    let restored = preserve(&a.0, &path, "restored", &old).unwrap();
+    synchronize(&a.0, &mut sa, &remote, &|_| Ok(()))
+        .await
+        .unwrap();
+    synchronize(&b.0, &mut sb, &remote, &|_| Ok(()))
+        .await
+        .unwrap();
+    assert_eq!(fs::read(b.0.join(&restored)).unwrap(), old);
+    fs::remove_file(a.0.join(&path)).unwrap();
+    synchronize(&a.0, &mut sa, &remote, &|_| Ok(()))
+        .await
+        .unwrap();
+    synchronize(&b.0, &mut sb, &remote, &|_| Ok(()))
+        .await
+        .unwrap();
+    assert!(!b.0.join(&path).exists());
+    // 测试对象仅属于隔离云库，结束时给剩余探针文件写入墓碑。
+    for cleanup in [&copy, &restored, &picture] {
+        fs::remove_file(a.0.join(cleanup)).unwrap();
+    }
+    synchronize(&a.0, &mut sa, &remote, &|_| Ok(()))
+        .await
+        .unwrap();
+}

@@ -2,7 +2,7 @@
 
 独立的 Node + SQLite 服务，默认仅监听 `127.0.0.1:4410`。桌面默认本地保存；只有用户为当前资料库导入连接文件后，才上传 Markdown 和图片。标签与链接保存在 Markdown 中，在各端重新建立索引，不同步缓存、模型凭据、隐藏文件、Agent 配置或工具权限。
 
-当前已实现服务、原生客户端、资料中心入口和自动化测试；没有预设生产域名，也没有已上线公共服务。网页登录、手机／网页编辑和端到端加密属于后续工作。
+已于 2026-11-08 部署到 `https://cloud.joyhouse.chat`，生产服务版本 `acd6985`。入口提供同步 API，不是网页笔记编辑器。服务器与验证记录见 [部署记录](deploy/PRODUCTION.md)。网页登录、手机／网页编辑和端到端加密属于后续工作。
 
 ## 本地启动
 
@@ -101,4 +101,12 @@ cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --offline service::
 node scripts/smoke-library-sync.mjs /secure/smoke.joyhouse-connection.json
 ```
 
-自动测试覆盖完整 HTTP 路由处理器（进程内）、SQLite 持久化、账号隔离、撤销、版本分页、上传 CAS、删除、额度，以及 Rust 同步引擎的双文件夹编辑、离线、冲突和恢复。当前开发环境禁止监听端口且桌面 UI 自动化不可用，因此真实 HTTPS、系统文件选择器和两台桌面的验收须在可运行环境完成。
+自动测试覆盖完整 HTTP 路由处理器（进程内）、SQLite 持久化、账号隔离、撤销、版本分页、上传 CAS、删除、额度，以及 Rust 同步引擎的双文件夹编辑、离线、冲突和恢复。2026-11-08 已在生产独立测试库完成真实 HTTPS 双设备凭据验证，并在重启服务后复测。系统文件选择器和两台真实桌面的完整验收尚未完成；本地沙箱内直接执行 Rust HTTPS 验收会被网络限制阻止。
+
+部署后可用 `scripts/verify-library-sync-live.mjs` 配合三个仅限 `smoke-` 库的连接文件验证双设备、租户隔离、冲突、重试、历史和恢复。测试后撤销凭据；不得用个人资料库替代测试库。
+
+原生客户端真实网络验收（需要允许网络的本地开发环境）：
+
+```sh
+JOYHOUSE_SYNC_TEST_CONNECTION=/secure/smoke.joyhouse-connection.json cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --offline deployed_https_roundtrip -- --ignored
+```
