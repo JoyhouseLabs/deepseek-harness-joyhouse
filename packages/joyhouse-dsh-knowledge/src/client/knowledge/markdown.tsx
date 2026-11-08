@@ -131,12 +131,10 @@ export function MarkdownView(props: MarkdownProps): React.JSX.Element {
       if (!rel || img.dataset.vaultFallback === '1')
         return
       img.dataset.vaultFallback = '1'
-      img.addEventListener('error', () => {
-        // vault:// 协议被 WebView 或页面 CSP 拦截时回退 data URL
-        void requestJoyHouseVault('read-asset', { path: rel })
-          .then(asset => img.src = asset.dataUrl)
-          .catch(() => {})
-      })
+      void requestJoyHouseVault('read-asset', { path: rel })
+        .then(asset => { if (img.isConnected) img.src = asset.dataUrl })
+        .catch(() => { if (img.isConnected) img.alt = `${img.alt} (image unavailable)` })
+
     })
   }, [html])
 

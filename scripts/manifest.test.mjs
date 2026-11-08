@@ -74,6 +74,7 @@ test('the managed desktop profile composes official features before JoyHouse UI'
     '@deepseek-ai/dsh-base',
     '@deepseek-ai/dsh-web-app',
     metadata.product.plugin,
+    '@joyhouse/dsh-knowledge',
   ])
   assert.equal(profile.dependencies[metadata.product.plugin], metadata.product.version)
 })

@@ -26,3 +26,14 @@
 `cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --offline --locked` 在解包依赖到系统 Cargo 缓存目录时被写权限拒绝，Rust 测试未运行完成。没有执行真实 Desktop、真实支付、真实模型或 Island 联网验收。
 
 本次提交用于保存现有产品开发状态及迁移修正，不是发布验收。后续在本目录继续补齐上述检查与 [Island 集成](island-integration.md)，原目录不再作为当前窗口的写入目标。
+
+
+## 2026-11-08：资料中心独立插件
+
+- 工作台 `@joyhouse/dsh-workbench@0.2.5` 与资料中心 `@joyhouse/dsh-knowledge@0.1.0` 分别构建、打包和加载；工作台不再包含 Markdown 渲染、vault 桥或资料中心组件。
+- 产品清单升级为 schema 3，保留主插件并添加扩展列表。安装前逐包校验 SHA-256，安装后逐包检查版本与入口；旧 schema 2 仍可读取。
+- 资料中心沿用原 vault 路径和本地文件，增加按本地日期创建／重开工作日志、图片导入与直接预览、顺序保存与失败保留。插件仍依赖 JoyHouse Desktop 的 vault 宿主能力，尚未发布 npm 包。
+- `corepack pnpm check` 通过：两个 Client 工厂独立加载、产品制品、版本一致性、前端构建和类型检查；Node 9 项与 Vitest 6 项测试通过。
+- `cargo check --offline` 通过；`cargo test --offline` 185 项通过，包括扩展摘要与清单校验。
+- npm 网络代理连接受当前环境限制，依赖由已有本机缓存离线安装，`--frozen-lockfile` 校验通过；没有变更上游运行时版本。
+- 浏览器访问服务不可用，未完成真实桌面窗口的点击、上传和折叠布局验证。这些自动化结果不代表已经发布或完成实机验收。

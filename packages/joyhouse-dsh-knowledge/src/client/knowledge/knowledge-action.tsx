@@ -1,5 +1,5 @@
 /**
- * 侧边栏底部「知识库」入口：由 JoyHouseSidebarActions 在官方底部插槽中
+ * 侧边栏底部「知识库」入口：由独立资料中心插件在官方底部插槽中
  * 排列在工作台按钮下方。工作台弹窗的 KNOWLEDGE 卡片通过
  * `joyhouse:knowledge:open` 事件打开同一个工作区。
  */
@@ -27,7 +27,8 @@ export function JoyHouseKnowledgeAction({ wide, t }: KnowledgeActionProps): Reac
   }, [])
 
   return (
-    <>
+    <div data-joyhouse-sidebar-action style={{ width: wide ? '100%' : 36, minWidth: 0 }}>
+      <style>{`div:has(> [data-joyhouse-sidebar-action]) { flex-direction: column; align-items: stretch; gap: 4px; }`}</style>
       <button
         type="button"
         title={t('knowledgeOpen')}
@@ -59,6 +60,6 @@ export function JoyHouseKnowledgeAction({ wide, t }: KnowledgeActionProps): Reac
         )}
       </button>
       {open && <KnowledgeWorkspace t={t} open={open} onClose={() => setOpen(false)} />}
-    </>
+    </div>
   )
 }

@@ -9,7 +9,6 @@ import type {} from '@deepseek-ai/dsh-client-locale/client'
 import { JoyHouseSidebarActions } from './sidebar-actions.tsx'
 import { JoyHouseGatewaySettings } from './gateway-settings.tsx'
 import type { JoyHouseGatewayInjected } from './gateway-settings.tsx'
-import { KNOWLEDGE_OPEN_EVENT } from './knowledge/knowledge-action.tsx'
 import { en, zh, type JoyHouseKey } from './locales.ts'
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
@@ -47,5 +46,3 @@ export function apply(ctx: ClientContext): void {
     inject: (): JoyHouseGatewayInjected => ({ t }),
   }, JoyHouseSidebarActions))
 }
-
-export { KNOWLEDGE_OPEN_EVENT }

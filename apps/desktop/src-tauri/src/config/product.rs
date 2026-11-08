@@ -26,7 +26,16 @@ pub struct ProductManifest {
     pub source: ProductSource,
     pub runtime: ProductRuntime,
     pub plugin: ProductPlugin,
+    #[serde(default)]
+    pub plugins: Vec<ProductPlugin>,
     pub gateway: ProductGateway,
+}
+
+impl ProductManifest {
+    /// 主工作台与独立扩展统一参与安装、摘要和版本校验。
+    pub fn product_plugins(&self) -> impl Iterator<Item = &ProductPlugin> {
+        std::iter::once(&self.plugin).chain(self.plugins.iter())
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -136,7 +145,7 @@ fn sha256(bytes: &[u8]) -> String {
 }
 
 fn validate_manifest(manifest: &ProductManifest) -> Result<(), String> {
-    if manifest.schema_version != 2 {
+    if !matches!(manifest.schema_version, 2 | 3) {
         return Err(format!(
             "PRODUCT_MANIFEST_SCHEMA: unsupported schema {}",
             manifest.schema_version
@@ -187,22 +196,25 @@ fn validate_manifest(manifest: &ProductManifest) -> Result<(), String> {
     {
         return Err("PRODUCT_MANIFEST_RELEASE: invalid runtime release pin".to_string());
     }
-    if manifest.plugin.package != "@joyhouse/dsh-workbench"
-        || manifest.plugin.version.trim().is_empty()
-        || !is_safe_artifact_name(&manifest.plugin.artifact)
-        || manifest.plugin.sha256.len() != 64
-        || !manifest
-            .plugin
-            .sha256
-            .bytes()
-            .all(|b| b.is_ascii_hexdigit())
-        || !manifest
-            .profile
-            .bundles
-            .iter()
-            .any(|bundle| bundle == &manifest.plugin.package)
-    {
-        return Err("PRODUCT_MANIFEST_PLUGIN: invalid JoyHouse plugin pin".to_string());
+    if manifest.plugin.package != "@joyhouse/dsh-workbench" {
+        return Err("PRODUCT_MANIFEST_PLUGIN: invalid primary plugin".to_string());
+    }
+    let mut packages = std::collections::HashSet::new();
+    let mut artifacts = std::collections::HashSet::new();
+    for plugin in manifest.product_plugins() {
+        if !matches!(
+            plugin.package.as_str(),
+            "@joyhouse/dsh-workbench" | "@joyhouse/dsh-knowledge"
+        ) || !packages.insert(&plugin.package)
+            || !artifacts.insert(&plugin.artifact)
+            || plugin.version.trim().is_empty()
+            || !is_safe_artifact_name(&plugin.artifact)
+            || plugin.sha256.len() != 64
+            || !plugin.sha256.bytes().all(|b| b.is_ascii_hexdigit())
+            || !manifest.profile.bundles.contains(&plugin.package)
+        {
+            return Err("PRODUCT_MANIFEST_PLUGIN: invalid JoyHouse plugin pin".to_string());
+        }
     }
     if manifest.gateway.contract_version != 1
         || manifest.gateway.provider != "joyhouse"
@@ -336,17 +348,19 @@ pub fn product_manifest(app_handle: &AppHandle) -> Result<ProductManifest, Strin
 ///
 /// profile 的 `file:` 依赖会持久化该路径，因此不能直接引用可能随应用升级改变的
 /// `.app`/安装目录。相同摘要的文件保持不动，摘要不符时才精确替换该版本资源。
-pub fn stage_product_plugin(app_handle: &AppHandle) -> Result<PathBuf, String> {
+pub fn stage_product_plugin(
+    app_handle: &AppHandle,
+    plugin: &ProductPlugin,
+) -> Result<PathBuf, String> {
     let resource_dir = product_dir(app_handle)?;
-    let manifest = load_manifest_from_dir(&resource_dir)?;
-    let source = resource_dir.join(&manifest.plugin.artifact);
+    let source = resource_dir.join(&plugin.artifact);
     let bytes =
         fs::read(&source).map_err(|e| format!("PRODUCT_PLUGIN_READ: {}: {e}", source.display()))?;
     let actual = sha256(&bytes);
-    if actual != manifest.plugin.sha256 {
+    if actual != plugin.sha256 {
         return Err(format!(
             "PRODUCT_PLUGIN_INTEGRITY: expected {}, got {actual}",
-            manifest.plugin.sha256
+            plugin.sha256
         ));
     }
 
@@ -354,19 +368,16 @@ pub fn stage_product_plugin(app_handle: &AppHandle) -> Result<PathBuf, String> {
         .join("dependencies")
         .join("joyhouse");
     fs::create_dir_all(&destination_dir).map_err(|e| format!("PRODUCT_PLUGIN_MKDIR: {e}"))?;
-    let destination = destination_dir.join(&manifest.plugin.artifact);
+    let destination = destination_dir.join(&plugin.artifact);
     if fs::read(&destination)
         .ok()
-        .is_some_and(|existing| sha256(&existing) == manifest.plugin.sha256)
+        .is_some_and(|existing| sha256(&existing) == plugin.sha256)
     {
         return Ok(destination);
     }
 
-    let temporary = destination_dir.join(format!(
-        ".{}.{}.tmp",
-        manifest.plugin.artifact,
-        std::process::id()
-    ));
+    let temporary =
+        destination_dir.join(format!(".{}.{}.tmp", plugin.artifact, std::process::id()));
     fs::write(&temporary, bytes).map_err(|e| format!("PRODUCT_PLUGIN_STAGE: {e}"))?;
     if destination.exists() {
         fs::remove_file(&destination).map_err(|e| format!("PRODUCT_PLUGIN_REPLACE: {e}"))?;
@@ -397,13 +408,34 @@ mod tests {
     fn bundled_product_manifest_and_digest_match() {
         let dir = source_product_dir();
         let manifest = load_manifest_from_dir(&dir).expect("valid product manifest");
-        let artifact = fs::read(dir.join(&manifest.plugin.artifact)).expect("product tarball");
-        assert_eq!(sha256(&artifact), manifest.plugin.sha256);
+        for plugin in manifest.product_plugins() {
+            let artifact = fs::read(dir.join(&plugin.artifact)).expect("product tarball");
+            assert_eq!(sha256(&artifact), plugin.sha256);
+        }
         assert_eq!(manifest.profile.id, MANAGED_PROFILE_ID);
         assert_eq!(manifest.runtime.version, "0.1.1-rc.2");
-        assert_eq!(manifest.schema_version, 2);
+        assert_eq!(manifest.schema_version, 3);
         assert_eq!(manifest.gateway.provider, "joyhouse");
         assert_eq!(manifest.gateway.credential_ref, "JOYHOUSE_GATEWAY_TOKEN");
+    }
+
+    #[test]
+    fn extension_pins_reject_duplicates_and_unsafe_artifacts() {
+        let manifest = load_manifest_from_dir(&source_product_dir()).unwrap();
+        assert_eq!(manifest.plugins.len(), 1);
+        assert_eq!(manifest.plugins[0].package, "@joyhouse/dsh-knowledge");
+        let mut duplicate = manifest.clone();
+        duplicate.plugins.push(duplicate.plugins[0].clone());
+        assert!(validate_manifest(&duplicate).is_err());
+        let mut unsafe_path = manifest.clone();
+        unsafe_path.plugins[0].artifact = "../escape.tgz".to_string();
+        assert!(validate_manifest(&unsafe_path).is_err());
+        let mut missing_bundle = manifest.clone();
+        missing_bundle
+            .profile
+            .bundles
+            .retain(|name| name != "@joyhouse/dsh-knowledge");
+        assert!(validate_manifest(&missing_bundle).is_err());
     }
 
     #[test]

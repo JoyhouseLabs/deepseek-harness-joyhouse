@@ -96,25 +96,23 @@ metadata.runtime = runtime
 metadata.product.plugin = plugin.name
 metadata.product.version = plugin.version
 
-const dshPackages = [
-  '@deepseek-ai/dsh-client-runtime',
-  '@deepseek-ai/dsh-client-ui-layout',
-  '@deepseek-ai/dsh-client-ui-sidebar',
-  '@deepseek-ai/dsh-client-ui-slots',
-  '@deepseek-ai/dsh-invariants',
+const products = [
+  { path: 'packages/joyhouse-dsh-workbench', manifest: plugin },
+  ...await Promise.all((metadata.product.extensions ?? []).map(async extension => ({
+    path: extension.path, manifest: await readJson(`${extension.path}/package.json`),
+  }))),
 ]
-
-for (const packageName of dshPackages) {
-  plugin.peerDependencies[packageName] = runtime.version
-}
-
 let workspace = await readFile(new URL('pnpm-workspace.yaml', rootUrl), 'utf8')
-for (const packageName of dshPackages) {
-  const escaped = packageName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  const pattern = new RegExp(`(^  ['"]?${escaped}['"]?: )[^\\s]+$`, 'm')
-  assert.match(workspace, pattern, `catalog entry missing for ${packageName}`)
-  workspace = workspace.replace(pattern, `$1${runtime.version}`)
+for (const product of products) {
+  for (const group of ['peerDependencies', 'devDependencies']) {
+    for (const [name, version] of Object.entries(product.manifest[group] ?? {})) {
+      if (!name.startsWith('@deepseek-ai/dsh-')) continue
+      if (!version.startsWith('catalog:')) product.manifest[group][name] = runtime.version
+    }
+  }
+  await writeJson(`${product.path}/package.json`, product.manifest)
 }
+workspace = workspace.replace(/(^  ['"]?@deepseek-ai\/dsh-[^\n:]+['"]?: )[^\s]+$/gm, `$1${runtime.version}`)
 
 await writeJson('upstream.json', metadata)
 await writeJson('packages/joyhouse-dsh-workbench/package.json', plugin)

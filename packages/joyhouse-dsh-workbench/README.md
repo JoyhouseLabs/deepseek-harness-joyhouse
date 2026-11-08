@@ -17,3 +17,5 @@ workspace surfaces；Research 与 Growth 明确标记为规划中。
 产品不注册首启拦截步骤。个人 API Key 直接使用官方模型输入页；未配置网关不阻塞本地使用。岛屿入口仅打开网页，不表示设备已配对。
 
 该包必须从发布依赖独立构建，不能 import 或 link `upstream/deepseek-harness` 的 workspace 文件。桌面构建会把 `npm pack` 风格的确定性 tarball 和 SHA-256 写入产品资源。
+
+资料中心已经拆为独立的 `@joyhouse/dsh-knowledge` 插件。工作台仅通过窗口内 `joyhouse:knowledge:open` 事件打开它，不打包 Markdown 渲染或文件读写实现。

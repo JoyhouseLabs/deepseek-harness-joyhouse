@@ -2,14 +2,16 @@
   "name": "dsh-profile-joyhouse",
   "private": true,
   "dependencies": {
-    "@joyhouse/dsh-workbench": "0.2.4"
+    "@joyhouse/dsh-workbench": "0.2.5",
+    "@joyhouse/dsh-knowledge": "0.1.0"
   },
   "dsh": {
     "profile": {
       "bundles": [
         "@deepseek-ai/dsh-base",
         "@deepseek-ai/dsh-web-app",
-        "@joyhouse/dsh-workbench"
+        "@joyhouse/dsh-workbench",
+        "@joyhouse/dsh-knowledge"
       ]
     }
   }

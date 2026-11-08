@@ -92,3 +92,11 @@ assert.deepEqual(
 console.log(
   `upstream verified: ${metadata.source.commit.slice(0, 12)} source ${metadata.source.version}, runtime ${metadata.runtime.version}`,
 )
+
+for (const extension of metadata.product.extensions ?? []) {
+  const packageJson = JSON.parse(await readFile(new URL(`${extension.path}/package.json`, rootUrl), 'utf8'))
+  assert.equal(packageJson.name, extension.plugin)
+  assert.equal(packageJson.version, extension.version)
+  for (const [name, version] of Object.entries(packageJson.peerDependencies))
+    if (name.startsWith('@deepseek-ai/dsh-')) assert.equal(version, metadata.runtime.version)
+}

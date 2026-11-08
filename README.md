@@ -10,9 +10,9 @@ JoyHouse 的桌面产品仓库。它把 DeepSeek Harness（DSH）作为经过验
 
 - 上游源码以只读 submodule 锁定到精确 commit；
 - 运行时锁定到官方 Release 的 tag、commit 及四个平台 SHA-256，不查询未验证的 `latest`；
-- `@joyhouse/dsh-workbench` 同时提供 Host、Client 与 bundle 三个产品入口；
+- `@joyhouse/dsh-workbench` 与独立的 `@joyhouse/dsh-knowledge` 分别提供 Host、Client、bundle 入口和版本；
 - 桌面端内嵌可复现的产品 tarball 和 `product-manifest.json`，启动前校验摘要；
-- 首次启动创建托管 `joyhouse` profile，并按顺序组合官方 base、Web UI 与 JoyHouse 工作台；
+- 首次启动创建托管 `joyhouse` profile，并按顺序组合官方 base、Web UI、JoyHouse 工作台与资料中心；
 - 托管 profile 强制使用应用管理的固定 DSH core，缺失或漂移时自动修复，修复失败则在 spawn 前停止；
 - 首启沿用 Harness 官方模型配置，可直接填写自己的 API Key；无需订阅或配置 JoyHouse 网关；
 - 保留 Harness 默认模型与用户选择；JoyHouse 托管模型移到可选设置，激活后需主动选择模型；
@@ -32,10 +32,8 @@ JoyHouse Desktop (Tauri)
     └── managed profile: joyhouse
         ├── @deepseek-ai/dsh-base
         ├── @deepseek-ai/dsh-web-app
-        └── @joyhouse/dsh-workbench
-            ├── Host face     产品组合与生命周期
-            ├── Client face   JoyHouse 导航、知识库和可选托管模型设置
-            └── bundle face   profile 组合入口
+        ├── @joyhouse/dsh-workbench    工作台与可选托管模型
+        └── @joyhouse/dsh-knowledge    资料中心、工作日志、图片
 
 JoyHouse Model Gateway
 └── 校验桌面 token 与套餐 → 注入服务端 DeepSeek 凭证 → 转发 OpenAI 兼容请求
@@ -45,7 +43,8 @@ JoyHouse Model Gateway
 
 ```text
 apps/desktop/                         Tauri 2 桌面应用
-packages/joyhouse-dsh-workbench/      JoyHouse DSH 产品插件
+packages/joyhouse-dsh-workbench/      JoyHouse 工作台插件
+packages/joyhouse-dsh-knowledge/      独立资料中心插件
 integration/                          托管 profile 的声明输入
 upstream/deepseek-harness/            只读上游 submodule
 upstream.json                         已批准的源码/运行时兼容元组
@@ -74,6 +73,8 @@ cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml
 cd /Users/joyhouse/workspace/train-child/joyhouse-desktop
 corepack pnpm desktop:dev
 ```
+
+资料中心通过左侧独立入口打开，支持本地笔记、今日工作日志和图片导入。已有资料目录保持不变，详见 [资料中心说明](packages/joyhouse-dsh-knowledge/README.md)。
 
 首次启动在官方模型配置中填写自己的 API Key；之后可通过「设置 → 模型」调整提供方和模型。Harness 在本机运行，模型请求发往你选择的服务；这不代表 DeepSeek 模型权重在本机运行。
 

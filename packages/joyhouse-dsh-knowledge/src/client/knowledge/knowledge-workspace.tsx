@@ -15,6 +15,7 @@ import {
   type VaultSearchHit,
   type VaultStatus,
 } from '../vault-bridge.ts'
+import { createSaveQueue, imageAssetPath, getOrCreateWorkLog } from '../library.ts'
 import { FileTree, SearchResults, buildTree } from './file-tree.tsx'
 import { MarkdownView, dirOf, parseOutline } from './markdown.tsx'
 
@@ -45,6 +46,10 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
   const [searchHits, setSearchHits] = useState<VaultSearchHit[]>([])
   const [activeTag, setActiveTag] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [asset, setAsset] = useState<{ path: string; dataUrl: string } | null>(null)
+  const uploadInput = useRef<HTMLInputElement>(null)
+  const pendingSaves = useRef(0)
+  const saveQueue = useRef(createSaveQueue((path, content) => requestJoyHouseVault('write', { path, content })))
 
   // 最新值引用：关闭/卸载时冲刷未保存内容
   const draftRef = useRef({ activePath, draft, savedDraft, saving })
@@ -64,20 +69,27 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
       window.clearTimeout(saveTimer.current)
       saveTimer.current = null
     }
-    const current = draftRef.current
-    if (current.activePath === null || current.saving || current.draft === current.savedDraft)
-      return
+    const current = { ...draftRef.current }
+    if (current.activePath === null || (current.draft === current.savedDraft && pendingSaves.current === 0))
+      return true
+    pendingSaves.current++
     setSaving(true)
     try {
-      await requestJoyHouseVault('write', { path: current.activePath, content: current.draft })
-      draftRef.current.savedDraft = current.draft
-      setSavedDraft(current.draft)
+      await saveQueue.current(current.activePath, current.draft)
+      if (draftRef.current.activePath === current.activePath) {
+        draftRef.current.savedDraft = current.draft
+        setSavedDraft(current.draft)
+      }
+      setBridgeError(null)
+      return true
     }
     catch (error) {
       setBridgeError(describeError(error))
+      return false
     }
     finally {
-      setSaving(false)
+      pendingSaves.current--
+      setSaving(pendingSaves.current > 0)
     }
   }, [])
 
@@ -169,15 +181,25 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
   })
 
   async function handleClose(): Promise<void> {
-    await flushSave()
+    if (busy) return
+    if (!(await flushSave())) return
     onClose()
   }
 
   async function openNote(path: string): Promise<void> {
-    if (!path.endsWith('.md'))
-      return
-    await flushSave()
+    if (busy) return
+    if (!(await flushSave())) return
     try {
+      if (!path.endsWith('.md')) {
+        if (!/\.(png|jpe?g|gif|webp|svg)$/i.test(path)) return
+        setAsset(await requestJoyHouseVault('read-asset', { path }))
+        setActivePath(null)
+        setFile(null)
+        setDraft('')
+        setSavedDraft('')
+        return
+      }
+      setAsset(null)
       const next = await requestJoyHouseVault('read', { path })
       setActivePath(next.path)
       setFile(next)
@@ -192,6 +214,9 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
   }
 
   async function createNote(dir: string, rawName?: string): Promise<void> {
+    if (busy) return
+    if (!(await flushSave())) return
+    if (dir === 'notes' && !entries.some(entry => entry.kind === 'dir' && entry.path === dir)) dir = ''
     const name = (rawName ?? window.prompt(t('knowledgeNewNotePrompt') ?? '', '') ?? '').trim()
     if (name === '')
       return
@@ -199,20 +224,66 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
       const created = await requestJoyHouseVault('create', { dir, name })
       await refresh(true)
       await openNote(created)
+      setMode('edit')
     }
     catch (error) {
       setBridgeError(describeError(error))
     }
   }
 
+  async function openWorkLog(): Promise<void> {
+    if (busy || !(await flushSave())) return
+    setBusy(true)
+    try {
+      const path = await getOrCreateWorkLog(requestJoyHouseVault, new Date(), t('knowledgeLogTitle'), t('knowledgeLogTemplate'))
+      await refresh(true)
+      await openNote(path)
+      setMode('edit')
+    } catch (error) { setBridgeError(describeError(error)) }
+    finally { setBusy(false) }
+  }
+
+  async function importImages(files: File[]): Promise<void> {
+    if (busy || files.length === 0 || !(await flushSave())) return
+    setBusy(true)
+    try {
+      const prepared = files.map(file => ({ file, path: imageAssetPath(file, crypto.randomUUID()) }))
+      let lastImage: string | undefined
+      for (const { file: image, path } of prepared) {
+        const data = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader()
+          reader.onerror = () => reject(new Error('IMAGE_READ_FAILED'))
+          reader.onload = () => resolve(String(reader.result).split(',')[1] ?? '')
+          reader.readAsDataURL(image)
+        })
+        await requestJoyHouseVault('write-asset', { path, dataBase64: data })
+        lastImage = path
+        if (draftRef.current.activePath !== null) {
+          const next = `${draftRef.current.draft.trimEnd()}\n\n![[${path}]]\n`
+          draftRef.current.draft = next
+          setDraft(next)
+          if (!(await flushSave())) return
+        }
+      }
+      await refresh(true)
+      if (draftRef.current.activePath === null && lastImage) await openNote(lastImage)
+    } catch (error) {
+      const message = error instanceof Error ? error.message : ''
+      setBridgeError(message === 'IMAGE_TYPE' ? t('knowledgeImageType') : message === 'IMAGE_SIZE' ? t('knowledgeImageSize') : describeError(error))
+      // Partial imports stay visible and never remove already saved files.
+      try { setEntries(await requestJoyHouseVault('list')) } catch { /* Keep original error. */ }
+    } finally { setBusy(false) }
+  }
+
   async function renameActive(): Promise<void> {
+    if (busy) return
     if (activePath === null || file === null)
       return
     const currentName = activePath.includes('/') ? activePath.slice(activePath.lastIndexOf('/') + 1) : activePath
     const next = (window.prompt(t('knowledgeRenamePrompt') ?? '', currentName.replace(/\.md$/, '')) ?? '').trim()
     if (next === '' || next === currentName.replace(/\.md$/, ''))
       return
-    await flushSave()
+    if (!(await flushSave())) return
     try {
       const renamed = await requestJoyHouseVault('rename', { path: activePath, newName: next })
       await refresh(true)
@@ -224,10 +295,12 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
   }
 
   async function deleteActive(): Promise<void> {
+    if (busy) return
     if (activePath === null)
       return
     if (!window.confirm(t('knowledgeConfirmDelete') ?? ''))
       return
+    if (!(await flushSave())) return
     if (saveTimer.current !== null) {
       window.clearTimeout(saveTimer.current)
       saveTimer.current = null
@@ -277,6 +350,7 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
 
   /** wikilink 点击：解析到笔记则打开，否则按该名字创建（Obsidian 行为）。 */
   async function openLink(target: string): Promise<void> {
+    if (busy) return
     const direct = noteByPath.get(target)
     if (direct) {
       await openNote(direct.path)
@@ -373,7 +447,7 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
       )}
 
       {phase === 'ready' && (
-        <div style={{ flex: 1, display: 'grid', gridTemplateColumns: '250px 1fr 264px', minHeight: 0 }}>
+        <div className="library-columns" style={{ flex: 1, display: 'grid', minHeight: 0 }}>
           {/* 左栏：搜索 + 标签 + 文件树 */}
           <aside style={{ display: 'flex', flexDirection: 'column', minHeight: 0, borderRight: '1px solid rgba(255,255,255,.07)', padding: '10px 10px 12px', gap: 10 }}>
             <input
@@ -384,7 +458,7 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
             />
             <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', display: 'grid', gap: 4, alignContent: 'start' }}>
               {query.trim() !== ''
-                ? <SearchResults hits={searchHits} onSelect={path => void openNote(path)} />
+                ? <SearchResults hits={searchHits} onSelect={path => { if (!busy) void openNote(path) }} />
                 : (
                   <>
                     {(index?.tags.length ?? 0) > 0 && (
@@ -395,11 +469,16 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
                         ))}
                       </div>
                     )}
-                    <FileTree nodes={treeNodes} activePath={activePath} fileLabel={entry => noteTitle(entry.path)} onSelect={path => void openNote(path)} />
+                    <FileTree nodes={treeNodes} activePath={activePath} fileLabel={entry => noteTitle(entry.path)} onSelect={path => { if (!busy) void openNote(path) }} />
                   </>
                 )}
             </div>
-            <button type="button" onClick={() => void createNote(activeTag === null ? (activePath !== null && dirOf(activePath) !== '' ? dirOf(activePath) : 'notes') : 'notes')} style={ACTION_BUTTON}>+ {t('knowledgeNewNote')}</button>
+            <button type="button" disabled={busy} onClick={() => void openWorkLog()} style={ACTION_BUTTON}>{t('knowledgeToday')}</button>
+            <button type="button" disabled={busy} onClick={() => uploadInput.current?.click()} style={ACTION_BUTTON}>{busy ? t('knowledgeUploading') : t('knowledgeUpload')}</button>
+            <span style={{ fontSize: 11, color: '#9db9b5' }}>{t('knowledgeImageHelp')}</span>
+            <input ref={uploadInput} type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden
+              onChange={event => { const files = Array.from(event.target.files ?? []); event.target.value = ''; void importImages(files) }} />
+            <button type="button" disabled={busy} onClick={() => void createNote(activeTag === null ? (activePath !== null && dirOf(activePath) !== '' ? dirOf(activePath) : 'notes') : 'notes')} style={ACTION_BUTTON}>+ {t('knowledgeNewNote')}</button>
           </aside>
 
           {/* 中栏：工具条 + 编辑/预览 */}
@@ -410,8 +489,8 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
               {activeNote?.parent && <span style={{ color: '#78928f', fontSize: 11 }}>↑ <button type="button" style={LINK_BUTTON} onClick={() => void openNote(activeNote.parent?.target ?? '')}>{noteTitle(activeNote.parent.target)}</button></span>}
               {file !== null && (
                 <>
-                  <button type="button" onClick={() => void renameActive()} style={ACTION_BUTTON}>{t('knowledgeRename')}</button>
-                  <button type="button" onClick={() => void deleteActive()} style={DANGER_BUTTON}>{t('knowledgeDelete')}</button>
+                  <button type="button" disabled={busy} onClick={() => void renameActive()} style={ACTION_BUTTON}>{t('knowledgeRename')}</button>
+                  <button type="button" disabled={busy} onClick={() => void deleteActive()} style={DANGER_BUTTON}>{t('knowledgeDelete')}</button>
                   <button type="button" onClick={() => setMode(mode === 'preview' ? 'edit' : 'preview')} style={ACTION_BUTTON}>
                     {mode === 'preview' ? t('knowledgeEdit') : t('knowledgePreview')}
                   </button>
@@ -421,20 +500,24 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
                 {saving ? t('knowledgeSaving') : dirty ? t('knowledgeDirty') : file !== null ? t('knowledgeSaved') : ''}
               </span>
             </div>
-            {file === null
+            {asset !== null
+              ? <div style={{ padding: 24, overflow: 'auto', minHeight: 0 }}><p>{asset.path}</p><img src={asset.dataUrl} alt={asset.path} style={{ maxWidth: '100%', maxHeight: '70vh', objectFit: 'contain' }} /></div>
+              : file === null
               ? (
                 <div style={{ flex: 1, display: 'grid', placeContent: 'center', gap: 8, justifyItems: 'center', color: '#78928f' }}>
                   <div style={{ fontSize: 40, opacity: .35 }}>✎</div>
                   <div style={{ fontSize: 15, color: '#9db9b5' }}>{t('knowledgeEmptyTitle')}</div>
                   <div style={{ fontSize: 12.5 }}>{t('knowledgeEmptyBody')}</div>
-                  <button type="button" onClick={() => void createNote('notes')} style={ACTION_BUTTON}>+ {t('knowledgeNewNote')}</button>
+                  <button type="button" disabled={busy} onClick={() => void createNote('notes')} style={ACTION_BUTTON}>+ {t('knowledgeNewNote')}</button>
                 </div>
               )
               : mode === 'edit'
                 ? (
                   <textarea
+                    aria-label={t('knowledgeEditor')}
+                    disabled={busy}
                     value={draft}
-                    onChange={event => setDraft(event.target.value)}
+                    onChange={event => { draftRef.current.draft = event.target.value; setDraft(event.target.value) }}
                     onBlur={() => void flushSave()}
                     spellCheck={false}
                     style={{
@@ -452,7 +535,7 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
           </main>
 
           {/* 右栏：反链/子笔记/链接/大纲/标签 */}
-          <aside style={{ minHeight: 0, overflowY: 'auto', borderLeft: '1px solid rgba(255,255,255,.07)', padding: '12px 14px', display: 'grid', gap: 16, alignContent: 'start' }}>
+          <aside className="library-details" style={{ minHeight: 0, overflowY: 'auto', borderLeft: '1px solid rgba(255,255,255,.07)', padding: '12px 14px', display: 'grid', gap: 16, alignContent: 'start' }}>
             {activeNote === undefined
               ? <span style={{ color: '#78928f', fontSize: 12 }}>—</span>
               : (
@@ -632,6 +715,10 @@ const LINK_BUTTON: React.CSSProperties = {
 }
 
 const VAULT_MARKDOWN_CSS = `
+.library-columns { grid-template-columns: 230px minmax(0, 1fr) 240px; }
+@media (max-width: 1050px) { .library-columns { grid-template-columns: 200px minmax(0, 1fr); } .library-details { display: none; } }
+@media (max-width: 650px) { .library-columns { grid-template-columns: 150px minmax(0, 1fr); } }
+
 .vault-markdown { font-size: 14px; line-height: 1.8; color: #cfe6e0; max-width: 780px; }
 .vault-markdown h1, .vault-markdown h2, .vault-markdown h3,
 .vault-markdown h4, .vault-markdown h5, .vault-markdown h6 {

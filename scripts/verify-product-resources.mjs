@@ -15,7 +15,7 @@ const [product, upstream, plugin, profile] = await Promise.all([
   json('integration/profile.manifest.json'),
 ])
 
-assert.equal(product.schemaVersion, 2)
+assert.equal(product.schemaVersion, 3)
 assert.equal(product.source.repository, upstream.repository)
 assert.equal(product.source.commit, upstream.source.commit)
 assert.equal(product.source.version, upstream.source.version)
@@ -44,3 +44,17 @@ assert.equal(actualSha256, product.plugin.sha256)
 console.log(
   `product resources verified: ${product.runtime.package}@${product.runtime.version} + ${product.plugin.package}@${product.plugin.version}`,
 )
+
+assert.equal(product.plugins.length, upstream.product.extensions.length)
+for (const extension of upstream.product.extensions) {
+  const manifest = await json(`${extension.path}/package.json`)
+  const artifact = product.plugins.find(plugin => plugin.package === extension.plugin)
+  assert.ok(artifact, 'every extension must have its own packaged artifact')
+  assert.equal(artifact.version, extension.version)
+  assert.equal(manifest.name, artifact.package)
+  assert.equal(manifest.version, artifact.version)
+  assert.equal(profile.dependencies[artifact.package], artifact.version)
+  assert.ok(profile.dsh.profile.bundles.includes(artifact.package))
+  const bytes = await readFile(new URL(`apps/desktop/src-tauri/resources/joyhouse/${artifact.artifact}`, root))
+  assert.equal(createHash('sha256').update(bytes).digest('hex'), artifact.sha256)
+}

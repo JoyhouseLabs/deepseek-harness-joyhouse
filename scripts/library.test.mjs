@@ -1,0 +1,79 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import { createSaveQueue, getOrCreateWorkLog, imageAssetPath, MAX_IMAGE_BYTES } from '../packages/joyhouse-dsh-knowledge/src/client/library.ts'
+
+test('daily log reopens existing writing, including a vault without a notes folder', async () => {
+  for (const withNotes of [true, false]) {
+    const files = new Map()
+    const request = async (method, params) => {
+      if (method === 'list') return [...(withNotes ? [{ path: 'notes', kind: 'dir' }] : []), ...[...files.keys()].map(path => ({ path, kind: 'file' }))]
+      if (method === 'create') {
+        const path = `${params.dir ? params.dir + '/' : ''}${params.name}.md`
+        assert.equal(files.has(path), false)
+        files.set(path, '')
+        return path
+      }
+      if (method === 'write') files.set(params.path, params.content)
+    }
+    const date = new Date(2026, 10, 8, 0, 5)
+    const path = await getOrCreateWorkLog(request, date, '工作日志', '## 今日计划\n')
+    assert.ok(path.endsWith('work-log-2026-11-08.md'))
+    assert.match(files.get(path), /今日计划/)
+    files.set(path, 'My existing work and image references')
+    assert.equal(await getOrCreateWorkLog(request, date, '工作日志', 'template'), path)
+    assert.equal(files.get(path), 'My existing work and image references')
+    assert.equal(files.size, 1)
+  }
+})
+
+test('image import validates limits and isolates names inside attachments', () => {
+  assert.match(imageAssetPath({ name: '../截图 (1).PNG', size: 20 }, 'unique-id'), /^attachments\/[^/]+-unique-id\.png$/)
+  assert.throws(() => imageAssetPath({ name: 'x.svg', size: 20 }, 'id'), /IMAGE_TYPE/)
+  assert.throws(() => imageAssetPath({ name: 'x.png', size: MAX_IMAGE_BYTES + 1 }, 'id'), /IMAGE_SIZE/)
+  assert.throws(() => imageAssetPath({ name: 'x.png', size: 0 }, 'id'), /IMAGE_SIZE/)
+  assert.throws(() => imageAssetPath({ name: 'x.png', size: 20 }, '../escape'), /IMAGE_ID/)
+  assert.notEqual(imageAssetPath({ name: 'x.jpg', size: 1 }, 'a'), imageAssetPath({ name: 'x.jpg', size: 1 }, 'b'))
+})
+
+test('queued saves cannot overwrite newer edits with a slower earlier write', async () => {
+  let finishFirst
+  const gate = new Promise(resolve => { finishFirst = resolve })
+  const writes = []
+  const queue = createSaveQueue(async (path, content) => {
+    if (content === 'first') await gate
+    writes.push([path, content])
+  })
+  const first = queue('a.md', 'first')
+  const last = queue('a.md', 'latest')
+  await Promise.resolve()
+  assert.deepEqual(writes, [])
+  finishFirst()
+  await Promise.all([first, last])
+  assert.deepEqual(writes, [['a.md', 'first'], ['a.md', 'latest']])
+})
+
+test('a failed save rejects to the editor but does not poison retry or another note', async () => {
+  const writes = []
+  const queue = createSaveQueue(async (path, content) => {
+    if (content === 'fail') throw new Error('disk full')
+    writes.push([path, content])
+  })
+  await assert.rejects(queue('a.md', 'fail'), /disk full/)
+  await queue('a.md', 'retry')
+  await queue('b.md', 'other note')
+  assert.deepEqual(writes, [['a.md', 'retry'], ['b.md', 'other note']])
+})
+
+test('library is independently versioned and no longer bundled as a workbench dependency', async () => {
+  const root = new URL('../', import.meta.url)
+  const json = async path => JSON.parse(await readFile(new URL(path, root), 'utf8'))
+  const library = await json('packages/joyhouse-dsh-knowledge/package.json')
+  const workbench = await json('packages/joyhouse-dsh-workbench/package.json')
+  assert.equal(library.name, '@joyhouse/dsh-knowledge')
+  assert.ok(library.dsh.client)
+  assert.equal(library.dsh.bundle.patch, './cordis.patch.yml')
+  assert.ok(library.dependencies.marked)
+  assert.equal(workbench.dependencies?.marked, undefined)
+  assert.equal(library.dependencies['@joyhouse/dsh-workbench'], undefined)
+})

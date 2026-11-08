@@ -24,3 +24,9 @@ Active checkout: `/Users/joyhouse/workspace/train-child/joyhouse-desktop`. The u
 - Local Harness use and personal model credentials must work without a JoyHouse gateway, subscription, or Island connection. Reuse official model onboarding/settings and preserve user-selected model routes.
 - Hosted models are opt-in settings. Island is optional; a browser link is not device pairing or agent collaboration. Keep unimplemented integration clearly distinguished from working features.
 - Follow upstream through reviewed version tuples and compatibility checks; never promise all third-party plugins or newer runtime capabilities work without qualification.
+
+## Personal library (2026-11-08)
+
+- `packages/joyhouse-dsh-knowledge` owns the independent personal library plugin, its UI, locale and vault client. Workbench must not import or bundle it.
+- Keep users’ existing vault paths, Markdown notes and image files intact. Daily logs reopen existing files instead of replacing writing. No implicit upload to Island or model services.
+- Desktop product manifest schema 3 retains the primary plugin and adds independently verified `plugins` artifacts. Build, install, validate and upgrade every declared extension together with its compatible runtime.

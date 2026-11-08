@@ -43,7 +43,7 @@ try {
   const sha256 = createHash('sha256').update(packed).digest('hex')
 
   const manifest = {
-    schemaVersion: 2,
+    schemaVersion: 3,
     profile: {
       id: 'joyhouse',
       name: 'JoyHouse',
@@ -62,6 +62,7 @@ try {
       artifact: basename(packedPath),
       sha256,
     },
+    plugins: [],
     gateway: {
       ...metadata.product.gateway,
       gatewayBaseUrl: optionalUrl(
@@ -75,13 +76,29 @@ try {
     },
   }
 
+  const extensionArtifacts = []
+  for (const extension of metadata.product.extensions ?? []) {
+    const directory = join(root, extension.path)
+    const entry = await json(join(directory, 'package.json'))
+    if (entry.name !== extension.plugin || entry.version !== extension.version)
+      throw new Error(`Extension pin mismatch: ${extension.plugin}`)
+    runPnpm(['--dir', directory, 'pack', '--pack-destination', temporaryDir])
+    const artifact = `${entry.name.replace(/^@/, '').replaceAll('/', '-')}-${entry.version}.tgz`
+    const bytes = await readFile(join(temporaryDir, artifact))
+    manifest.plugins.push({ package: entry.name, version: entry.version, artifact,
+      sha256: createHash('sha256').update(bytes).digest('hex') })
+    extensionArtifacts.push(artifact)
+  }
+
   await mkdir(resourceDir, { recursive: true })
   for (const existing of await readdir(resourceDir)) {
-    if (/^joyhouse-dsh-workbench-.+\.tgz$/.test(existing) && existing !== tarballName) {
+    if (/^joyhouse-dsh-(workbench|knowledge)-.+\.tgz$/.test(existing) && existing !== tarballName && !extensionArtifacts.includes(existing)) {
       await rm(join(resourceDir, existing))
     }
   }
   await copyFile(packedPath, join(resourceDir, tarballName))
+  for (const artifact of extensionArtifacts)
+    await copyFile(join(temporaryDir, artifact), join(resourceDir, artifact))
   await writeFile(
     join(resourceDir, 'product-manifest.json'),
     `${JSON.stringify(manifest, null, 2)}\n`,

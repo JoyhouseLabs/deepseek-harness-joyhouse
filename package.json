@@ -9,12 +9,12 @@
     "node": "^22.19.0 || >=24.0.0"
   },
   "scripts": {
-    "build:workbench": "pnpm --filter @joyhouse/dsh-workbench build",
+    "build:workbench": "pnpm --filter @joyhouse/dsh-workbench build && pnpm --filter @joyhouse/dsh-knowledge build",
     "stage:desktop": "node scripts/stage-desktop-resources.mjs",
     "desktop:prepare": "pnpm build:workbench && pnpm stage:desktop",
     "build:desktop": "pnpm --filter @joyhouse/desktop build",
     "build": "pnpm desktop:prepare && pnpm build:desktop",
-    "typecheck": "pnpm --filter @joyhouse/dsh-workbench typecheck && pnpm --filter @joyhouse/desktop typecheck",
+    "typecheck": "pnpm --filter @joyhouse/dsh-workbench typecheck && pnpm --filter @joyhouse/dsh-knowledge typecheck && pnpm --filter @joyhouse/desktop typecheck",
     "test": "node --test scripts/*.test.mjs && pnpm --filter @joyhouse/desktop test",
     "check:layout": "node scripts/verify-layout.mjs",
     "check:upstream": "node scripts/verify-upstream.mjs",

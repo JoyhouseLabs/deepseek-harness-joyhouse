@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "profile": {
     "id": "joyhouse",
     "name": "JoyHouse",
@@ -7,7 +7,8 @@
     "bundles": [
       "@deepseek-ai/dsh-base",
       "@deepseek-ai/dsh-web-app",
-      "@joyhouse/dsh-workbench"
+      "@joyhouse/dsh-workbench",
+      "@joyhouse/dsh-knowledge"
     ]
   },
   "source": {
@@ -32,10 +33,18 @@
   },
   "plugin": {
     "package": "@joyhouse/dsh-workbench",
-    "version": "0.2.4",
-    "artifact": "joyhouse-dsh-workbench-0.2.4.tgz",
-    "sha256": "7e2993971108ac5d1a3fbd10b529fced22d66dac4e964404a970024733f2053c"
+    "version": "0.2.5",
+    "artifact": "joyhouse-dsh-workbench-0.2.5.tgz",
+    "sha256": "b39abbf7fdba7e895c3c6e493099a24f7fb385c0fc50caf8c87a7554223bb9dd"
   },
+  "plugins": [
+    {
+      "package": "@joyhouse/dsh-knowledge",
+      "version": "0.1.0",
+      "artifact": "joyhouse-dsh-knowledge-0.1.0.tgz",
+      "sha256": "c7f98129a5a0a6647022fb35a1fe4783c63c732c1a4ff37f120437851f0e6d97"
+    }
+  ],
   "gateway": {
     "contractVersion": 1,
     "provider": "joyhouse",

@@ -24,3 +24,5 @@
 - insert:
     - id: joyhouse-workbench
       name: '@joyhouse/dsh-workbench'
+    - id: joyhouse-knowledge
+      name: '@joyhouse/dsh-knowledge'

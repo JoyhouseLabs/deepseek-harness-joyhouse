@@ -17,8 +17,8 @@ const WORKSPACES = [
   },
   {
     eyebrow: 'KNOWLEDGE',
-    name: '知识库',
-    detail: '本地 Markdown vault，双链与标签组织，Obsidian 兼容。',
+    name: '资料中心',
+    detail: '保存工作日志、笔记和图片，用双链与标签组织个人资料。',
     status: '当前可用',
     color: '#e8c37a',
     action: 'knowledge',

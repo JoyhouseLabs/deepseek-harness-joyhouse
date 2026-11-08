@@ -86,3 +86,30 @@ assert.equal(host.name, 'joyhouse-workbench')
 assert.equal(host.apply(), undefined)
 
 console.log('artifacts verified: Host entry, declarations, and DSH Client factory are loadable')
+
+// The personal library is a separately loaded DSH plugin, not code imported by Workbench.
+const libraryUrl = new URL('packages/joyhouse-dsh-knowledge/lib/client.js', root)
+let libraryRegistration
+globalThis.window = { __ModuleLoader__: { load(value) { libraryRegistration = value } } }
+try { await import(`${libraryUrl.href}?smoke=${Date.now()}`) }
+finally { delete globalThis.window }
+assert.equal(libraryRegistration.id, '@joyhouse/dsh-knowledge')
+const libraryExports = libraryRegistration.factory(id => {
+  if (id === 'react') return {
+    useEffect: () => {}, useId: () => 'library', useRef: value => ({ current: value }),
+    useState: value => [value, () => {}],
+  }
+  if (id === 'react/jsx-runtime') return { Fragment: Symbol('Fragment'), jsx: () => null, jsxs: () => null }
+  throw new Error(`unexpected library dependency: ${id}`)
+})
+const librarySlots = []
+libraryExports.apply({
+  effect: install => install(),
+  locale: { register: () => () => {}, bind: () => key => key },
+  slots: { inject: (_name, install) => install(), register: (options, component) => { librarySlots.push({ options, component }); return () => {} } },
+})
+assert.deepEqual(librarySlots.map(slot => slot.options.id), ['joyhouse-knowledge'])
+assert.equal(librarySlots[0].options.name, 'sidebar.footer.action')
+assert.equal(librarySlots[0].options.order, -9)
+assert.doesNotMatch(clientSource, /joyhouse:\/\/vault\/request/, 'Workbench must not bundle the vault implementation')
+console.log('independent library plugin verified')

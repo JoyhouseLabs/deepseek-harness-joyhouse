@@ -66,48 +66,52 @@ fn validate_installation(
     )
     .map_err(|e| format!("PRODUCT_PROFILE_PARSE: {}: {e}", profile_path.display()))?;
 
-    if profile_value
-        .pointer("/dependencies")
-        .and_then(Value::as_object)
-        .is_none_or(|dependencies| !dependencies.contains_key(&manifest.plugin.package))
-    {
-        return Err("PRODUCT_PROFILE_DEPENDENCY: Workbench dependency is missing".to_string());
-    }
     if !profile_has_bundles(&profile_value, &manifest.profile.bundles) {
         return Err("PRODUCT_PROFILE_BUNDLES: managed bundle order is incomplete".to_string());
     }
+    for product_plugin in manifest.product_plugins() {
+        if profile_value
+            .pointer("/dependencies")
+            .and_then(Value::as_object)
+            .is_none_or(|dependencies| !dependencies.contains_key(&product_plugin.package))
+        {
+            return Err(
+                "PRODUCT_PROFILE_DEPENDENCY: Product plugin dependency is missing".to_string(),
+            );
+        }
 
-    let installed_dir = package_dir(&profile_dir, &manifest.plugin.package)?;
-    let package_path = installed_dir.join("package.json");
-    let installed: Value =
-        serde_json::from_str(&fs::read_to_string(&package_path).map_err(|e| {
-            format!(
-                "PRODUCT_PLUGIN_INSTALLED_READ: {}: {e}",
-                package_path.display()
-            )
-        })?)
-        .map_err(|e| {
-            format!(
-                "PRODUCT_PLUGIN_INSTALLED_PARSE: {}: {e}",
-                package_path.display()
-            )
-        })?;
+        let installed_dir = package_dir(&profile_dir, &product_plugin.package)?;
+        let package_path = installed_dir.join("package.json");
+        let installed: Value =
+            serde_json::from_str(&fs::read_to_string(&package_path).map_err(|e| {
+                format!(
+                    "PRODUCT_PLUGIN_INSTALLED_READ: {}: {e}",
+                    package_path.display()
+                )
+            })?)
+            .map_err(|e| {
+                format!(
+                    "PRODUCT_PLUGIN_INSTALLED_PARSE: {}: {e}",
+                    package_path.display()
+                )
+            })?;
 
-    if installed.get("name").and_then(Value::as_str) != Some(manifest.plugin.package.as_str())
-        || installed.get("version").and_then(Value::as_str)
-            != Some(manifest.plugin.version.as_str())
-        || installed
-            .pointer("/dsh/bundle/patch")
-            .and_then(Value::as_str)
-            != Some("./cordis.patch.yml")
-        || !installed_dir.join("cordis.patch.yml").is_file()
-        || !installed_dir.join("lib/index.js").is_file()
-        || !installed_dir.join("lib/client.js").is_file()
-    {
-        return Err(
-            "PRODUCT_PLUGIN_INVALID: installed Workbench does not match the product pin"
-                .to_string(),
-        );
+        if installed.get("name").and_then(Value::as_str) != Some(product_plugin.package.as_str())
+            || installed.get("version").and_then(Value::as_str)
+                != Some(product_plugin.version.as_str())
+            || installed
+                .pointer("/dsh/bundle/patch")
+                .and_then(Value::as_str)
+                != Some("./cordis.patch.yml")
+            || !installed_dir.join("cordis.patch.yml").is_file()
+            || !installed_dir.join("lib/index.js").is_file()
+            || !installed_dir.join("lib/client.js").is_file()
+        {
+            return Err(
+                "PRODUCT_PLUGIN_INVALID: installed product plugin does not match the product pin"
+                    .to_string(),
+            );
+        }
     }
     Ok(())
 }
@@ -127,12 +131,19 @@ pub async fn ensure(app_handle: &AppHandle) -> Result<(), String> {
     let _guard = ensure_lock().lock().await;
     let manifest = config::product_manifest(app_handle)?;
     config::validate_runtime_version(&manifest, config::get_dsh_version(app_handle).as_deref())?;
-    let artifact = config::stage_product_plugin(app_handle)?;
+    let artifacts = manifest
+        .product_plugins()
+        .map(|plugin| config::stage_product_plugin(app_handle, plugin))
+        .collect::<Result<Vec<_>, _>>()?;
     let scaffold_bundles: Vec<String> = manifest
         .profile
         .bundles
         .iter()
-        .filter(|bundle| *bundle != &manifest.plugin.package)
+        .filter(|bundle| {
+            !manifest
+                .product_plugins()
+                .any(|plugin| &plugin.package == *bundle)
+        })
         .cloned()
         .collect();
     profile::ensure_managed_scaffold(app_handle, &scaffold_bundles)?;
@@ -148,7 +159,9 @@ pub async fn ensure(app_handle: &AppHandle) -> Result<(), String> {
 
     if let Err(reason) = validate_installation(app_handle, &manifest) {
         log::info!("Repairing JoyHouse managed profile: {reason}");
-        plugin::install_product_plugin(app_handle, &manifest.profile.id, &artifact).await?;
+        for artifact in &artifacts {
+            plugin::install_product_plugin(app_handle, &manifest.profile.id, artifact).await?;
+        }
         validate_installation(app_handle, &manifest)?;
     }
 
