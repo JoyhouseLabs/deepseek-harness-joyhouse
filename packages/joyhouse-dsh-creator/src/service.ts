@@ -2,6 +2,8 @@ import type { StudioState, ModelOption, RequestData } from './contracts.ts';
 import { StudioError, fail, object, text } from './contracts.ts';
 import { CreatorStore } from './store.ts';
 import { SYSTEM, exportProject } from './prompts.ts';
+import { PROFILE_SYSTEM, profileRequest, profilePrompt, parseProfileSuggestion } from './profile-assist.ts';
+import type { ProfileSuggestion } from './profile-assist.ts';
 export interface ModelGateway {
     models(): Promise<ModelOption[]>;
     stream(provider: string, model: string, prompt: string, system: string, signal: AbortSignal): AsyncIterable<{
@@ -18,11 +20,13 @@ export class CreatorService {
     private active = new Map<string, AbortController>();
     private pending = new Set<Promise<void>>();
     private disposed = false;
+    private profileController: AbortController | null = null;
     constructor(store: CreatorStore, models: ModelGateway) { this.store = store; this.models = models; store.interruptRunning(); }
-    async call(method: string, input: unknown): Promise<unknown> {
+    async call(method: string, input: unknown, signal?: AbortSignal): Promise<unknown> {
         if (this.disposed)
             fail('UNAVAILABLE');
         const data = object(input);
+        if (method === 'profile.suggest') return this.suggestProfile(data, signal);
         if (method === 'state')
             return this.state();
         if (method === 'models')
@@ -51,6 +55,7 @@ export class CreatorService {
                 fail('MODEL_UNAVAILABLE');
             if (this.disposed)
                 fail('UNAVAILABLE');
+            if (this.profileController) fail('BUSY');
             const result = this.store.mutate(method, data), job = this.store.read().jobs.find(j => j.id === result.id)!;
             if (job.status === 'running' && !this.active.has(job.id)) {
                 const controller = new AbortController();
@@ -64,6 +69,39 @@ export class CreatorService {
         return this.store.mutate(method, data);
     }
     state(): StudioState { return this.store.read(); }
+    private async suggestProfile(data: RequestData, callerSignal?: AbortSignal): Promise<ProfileSuggestion> {
+        if (data.consent !== true) fail('CONSENT_REQUIRED');
+        const request = profileRequest(data);
+        const provider = text(data.provider, 150, true), model = text(data.model, 200, true);
+        if (this.profileController || this.store.read().jobs.some(job => job.status === 'running')) fail('BUSY');
+        const controller = new AbortController();
+        this.profileController = controller;
+        const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(120000), ...(callerSignal ? [callerSignal] : [])]);
+        try {
+            signal.throwIfAborted();
+            const routes = await this.models.models();
+            signal.throwIfAborted();
+            if (!routes.some(route => route.provider === provider && route.model === model)) fail('MODEL_UNAVAILABLE');
+            let output = '', finished = false;
+            for await (const chunk of this.models.stream(provider, model, profilePrompt(request), PROFILE_SYSTEM, signal)) {
+                signal.throwIfAborted();
+                if (chunk.type === 'text-delta') output += chunk.text ?? '';
+                if (chunk.type === 'finish') {
+                    if (chunk.reason?.kind !== 'stop') fail('OUTPUT_INCOMPLETE');
+                    finished = true;
+                }
+                if (chunk.type === 'tool-call-delta') fail('TOOLS_NOT_ALLOWED');
+                if (output.length > 32000) fail('OUTPUT_LIMIT');
+            }
+            signal.throwIfAborted();
+            if (!finished || !output.trim()) fail('EMPTY_OUTPUT');
+            return parseProfileSuggestion(output, request.fields);
+        } catch (error) {
+            if (signal.aborted) fail(controller.signal.aborted || callerSignal?.aborted ? 'CANCELLED' : 'TIMEOUT');
+            if (error instanceof StudioError) throw error;
+            return fail('MODEL_FAILED');
+        } finally { this.profileController = null; }
+    }
     private async generate(id: string, controller: AbortController): Promise<void> {
         const job = this.store.read().jobs.find(j => j.id === id)!, signal = AbortSignal.any([controller.signal, AbortSignal.timeout(120000)]);
         try {
@@ -97,6 +135,6 @@ export class CreatorService {
         }
     }
     async idle(): Promise<void> { await Promise.all([...this.pending]); }
-    dispose(): void { this.disposed = true; for (const c of this.active.values())
+    dispose(): void { this.disposed = true; this.profileController?.abort(); for (const c of this.active.values())
         c.abort(); this.store.close(); }
 }

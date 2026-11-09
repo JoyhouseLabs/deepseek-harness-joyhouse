@@ -115,5 +115,71 @@ test('Host adapter uses Harness messages, models and loopback RPC; model secrets
  for(let i=0;i<10;i++){if((await call('state')).jobs[0].status==='completed')break;await new Promise(resolve=>setImmediate(resolve))}
  assert.equal((await call('state')).jobs[0].id,started.id);assert.equal((await call('state')).jobs[0].status,'completed')
  assert.deepEqual(called.tools,[]);assert.equal(called.provider,'route');assert.equal(called.model,'text');assert.equal(called.messages[0].role,'user');assert.equal(called.messages[0].content[0].type,'text');assert.equal(called.messages[0].source.kind,'user');assert.ok(called.messages[0].id)
+ const aborted=new AbortController();aborted.abort()
+ const cancelled=await handler('profile.suggest',{draft:profile,fields:['tone'],brief:'',provider:'route',model:'text',consent:true},aborted.signal)
+ assert.equal(cancelled.ok,false);assert.equal(cancelled.error.message,'CANCELLED')
  const rejected=await handler('unknown',{});assert.equal(rejected.ok,false);assert.ok(!JSON.stringify(rejected).includes(dir))
+})
+
+async function profileFixture(t, response) {
+ const f=fixture(t)
+ f.service.models.stream=async function* (...args) { f.calls.push(args); yield {type:'text-delta',text:response}; yield {type:'finish',reason:{kind:'stop'}} }
+ const input={draft:{...profile,name:''},fields:['positioning','audience'],brief:'我想记录画画和手工的过程',provider:'local',model:'text',consent:true}
+ return {...f,input}
+}
+
+test('profile assistance uses the unsaved form and creator prompt, without saving or reading another identity',async t=>{
+ const f=await profileFixture(t,JSON.stringify({suggestions:{positioning:'建议：记录手工过程'},questions:['你希望主要帮助哪些读者？']}))
+ f.mutate('identity.save',{profile:{...profile,name:'PRIVATE_OTHER_IDENTITY'}})
+ const before=f.store.read()
+ const result=await f.service.call('profile.suggest',f.input)
+ assert.equal(result.suggestions.positioning,'建议：记录手工过程')
+ assert.deepEqual(f.store.read(),before)
+ assert.match(f.calls[0][2],/"name":""/)
+ assert.doesNotMatch(f.calls[0][2],/PRIVATE_OTHER_IDENTITY|先观察，再动手/)
+ assert.match(f.calls[0][3],/创作者定位与表达顾问/)
+ assert.match(f.calls[0][3],/不得从名字、昵称推断/)
+})
+
+test('profile assistance requires consent, a configured model and supported bounded fields before inference',async t=>{
+ const f=await profileFixture(t,'{}')
+ await assert.rejects(f.service.call('profile.suggest',{...f.input,consent:false}),/CONSENT_REQUIRED/)
+ await assert.rejects(f.service.call('profile.suggest',{...f.input,fields:['name']}),/INVALID_INPUT/)
+ await assert.rejects(f.service.call('profile.suggest',{...f.input,draft:{...profile,tone:'a'.repeat(2001)}}),/INVALID_INPUT/)
+ await assert.rejects(f.service.call('profile.suggest',{...f.input,model:'missing'}),/MODEL_UNAVAILABLE/)
+ assert.equal(f.calls.length,0)
+})
+
+test('profile output permits clarifying questions but rejects malformed, oversized and unrequested suggestions',async t=>{
+ const {parseProfileSuggestion}=await import('../packages/joyhouse-dsh-creator/src/profile-assist.ts')
+ assert.deepEqual(parseProfileSuggestion('```json\n{"suggestions":{},"questions":["你想写什么？"]}\n```',['tone']),{suggestions:{},questions:['你想写什么？']})
+ for(const output of ['plain prose','{}','{"suggestions":{},"questions":[]}',JSON.stringify({suggestions:{name:'invented'},questions:[]}),JSON.stringify({suggestions:{tone:'x'.repeat(2001)},questions:[]})])assert.throws(()=>parseProfileSuggestion(output,['tone']),/PROFILE_OUTPUT_INVALID/)
+ const f=await profileFixture(t,'not JSON'),before=f.store.read()
+ await assert.rejects(f.service.call('profile.suggest',f.input),/PROFILE_OUTPUT_INVALID/)
+ assert.deepEqual(f.store.read(),before)
+})
+
+test('profile assistance cancels through the caller signal and excludes concurrent generations',async t=>{
+ const f=fixture(t),controller=new AbortController();let signalSeen
+ f.service.models.stream=async function* (_p,_m,_text,_system,signal) { signalSeen=signal; await new Promise((resolve,reject)=>{signal.addEventListener('abort',()=>reject(signal.reason),{once:true})}); }
+ const input={draft:profile,fields:['tone'],brief:'更亲切',provider:'local',model:'text',consent:true}
+ const pending=f.service.call('profile.suggest',input,controller.signal)
+ const stopped=assert.rejects(pending,/CANCELLED/)
+ await new Promise(resolve=>setImmediate(resolve))
+ await assert.rejects(f.service.call('profile.suggest',input),/BUSY/)
+ await assert.rejects(f.start(),/BUSY/)
+ controller.abort();await stopped
+ assert.equal(signalSeen.aborted,true)
+ assert.equal(f.store.read().jobs.length,0)
+ f.service.models.stream=async function* () { yield {type:'text-delta',text:'{"suggestions":{"tone":"温和具体"},"questions":[]}'};yield{type:'finish',reason:{kind:'stop'}} }
+ assert.equal((await f.service.call('profile.suggest',input)).suggestions.tone,'温和具体')
+})
+
+test('profile assistance rejects incomplete model output and sanitizes provider errors',async t=>{
+ const f=await profileFixture(t,'{}'),before=f.store.read()
+ f.service.models.stream=async function* () { yield {type:'text-delta',text:'{"suggestions":{"audience":"建议读者"},"questions":[]}'};yield{type:'finish',reason:{kind:'max-tokens'}} }
+ await assert.rejects(f.service.call('profile.suggest',f.input),/OUTPUT_INCOMPLETE/)
+ f.service.models.stream=async function* () { throw new Error('secret provider credentials') }
+ await assert.rejects(f.service.call('profile.suggest',f.input),/^Error: MODEL_FAILED$/)
+ assert.deepEqual(f.store.read(),before)
 })

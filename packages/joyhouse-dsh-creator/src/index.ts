@@ -28,9 +28,9 @@ export function apply(ctx: Context): void {
         stream(provider, model, prompt, system, signal) { return ctx.llm.stream({ provider, model, system, messages: [createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: prompt }] })], tools: [], maxTokens: 6000, signal }); },
     });
     ctx.effect(() => () => service.dispose(), 'creator: private store and model tasks');
-    ctx.connection.rpc.handle('/joyhouse-creator', async (method, payload) => {
+    ctx.connection.rpc.handle('/joyhouse-creator', async (method, payload, signal) => {
         try {
-            return { ok: true, value: await service.call(method, payload) };
+            return { ok: true, value: await service.call(method, payload, signal) };
         }
         catch (error) {
             return { ok: false, error: { code: 'internal', message: error instanceof StudioError ? error.message : 'CREATOR_UNAVAILABLE', details: {} } };

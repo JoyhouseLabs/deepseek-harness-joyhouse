@@ -1,12 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
+import type { ClientApi } from './api.ts';
+import { ProfileAssistant } from './profile-assistant.tsx';
 import type { Profile, Identity, Project, Reference, Job, JobKind, ModelOption, RequestData } from '../contracts.ts';
 import type { Translate, Key } from './locales.ts';
 export type Mutate = (method: string, data: RequestData) => Promise<{
     id: string;
 } | null>;
 const blank: Profile = { name: '', positioning: '', audience: '', tone: '', boundaries: '', platform: '小红书', style: '' };
-export function ProfileForm({ identity, t, busy, mutate, dirty, done, cancel }: {
+export function ProfileForm({ identity, t, busy, mutate, dirty, done, cancel, api, models, refreshModels }: {
     identity: Identity | null;
+    api: ClientApi;
+    models: ModelOption[];
+    refreshModels: () => void;
     t: Translate;
     busy: boolean;
     mutate: Mutate;
@@ -18,6 +23,7 @@ export function ProfileForm({ identity, t, busy, mutate, dirty, done, cancel }: 
     function update(key: keyof Profile, text: string): void { setValue({ ...value, [key]: text }); dirty(); }
     return <form className="compact" onSubmit={e => { e.preventDefault(); void mutate('identity.save', { id: identity?.id, profile: value, baseRevision }).then(r => { if (r)
         done(r.id); }); }}><h2>{t(identity ? 'editProfile' : 'newIdentity')}</h2>
+    <ProfileAssistant value={value} t={t} api={api} models={models} busy={busy} refreshModels={refreshModels} update={update} dirty={dirty}/>
     {(['name', 'platform', 'positioning', 'audience', 'tone', 'boundaries', 'style'] as const).map(key => <label className="field" key={key}>{t(key)}{key === 'name' || key === 'platform' ? <input disabled={busy} required maxLength={80} value={value[key]} onChange={e => update(key, e.target.value)}/> : <textarea disabled={busy} maxLength={key === 'style' ? 20000 : 2000} value={value[key]} onChange={e => update(key, e.target.value)}/>}</label>)}
     <div className="actions"><button className="primary" disabled={busy}>{t('save')}</button><button type="button" onClick={cancel}>{t('cancel')}</button></div></form>;
 }

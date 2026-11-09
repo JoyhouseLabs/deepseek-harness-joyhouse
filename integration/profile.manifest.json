@@ -4,7 +4,7 @@
   "dependencies": {
     "@joyhouse/dsh-workbench": "0.2.7",
     "@joyhouse/dsh-knowledge": "0.2.0",
-    "@joyhouse/dsh-creator": "0.1.0"
+    "@joyhouse/dsh-creator": "0.1.1"
   },
   "dsh": {
     "profile": {
