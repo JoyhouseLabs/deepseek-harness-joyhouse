@@ -41,6 +41,15 @@ Active checkout: `/Users/joyhouse/workspace/train-child/joyhouse-desktop`. The u
 - Keep users’ existing vault paths, Markdown notes and image files intact. Daily logs reopen existing files instead of replacing writing. No implicit upload to Island or model services.
 - Desktop product manifest schema 3 retains the primary plugin and adds independently verified `plugins` artifacts. Build, install, validate and upgrade every declared extension together with its compatible runtime.
 
+## Creator studio (2026-11-09)
+
+- `packages/joyhouse-dsh-creator` owns the independent TypeScript creator plugin. Reference the old `/Users/joyhouse/workspace/joyhouse-lifeos` domain workflows without importing its Electron/Vue shell or changing Harness core.
+- Keep creator identities isolated; projects freeze profile, topic and reference snapshots. Generated style/draft results remain candidates until explicitly adopted. Preserve draft revisions and reject stale edits.
+- Reuse Harness model configuration and `ctx.llm`; do not create a parallel agent runtime or expose credentials to Client code. Generation requires explicit model selection and consent for the selected material.
+- The plugin Host may persist its fixed private SQLite namespace under `$DSH_HOME/joyhouse/creator`; domain RPC must not expose arbitrary paths, shell or credentials. Require loopback binding and loopback RPC authority. General native capabilities stay in `apps/desktop`.
+- Creator data is local and separate from library sync and Island. Text analysis is not image/video analysis; copy packages and scripts are not rendered media or published posts. Do not claim scraping, social-platform publishing or cloud sync until implemented and verified.
+- Include the creator extension in profile metadata, artifact staging, native allowlists and compatibility checks. Keep browser, real-model and signed-release acceptance distinct from automated tests.
+
 ## Brand and theme (2026-11-08)
 
 - Product display name: **Joyhouse Life OS**. Preserve package IDs, profile IDs and data directories across this rename.

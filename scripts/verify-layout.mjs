@@ -69,6 +69,7 @@ assert.deepEqual(profileManifest.dsh.profile.bundles, [
   '@deepseek-ai/dsh-web-app',
   pluginManifest.name,
   '@joyhouse/dsh-knowledge',
+  '@joyhouse/dsh-creator',
 ])
 
 for (const patch of [packagePatch, integrationPatch]) {

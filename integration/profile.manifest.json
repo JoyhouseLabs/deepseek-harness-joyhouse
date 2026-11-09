@@ -3,7 +3,8 @@
   "private": true,
   "dependencies": {
     "@joyhouse/dsh-workbench": "0.2.7",
-    "@joyhouse/dsh-knowledge": "0.2.0"
+    "@joyhouse/dsh-knowledge": "0.2.0",
+    "@joyhouse/dsh-creator": "0.1.0"
   },
   "dsh": {
     "profile": {
@@ -11,7 +12,8 @@
         "@deepseek-ai/dsh-base",
         "@deepseek-ai/dsh-web-app",
         "@joyhouse/dsh-workbench",
-        "@joyhouse/dsh-knowledge"
+        "@joyhouse/dsh-knowledge",
+        "@joyhouse/dsh-creator"
       ]
     }
   }

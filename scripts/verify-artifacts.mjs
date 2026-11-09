@@ -115,3 +115,29 @@ assert.equal(librarySlots[0].options.name, 'sidebar.footer.action')
 assert.equal(librarySlots[0].options.order, -9)
 assert.doesNotMatch(clientSource, /joyhouse:\/\/vault\/request/, 'Workbench must not bundle the vault implementation')
 console.log('independent library plugin verified')
+
+const creatorUrl = new URL('packages/joyhouse-dsh-creator/lib/client.js', root)
+let creatorRegistration
+globalThis.window = { __ModuleLoader__: { load(value) { creatorRegistration = value } } }
+try { await import(`${creatorUrl.href}?smoke=${Date.now()}`) }
+finally { delete globalThis.window }
+assert.equal(creatorRegistration.id, '@joyhouse/dsh-creator')
+const creatorExports = creatorRegistration.factory(id => {
+  if (id === 'react') return { useEffect: () => {}, useRef: value => ({ current: value }), useState: value => [value, () => {}] }
+  if (id === 'react/jsx-runtime') return { Fragment: Symbol('Fragment'), jsx: () => null, jsxs: () => null }
+  throw new Error(`unexpected creator client dependency: ${id}`)
+})
+const creatorSlots=[]
+creatorExports.apply({
+  effect: install => install(),
+  locale: { register: () => () => {}, bind: () => key => key },
+  get: name => name === 'connection' ? { rpc: { call: async()=>({ok:true,value:null}) } } : undefined,
+  slots: { inject: (_name, install) => install(), register: (options, component) => { creatorSlots.push({options, component}); return ()=>{} } },
+})
+assert.deepEqual(creatorExports.inject, ['slots','locale','connection'])
+assert.equal(creatorSlots.length,1)
+assert.equal(creatorSlots[0].options.id,'joyhouse-creator')
+assert.equal(creatorSlots[0].options.name,'sidebar.footer.action')
+assert.equal(creatorSlots[0].options.order,-8)
+assert.equal(typeof creatorSlots[0].component,'function')
+console.log('creator plugin verified: independent loader factory and sidebar slot')

@@ -8,7 +8,8 @@
       "@deepseek-ai/dsh-base",
       "@deepseek-ai/dsh-web-app",
       "@joyhouse/dsh-workbench",
-      "@joyhouse/dsh-knowledge"
+      "@joyhouse/dsh-knowledge",
+      "@joyhouse/dsh-creator"
     ]
   },
   "source": {
@@ -43,6 +44,12 @@
       "version": "0.2.0",
       "artifact": "joyhouse-dsh-knowledge-0.2.0.tgz",
       "sha256": "d0a27e1950e9b50c86f115058c91ab66f52a428cd20e7e687b9e061cc2dfecc7"
+    },
+    {
+      "package": "@joyhouse/dsh-creator",
+      "version": "0.1.0",
+      "artifact": "joyhouse-dsh-creator-0.1.0.tgz",
+      "sha256": "e90b83e3bf10e107dfde63b8dd97bcd05fc565d12d45e1efdaeb5d62b55e8861"
     }
   ],
   "gateway": {

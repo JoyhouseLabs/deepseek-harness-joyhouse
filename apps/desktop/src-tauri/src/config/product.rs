@@ -204,7 +204,7 @@ fn validate_manifest(manifest: &ProductManifest) -> Result<(), String> {
     for plugin in manifest.product_plugins() {
         if !matches!(
             plugin.package.as_str(),
-            "@joyhouse/dsh-workbench" | "@joyhouse/dsh-knowledge"
+            "@joyhouse/dsh-workbench" | "@joyhouse/dsh-knowledge" | "@joyhouse/dsh-creator"
         ) || !packages.insert(&plugin.package)
             || !artifacts.insert(&plugin.artifact)
             || plugin.version.trim().is_empty()
@@ -422,7 +422,8 @@ mod tests {
     #[test]
     fn extension_pins_reject_duplicates_and_unsafe_artifacts() {
         let manifest = load_manifest_from_dir(&source_product_dir()).unwrap();
-        assert_eq!(manifest.plugins.len(), 1);
+        assert_eq!(manifest.plugins.len(), 2);
+        assert_eq!(manifest.plugins[1].package, "@joyhouse/dsh-creator");
         assert_eq!(manifest.plugins[0].package, "@joyhouse/dsh-knowledge");
         let mut duplicate = manifest.clone();
         duplicate.plugins.push(duplicate.plugins[0].clone());

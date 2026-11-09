@@ -10,9 +10,9 @@ Joyhouse Life OS 的桌面产品仓库。它把 DeepSeek Harness（DSH）作为�
 
 - 上游源码以只读 submodule 锁定到精确 commit；
 - 运行时锁定到官方 Release 的 tag、commit 及四个平台 SHA-256，不查询未验证的 `latest`；
-- `@joyhouse/dsh-workbench` 与独立的 `@joyhouse/dsh-knowledge` 分别提供 Host、Client、bundle 入口和版本；
+- `@joyhouse/dsh-workbench`、`@joyhouse/dsh-knowledge` 与 `@joyhouse/dsh-creator` 分别提供独立 Host、Client、bundle 入口和版本；
 - 桌面端内嵌可复现的产品 tarball 和 `product-manifest.json`，启动前校验摘要；
-- 首次启动创建托管 `joyhouse` profile，并按顺序组合官方 base、Web UI、JoyHouse 工作台与资料中心；
+- 首次启动创建托管 `joyhouse` profile，并按顺序组合官方 base、Web UI、JoyHouse 工作台、资料中心与创作者；
 - 托管 profile 强制使用应用管理的固定 DSH core，缺失或漂移时自动修复，修复失败则在 spawn 前停止；
 - 首启沿用 Harness 官方模型配置，可直接填写自己的 API Key；无需订阅或配置 JoyHouse 网关；
 - 保留 Harness 默认模型与用户选择；JoyHouse 托管模型移到可选设置，激活后需主动选择模型；
@@ -33,7 +33,8 @@ JoyHouse Desktop (Tauri)
         ├── @deepseek-ai/dsh-base
         ├── @deepseek-ai/dsh-web-app
         ├── @joyhouse/dsh-workbench    工作台与可选托管模型
-        └── @joyhouse/dsh-knowledge    资料中心、工作日志、图片
+        ├── @joyhouse/dsh-knowledge    资料中心、工作日志、图片
+        └── @joyhouse/dsh-creator      创作者身份、参考分析、选题与稿件
 
 JoyHouse Model Gateway
 └── 校验桌面 token 与套餐 → 注入服务端 DeepSeek 凭证 → 转发 OpenAI 兼容请求
@@ -45,6 +46,7 @@ JoyHouse Model Gateway
 apps/desktop/                         Tauri 2 桌面应用
 packages/joyhouse-dsh-workbench/      JoyHouse 工作台插件
 packages/joyhouse-dsh-knowledge/      独立资料中心插件
+packages/joyhouse-dsh-creator/        独立 TypeScript 创作者插件
 integration/                          托管 profile 的声明输入
 upstream/deepseek-harness/            只读上游 submodule
 upstream.json                         已批准的源码/运行时兼容元组
@@ -75,6 +77,8 @@ corepack pnpm desktop:dev
 ```
 
 资料中心通过左侧独立入口打开，支持本地笔记、今日工作日志、图片粘贴与可选云同步。同步服务部署见 [服务说明](services/library-sync/README.md)。已有资料目录保持不变，详见 [资料中心说明](packages/joyhouse-dsh-knowledge/README.md)。
+
+自媒体功能通过侧栏「创作者」打开，支持多个身份、参考文本导入、风格分析、选题、小红书文案／文章／视频脚本生成、版本记录及 Markdown 导出。生成复用已配置的 Harness 模型，资料默认只保存在本机；详见 [创作者插件说明](packages/joyhouse-dsh-creator/README.md)。改动插件后先执行 `pnpm desktop:prepare`，再启动开发版加载新资源。
 
 首次启动在官方模型配置中填写自己的 API Key；之后可通过「设置 → 模型」调整提供方和模型。Harness 在本机运行，模型请求发往你选择的服务；这不代表 DeepSeek 模型权重在本机运行。
 
@@ -109,7 +113,7 @@ cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml
 ## Profile、网关与 UI 边界
 
 JoyHouse 使用官方 `settings.section` 添加可选托管模型设置，并通过
-`sidebar.footer.action` 增加工作台和知识库。首启模型输入、会话、工具、审批、插件与工作区继续由 Harness 提供。
+`sidebar.footer.action` 增加工作台、资料中心和创作者。首启模型输入、会话、工具、审批、插件与工作区继续由 Harness 提供。
 
 产品组合不覆盖 `agent-default-model`。`joyhouse` provider 作为可选线路保留；没有配置网关时不影响其他模型。若用户在旧版本中手动保存过 JoyHouse 模型选择，升级不会擅自覆盖用户设置，请在模型选择器切回已配置的提供方。
 

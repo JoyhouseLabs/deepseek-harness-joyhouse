@@ -5,7 +5,7 @@ const root = new URL('../', import.meta.url)
 const read = path => readFile(new URL(path, root), 'utf8')
 async function sources(dir) {
   const paths = await readdir(new URL(dir, root), { recursive: true })
-  return Promise.all(paths.filter(path => path.endsWith('.tsx')).map(async path => ({ path, text: await read(`${dir}/${path}`) })))
+  return Promise.all(paths.filter(path => /\.tsx?$/.test(path)).map(async path => ({ path, text: await read(`${dir}/${path}`) })))
 }
 
 test('footer layout targets the official display-contents outlet, not a layout-neutral child wrapper', async () => {
@@ -24,7 +24,7 @@ test('footer layout targets the official display-contents outlet, not a layout-n
 test('custom surfaces use semantic colors available in the pinned Harness theme', async () => {
   const sheet = await read('upstream/deepseek-harness/packages/client/ui-theme/src/styles/design-platform.css')
   const declared = new Set([...sheet.matchAll(/(--dsw-alias-[\w-]+)\s*:/g)].map(match => match[1]))
-  for (const dir of ['packages/joyhouse-dsh-workbench/src/client', 'packages/joyhouse-dsh-knowledge/src/client']) {
+  for (const dir of ['packages/joyhouse-dsh-workbench/src/client', 'packages/joyhouse-dsh-knowledge/src/client', 'packages/joyhouse-dsh-creator/src/client']) {
     for (const { path, text } of await sources(dir)) {
       assert.doesNotMatch(text, /#[0-9a-f]{6}\b|rgba?\(/i, `${path} must not lock colors to dark mode`)
       for (const [, token] of text.matchAll(/var\((--dsw-alias-[\w-]+)/g))
