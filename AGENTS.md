@@ -25,6 +25,16 @@ Active checkout: `/Users/joyhouse/workspace/train-child/joyhouse-desktop`. The u
 - Hosted models are opt-in settings. Island is optional; a browser link is not device pairing or agent collaboration. Keep unimplemented integration clearly distinguished from working features.
 - Follow upstream through reviewed version tuples and compatibility checks; never promise all third-party plugins or newer runtime capabilities work without qualification.
 
+## Harness UI boundaries and upgrade expectations (2026-11-09)
+
+- Preserve the native Harness chat, sessions, workspace, model settings, tool approvals and plugin management. Add JoyHouse features through documented plugin slots and services; do not copy or rewrite the upstream Web UI to add product features.
+- Brand customization uses `sidebar.brand.mark` and `sidebar.brand.name`; product navigation uses `sidebar.footer.action`; hosted-model settings use `settings.section`. Workbench and personal-library screens remain independently owned product plugin UI under `packages/`.
+- The sidebar footer's vertical arrangement is a deliberate CSS override of the documented slot outlet. Keep such overrides narrow and identifiable, and check them when upstream layout changes. Do not expand them into broad global restyling or brittle internal DOM manipulation.
+- Distinguish the unmodified Harness core/Web UI from the customized desktop shell. `apps/desktop` was imported from `deepseek-harness-desktop` and contains maintained JoyHouse changes for runtime installation, plugin loading, native files, clipboard, sync and permission bridges. Never describe the whole desktop product as an unmodified upstream application.
+- Track Harness runtime upgrades and desktop-shell updates separately. Runtime upgrades require compatibility checks for slot contracts, semantic theme tokens, profile/plugin loading and native bridges; desktop-shell changes need their own review and merge work. Use `docs/upstream-update.md` and `docs/tauri-integration.md` for the concrete workflow.
+- Upgrade claims must reflect evidence: this separation reduces upstream source conflicts, but does not guarantee zero adaptation or seamless compatibility with every ecosystem plugin. Review a third-party plugin's runtime requirements, operating-system assumptions and native dependencies before claiming it works in Joyhouse Life OS.
+- When explaining the architecture, distinguish observed source state, packaged runtime versions and actual running-app verification. Read current code and `upstream.json`; do not infer that a deployed or running app contains the latest local changes.
+
 ## Personal library (2026-11-08)
 
 - `packages/joyhouse-dsh-knowledge` owns the independent personal library plugin, its UI, locale and vault client. Workbench must not import or bundle it.
