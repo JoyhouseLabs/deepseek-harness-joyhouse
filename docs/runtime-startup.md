@@ -19,6 +19,12 @@ pnpm runtime:prepare --force  # 原生模块等损坏时重装依赖
 
 需要测试压缩包安装流程时使用 `pnpm desktop:dev:packaged`（确保未手工设置 `JOYHOUSE_DEV_RUNTIME_DIR`）。正式安装器仍通过固定发行、平台 SHA-256 和构建记录校验。
 
+### 网页提示 authentication required
+
+Harness 0.2 的网页需要使用当前进程输出的认证入口。不要把日志中的普通 `http://127.0.0.1:端口` 当作首次登录链接；在桌面菜单中使用「在浏览器中打开」或复制服务地址，由宿主提供当前认证链接。链接含本机访问令牌，不要分享；重启后应重新获取。
+
+开发版外壳和 Vite/HMR 统一使用 `127.0.0.1`，与 Harness iframe 保持同站点，以兼容官方 `SameSite=Strict` Cookie。更新此配置后必须 Ctrl+C 停止旧开发进程并重新执行 `pnpm desktop:dev`，仅刷新旧的 `localhost` 窗口不会更新外壳来源。正式安装版 WebView 来源不同，需单独验证，不能用开发版检查替代。
+
 ### 编译报磁盘空间不足
 
 `No space left on device (os error 28)` 表示编译产物无法写入。先用 Ctrl+C 停止开发构建，再清理本项目可重新生成的 Rust 缓存：

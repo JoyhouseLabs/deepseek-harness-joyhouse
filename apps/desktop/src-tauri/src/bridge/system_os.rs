@@ -28,7 +28,8 @@ pub async fn get_runtime_info(app_handle: AppHandle) -> Result<config::RuntimeIn
 #[tauri::command]
 pub async fn open_in_browser(app_handle: AppHandle) -> Result<(), String> {
     let port = config::get_store_dat_setting(&app_handle).port;
-    let url = crate::service::workflow::auth::launch_url(port).unwrap_or_else(|| config::get_dsh_service_url(port));
+    let url = crate::service::workflow::auth::launch_url(port)
+        .ok_or("HARNESS_AUTH_NOT_READY: restart the service and try again")?;
     app_handle
         .opener()
         .open_url(url, None::<&str>)
@@ -39,7 +40,8 @@ pub async fn open_in_browser(app_handle: AppHandle) -> Result<(), String> {
 #[tauri::command]
 pub async fn copy_service_url(app_handle: AppHandle) -> Result<(), String> {
     let port = config::get_store_dat_setting(&app_handle).port;
-    let url = crate::service::workflow::auth::launch_url(port).unwrap_or_else(|| config::get_dsh_service_url(port));
+    let url = crate::service::workflow::auth::launch_url(port)
+        .ok_or("HARNESS_AUTH_NOT_READY: restart the service and try again")?;
     app_handle
         .clipboard()
         .write_text(url)

@@ -17,6 +17,7 @@ import i18next from 'i18next'
 import { defineStore } from 'valtio-define'
 import { queryClient } from '@/config/client'
 import { pickErrorLines } from '@/utils/log'
+import { authenticatedIframeUrl } from '@/utils/harness-url'
 import { harnessUpdater } from '../harness-updater'
 
 const MAX_RETRIES = 8
@@ -50,13 +51,6 @@ const initialRecovery: RecoveryState = {
 let bootToken = 0
 /** 首次自动启动去重（React StrictMode 会重复挂载 effect） */
 let bootStarted = false
-
-/** 构建带时间戳的 iframe URL，避免 WebView2 缓存旧页面 */
-function generateTimestampedUrl(baseUrl: string): string {
-  const timestamp = Date.now()
-  const separator = baseUrl.includes('?') ? '&' : '?'
-  return `${baseUrl}${separator}t=${timestamp}`
-}
 
 /** 健康检查结果：healthy 表示服务就绪；notOwned 表示 dsh 进程已退出（启动即崩溃，快速失败信号） */
 interface HealthCheckResult {
@@ -207,13 +201,22 @@ export const harness = defineStore({
       }
     },
 
-    /** 刷新 iframe：清除加载态并延迟重新挂载 */
-    refreshIframe() {
+    /** 重新读取当前进程认证地址，不能复用上一次启动的令牌。 */
+    async refreshIframe() {
+      const token = bootToken
       this.iframeLoaded = false
       this.iframeError = false
-      setTimeout(() => {
+      try {
+        const info = await invoke<{ service_url: string, launch_url?: string | null }>('get_runtime_info')
+        if (token !== bootToken) return
+        const url = authenticatedIframeUrl(info)
+        this.serviceUrl = info.service_url
+        this.iframeSrc = url
         this.iframeKey++
-      }, 800)
+      }
+      catch {
+        if (token === bootToken) this.iframeError = true
+      }
     },
 
     /** iframe 加载成功/失败时由视图回调更新状态 */
@@ -264,7 +267,7 @@ export const harness = defineStore({
         // 后端遇到端口占用时会自动递增并持久化端口，启动后重新读取真实地址。
         const runtimeInfo = await invoke<{ service_url: string, launch_url?: string | null }>('get_runtime_info')
         this.serviceUrl = runtimeInfo.service_url
-        this.iframeSrc = generateTimestampedUrl(runtimeInfo.launch_url ?? runtimeInfo.service_url)
+        this.iframeSrc = ''
 
         let healthy = false
         let notOwned = false
@@ -287,7 +290,7 @@ export const harness = defineStore({
         // 避免 iframe 挂载到一个无人监听的地址（表现为首次加载失败、刷新后恢复）。
         const readyInfo = await invoke<{ service_url: string, launch_url?: string | null }>('get_runtime_info')
         this.serviceUrl = readyInfo.service_url
-        this.iframeSrc = generateTimestampedUrl(readyInfo.launch_url ?? readyInfo.service_url)
+        this.iframeSrc = authenticatedIframeUrl(readyInfo)
         this.serviceHealthy = true
         // 服务（重）启动成功：清空插件异常修复态（若曾进入），并重置已「暂不处理」的插件
         this.recovery = { required: false, info: null, attempts: 0, busy: false }
@@ -337,7 +340,7 @@ export const harness = defineStore({
         }
         const runtimeInfo = await invoke<{ service_url: string, launch_url?: string | null }>('get_runtime_info')
         this.serviceUrl = runtimeInfo.service_url
-        this.iframeSrc = generateTimestampedUrl(runtimeInfo.launch_url ?? runtimeInfo.service_url)
+        this.iframeSrc = ''
 
         // 已安装过则跳过安装界面，避免每次启动都闪现"正在安装依赖..."
         const config = await invoke<{

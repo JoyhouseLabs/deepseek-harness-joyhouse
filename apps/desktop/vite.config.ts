@@ -1,9 +1,9 @@
-import process from 'node:process'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
-const host = process.env.TAURI_DEV_HOST
+// Harness 的 Strict Cookie 要求外壳与 iframe 同站点，不能混用 localhost。
+const host = '127.0.0.1'
 
 // https://vitejs.dev/config/
 export default defineConfig(async () => ({
@@ -29,14 +29,8 @@ export default defineConfig(async () => ({
   server: {
     port: 1420,
     strictPort: true,
-    host: host || false,
-    hmr: host
-      ? {
-          protocol: 'ws',
-          host,
-          port: 1421,
-        }
-      : undefined,
+    host,
+    hmr: { protocol: 'ws', host, port: 1421 },
     watch: {
       // 3. tell vite to ignore watching `src-tauri`
       ignored: ['**/src-tauri/**'],

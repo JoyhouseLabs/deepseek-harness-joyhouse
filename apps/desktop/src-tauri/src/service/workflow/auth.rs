@@ -137,6 +137,9 @@ pub async fn http_client(port: u16, timeout: Duration) -> Result<reqwest::Client
         }
     }
     let launch = launch_url(port);
+    if launch.is_none() {
+        return Err("HARNESS_AUTH_NOT_READY".into());
+    }
     let mut headers = HeaderMap::new();
     if let Some(url) = launch {
         let cached = {

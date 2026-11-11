@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
   invoke: vi.fn(),
@@ -21,6 +21,8 @@ vi.mock('valtio-define', () => ({
 }))
 
 import { harness } from '../src/store/modules/harness/store'
+
+const launchAndWait = harness.launchAndWait
 
 describe('desktop boot runtime upgrade', () => {
   let installed: boolean
@@ -90,5 +92,48 @@ describe('desktop boot runtime upgrade', () => {
     finally {
       errorLog.mockRestore()
     }
+  })
+})
+
+
+describe('authenticated iframe lifecycle', () => {
+  let launchUrl: string | null
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.useFakeTimers()
+    launchUrl = 'http://127.0.0.1:3083/?token=current'
+    mocks.invoke.mockImplementation(async (command: string) => {
+      switch (command) {
+        case 'launch_harness': return undefined
+        case 'get_runtime_info': return { service_url: 'http://127.0.0.1:3083', launch_url: launchUrl }
+        case 'proxy_health_check': return 'healthy - 200'
+        case 'read_service_logs': return ''
+        default: throw new Error(`Unexpected command: ${command}`)
+      }
+    })
+  })
+  afterEach(() => { vi.useRealTimers() })
+
+  it('mounts the authenticated URL after health succeeds', async () => {
+    await launchAndWait.call(harness)
+    expect(harness.serviceHealthy).toBe(true)
+    expect(new URL(harness.iframeSrc).searchParams.get('token')).toBe('current')
+  })
+
+  it('does not mount an unauthenticated page when health succeeds without a launch URL', async () => {
+    launchUrl = null
+    await expect(launchAndWait.call(harness)).rejects.toThrow('errors.harness_auth_not_ready')
+    expect(harness.serviceHealthy).toBe(false)
+    expect(harness.iframeSrc).toBe('')
+  })
+
+  it('refreshes with the new process token instead of retaining the old iframe URL', async () => {
+    harness.iframeSrc = 'http://127.0.0.1:3083/?token=old'
+    await harness.refreshIframe()
+    expect(new URL(harness.iframeSrc).searchParams.get('token')).toBe('current')
+    expect(mocks.invoke).toHaveBeenCalledWith('get_runtime_info')
+    launchUrl = null
+    await harness.refreshIframe()
+    expect(harness.iframeError).toBe(true)
   })
 })

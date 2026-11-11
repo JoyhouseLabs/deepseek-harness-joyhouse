@@ -66,6 +66,7 @@
   "download.saved_to": "Saved to",
   "download.failed": "Session log download failed",
   "download.show_in_folder": "Open",
+  "errors.harness_auth_not_ready": "Harness authentication is not ready. Restart the service and try again.",
   "errors.service_start_timeout": "DeepSeek Harness startup timeout. Please check whether port {{port}} is occupied or the startup is too slow.",
   "errors.plugin_route_conflict": "Detected a plugin route conflict: two plugins registered the same route twice. Uninstall the recently added plugin (e.g. dsh-web-ui-all / dsh-better-sidebar) from the Plugins panel, or run dsh plugin --profile <profile> remove <package> for the active profile and retry.",
   "ui.service_url": "Service URL",

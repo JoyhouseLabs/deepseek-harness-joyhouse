@@ -66,6 +66,7 @@
   "download.saved_to": "已保存到",
   "download.failed": "Session 日志下载失败",
   "download.show_in_folder": "打开",
+  "errors.harness_auth_not_ready": "Harness 认证链接尚未就绪，请重启服务后重试。",
   "errors.service_start_timeout": "DeepSeek Harness 启动超时，请检查端口 {{port}} 是否被占用或启动过慢。",
   "errors.plugin_route_conflict": "检测到插件路由冲突：两个插件重复注册了同一路由。请在「插件」面板卸载最近安装的插件（如 dsh-web-ui-all / dsh-better-sidebar），或在终端对当前档案执行 dsh plugin --profile <档案名> remove <包名> 后重试。",
   "ui.service_url": "服务地址",
