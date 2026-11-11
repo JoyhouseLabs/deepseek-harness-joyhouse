@@ -54,6 +54,7 @@ Active checkout: `/Users/joyhouse/workspace/train-child/joyhouse-desktop`. The u
 ## Brand and theme (2026-11-08)
 
 - Product display name: **Joyhouse Life OS**. Preserve package IDs, profile IDs and data directories across this rename.
+- Sidebar header uses the compact, single-line name **Life OS** through `sidebar.brand.name`; do not restore the two-line Joyhouse / Life OS lockup. Keep it vertically centered, prevent wrapping and preserve space for the collapse control. This compact label does not rename package IDs or data directories.
 - Product plugins inherit Harness semantic CSS tokens for light, dark and system themes. Do not maintain a separate fixed dark palette.
 - Footer entries stack vertically in expanded and collapsed views. Style the documented `[data-slot="sidebar.footer.action"]` outlet; its inline `display: contents` means styling a direct child’s parent with `:has()` does not control layout.
 

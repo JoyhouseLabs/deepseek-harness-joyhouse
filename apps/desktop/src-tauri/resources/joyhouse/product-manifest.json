@@ -34,9 +34,9 @@
   },
   "plugin": {
     "package": "@joyhouse/dsh-workbench",
-    "version": "0.2.8",
-    "artifact": "joyhouse-dsh-workbench-0.2.8.tgz",
-    "sha256": "b4359b09145d994b537b0a37c6f21424be371339d4f8ebb29686912fb86cea98"
+    "version": "0.2.9",
+    "artifact": "joyhouse-dsh-workbench-0.2.9.tgz",
+    "sha256": "f2e8d0b9ac599a68796144694df2feaa1975f71dc274bb3d9b8962d632f3b6a3"
   },
   "plugins": [
     {

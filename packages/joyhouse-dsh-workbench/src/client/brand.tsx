@@ -8,8 +8,7 @@ export function LifeOSBrandMark({ size }: PropsRuntime<'sidebar.brand.mark'>): R
 }
 
 export function LifeOSBrandName(): React.JSX.Element {
-  return <span title="Joyhouse Life OS" style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', lineHeight: 1.15, gap: 2 }}>
-    <span style={{ fontSize: 17, fontWeight: 650, color: 'var(--dsw-alias-label-primary)' }}>Joyhouse</span>
-    <span style={{ fontSize: 10, letterSpacing: '.12em', color: 'var(--dsw-alias-label-secondary)' }}>Life OS</span>
+  return <span title="Life OS" style={{ display: 'block', minWidth: 0, maxWidth: '100%', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', fontSize: 17, fontWeight: 650, lineHeight: 1.2, color: 'var(--dsw-alias-label-primary)' }}>
+    Life OS
   </span>
 }
