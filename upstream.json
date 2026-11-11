@@ -50,12 +50,12 @@
     "extensions": [
       {
         "plugin": "@joyhouse/dsh-knowledge",
-        "version": "0.3.1",
+        "version": "0.4.2",
         "path": "packages/joyhouse-dsh-knowledge"
       },
       {
         "plugin": "@joyhouse/dsh-creator",
-        "version": "0.2.1",
+        "version": "0.2.3",
         "path": "packages/joyhouse-dsh-creator"
       }
     ]

@@ -134,20 +134,22 @@ const libraryExports = libraryRegistration.factory(id => {
     useState: value => [value, () => {}],
   }
   if (id === 'react/jsx-runtime') return { Fragment: Symbol('Fragment'), jsx: () => null, jsxs: () => null }
+  if (id === 'react-dom') return { createPortal: () => null }
   throw new Error(`unexpected library dependency: ${id}`)
 })
 const librarySlots = []
 libraryExports.apply({
-  get: name => services.get(name),
+  get: name => name === 'connection' ? { rpc: { call: async () => ({ ok: true, value: { desktopBridge: false } }) } } : undefined,
+  layout: { selectPanel, panelInfo: { getSnapshot: () => ({ activePanelId }), subscribe: listener => { panelListeners.add(listener); return () => panelListeners.delete(listener) } } },
   effect: install => install(),
   locale: { register: () => () => {}, bind: () => key => key },
   slots: { inject: (_name, install) => install(), register: (options, component) => { librarySlots.push({ options, component }); return () => {} } },
 })
-assert.deepEqual(librarySlots.map(slot => slot.options.id), ['joyhouse-knowledge', 'knowledge'])
-assert.equal(librarySlots[0].options.name, 'sidebar.footer.action')
-assert.equal(librarySlots[0].options.order, -9)
-assert.equal(librarySlots[1].options.name, 'joyhouse.workspace')
-assert.deepEqual(libraryExports.inject, ['slots', 'locale', 'joyhouseNavigation'])
+assert.deepEqual(librarySlots.map(slot => slot.options.name), ['main', 'sidebar.footer.action', 'shell.overlay'])
+assert.equal(librarySlots[0].options.key, 'joyhouse-library')
+assert.equal(librarySlots[1].options.order, -9)
+assert.equal(librarySlots[2].options.id, 'joyhouse-library')
+assert.deepEqual(libraryExports.inject, ['slots', 'locale', 'layout', 'connection'])
 assert.doesNotMatch(clientSource, /joyhouse:\/\/vault\/request/, 'Workbench must not bundle the vault implementation')
 console.log('independent library plugin verified')
 

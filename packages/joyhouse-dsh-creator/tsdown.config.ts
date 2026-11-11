@@ -2,6 +2,7 @@ import { defineConfig } from 'tsdown'
 
 const PACKAGE_NAME = '@joyhouse/dsh-creator'
 const NODE_EXTERNALS = new Set([
+  '@deepseek-ai/dsh-client-connection',
   '@deepseek-ai/cordis',
   '@deepseek-ai/dsh-llm',
   '@deepseek-ai/dsh-home-paths',

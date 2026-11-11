@@ -1,5 +1,5 @@
 import type { Context } from '@deepseek-ai/cordis';
-import type {} from '@deepseek-ai/dsh-client-connection';
+import { clientRequestSchema } from '@deepseek-ai/dsh-client-connection';
 import type {} from '@deepseek-ai/dsh-host-webserver';
 import { createUserMessage } from '@deepseek-ai/dsh-llm';
 import { dshHomePath } from '@deepseek-ai/dsh-home-paths';
@@ -29,15 +29,24 @@ export function apply(ctx: Context): void {
         stream(provider, model, prompt, system, signal) { return ctx.llm.stream({ provider, model, system, messages: [createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: prompt }] })], tools: [], maxTokens: 6000, signal }); },
     });
     ctx.effect(() => () => service.dispose(), 'creator: private store and model tasks');
-    ctx.connection.rpc.handle('/joyhouse-creator', async (method, payload, signal, peer) => {
-        // Harness 0.2 以 Peer 身份代替旧的 authority 注册选项。
-        if (peer?.principal.kind !== 'owner')
-            return { ok: false, error: { code: 'forbidden', message: 'CREATOR_OWNER_REQUIRED', details: {} } };
+    const handle = async (method: string, payload: unknown, signal: AbortSignal) => {
         try {
             return { ok: true, value: await service.call(method, payload, signal) };
         }
         catch (error) {
             return { ok: false, error: { code: 'internal', message: error instanceof StudioError ? error.message : 'CREATOR_UNAVAILABLE', details: {} } };
         }
+    };
+    // 复用 Harness 已鉴权且仅 owner 可调用的 exact Fetch 路由。
+    ctx.connection.fetch.register({
+        path: '/api/joyhouse-creator/call', methods: ['POST'], requestBody: 'buffered',
+        async fetch(request) {
+            if (request.headers.get('content-type')?.split(';')[0]?.trim() !== 'application/json') return new Response('JSON required', { status: 415 });
+            const message = clientRequestSchema.safeParse(await request.json().catch(() => null));
+            if (!message.success || message.data.method !== 'joyhouse-creator/call') return new Response('Invalid RPC envelope', { status: 400 });
+            const payload = message.data.payload as { method?: unknown; params?: unknown } | null;
+            if (!payload || typeof payload.method !== 'string') return new Response('Invalid method', { status: 400 });
+            return Response.json({ type: 'server-response', rpcId: message.data.rpcId, result: await handle(payload.method, payload.params, request.signal) });
+        },
     });
 }

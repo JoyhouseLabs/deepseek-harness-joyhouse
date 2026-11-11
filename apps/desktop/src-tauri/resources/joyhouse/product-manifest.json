@@ -41,15 +41,15 @@
   "plugins": [
     {
       "package": "@joyhouse/dsh-knowledge",
-      "version": "0.3.1",
-      "artifact": "joyhouse-dsh-knowledge-0.3.1.tgz",
-      "sha256": "4c631b4f8a8bc332935624fa4231b667010b860ad6afe0029e4a0124fe695c29"
+      "version": "0.4.2",
+      "artifact": "joyhouse-dsh-knowledge-0.4.2.tgz",
+      "sha256": "8999dabc082bbc528f16e112904487da0e28492bb5e5134c058de332ec17df89"
     },
     {
       "package": "@joyhouse/dsh-creator",
-      "version": "0.2.1",
-      "artifact": "joyhouse-dsh-creator-0.2.1.tgz",
-      "sha256": "0a79ff2af7fee779dfe323a48e88c6ec83409d26ef02deba29773612dff09cec"
+      "version": "0.2.3",
+      "artifact": "joyhouse-dsh-creator-0.2.3.tgz",
+      "sha256": "46623bd131d66061b49cb4131a8ce80db23000edcb358c3ed7180e674a64ef71"
     }
   ],
   "gateway": {

@@ -2,10 +2,13 @@ import { defineConfig } from 'tsdown'
 
 const PACKAGE_NAME = '@joyhouse/dsh-knowledge'
 const NODE_EXTERNALS = new Set([
+  '@deepseek-ai/dsh-client-connection',
   '@deepseek-ai/cordis',
+  '@deepseek-ai/dsh-home-paths',
 ])
 const CLIENT_EXTERNALS = new Set([
   'react',
+  'react-dom',
   'react/jsx-runtime',
   '@deepseek-ai/cordis',
   '@deepseek-ai/dsh-client-ui-layout/client',
@@ -28,8 +31,8 @@ export default defineConfig([
     clean: false,
     sourcemap: true,
     deps: {
-      neverBundle: (id: string) => NODE_EXTERNALS.has(id),
-      alwaysBundle: (id: string) => !NODE_EXTERNALS.has(id),
+      neverBundle: (id: string) => (NODE_EXTERNALS.has(id) || id.startsWith('node:')),
+      alwaysBundle: (id: string) => !(NODE_EXTERNALS.has(id) || id.startsWith('node:')),
     },
   },
   {

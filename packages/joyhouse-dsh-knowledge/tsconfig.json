@@ -25,6 +25,7 @@
     "verbatimModuleSyntax": true
   },
   "include": [
-    "src"
+    "src/*.ts",
+    "src/host"
   ]
 }

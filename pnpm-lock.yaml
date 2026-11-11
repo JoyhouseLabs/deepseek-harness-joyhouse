@@ -400,50 +400,70 @@ importers:
         version: 5.8.3
 
   packages/joyhouse-dsh-knowledge:
-    dependencies:
+    devDependencies:
+      "@deepseek-ai/cordis":
+        specifier: "catalog:"
+        version: 4.1.0(@deepseek-ai/cordis-plugin-include@1.1.0)(@deepseek-ai/cordis-plugin-loader@1.1.0)
+      "@deepseek-ai/dsh-client-locale":
+        specifier: 0.2.2-rc.1
+        version: 0.2.2-rc.1(@deepseek-ai/cordis@4.1.0)
+      "@deepseek-ai/dsh-client-ui-layout":
+        specifier: "catalog:"
+        version: 0.2.2-rc.1(@deepseek-ai/cordis@4.1.0)
+      "@deepseek-ai/dsh-client-ui-renderer":
+        specifier: 0.2.2-rc.1
+        version: 0.2.2-rc.1(@deepseek-ai/cordis@4.1.0)
+      "@deepseek-ai/dsh-client-ui-settings":
+        specifier: 0.2.2-rc.1
+        version: 0.2.2-rc.1(@deepseek-ai/cordis@4.1.0)
+      "@deepseek-ai/dsh-client-ui-sidebar":
+        specifier: "catalog:"
+        version: 0.2.2-rc.1(@deepseek-ai/cordis@4.1.0)
+      "@deepseek-ai/dsh-client-ui-slots":
+        specifier: "catalog:"
+        version: 0.2.2-rc.1(@deepseek-ai/cordis@4.1.0)
+      "@joyhouse/ui":
+        specifier: workspace:*
+        version: link:../joyhouse-ui
+      "@types/react":
+        specifier: "catalog:"
+        version: 18.3.31
+      react:
+        specifier: "catalog:"
+        version: 18.3.1
+      tsdown:
+        specifier: "catalog:"
+        version: 0.22.2(oxc-resolver@11.24.2)(typescript@5.8.3)
+      typescript:
+        specifier: "catalog:"
+        version: 5.8.3
+      "@deepseek-ai/dsh-client-connection":
+        specifier: 0.2.2-rc.1
+        version: 0.2.2-rc.1(@deepseek-ai/cordis@4.1.0)(@deepseek-ai/dsh-scope@0.2.2-rc.1(@deepseek-ai/cordis@4.1.0))
+      "@deepseek-ai/dsh-home-paths":
+        specifier: 0.2.2-rc.1
+        version: 0.2.2-rc.1(@deepseek-ai/cordis@4.1.0)
+      "@deepseek-ai/dsh-host-webserver":
+        specifier: 0.2.2-rc.1
+        version: 0.2.2-rc.1(@deepseek-ai/cordis@4.1.0)
+      react-dom:
+        specifier: 18.3.1
+        version: 18.3.1(react@18.3.1)
+      "@types/react-dom":
+        specifier: ^18.3.0
+        version: 18.3.7(@types/react@18.3.31)
+      "@types/node":
+        specifier: "catalog:"
+        version: 22.20.1
       dompurify:
         specifier: ^3.2.4
         version: 3.4.14
       marked:
         specifier: ^15.0.0
         version: 15.0.12
-    devDependencies:
-      '@deepseek-ai/cordis':
-        specifier: 'catalog:'
-        version: 4.1.0(@deepseek-ai/cordis-plugin-include@1.1.0)(@deepseek-ai/cordis-plugin-loader@1.1.0)
-      '@deepseek-ai/dsh-client-locale':
-        specifier: 0.2.2-rc.1
-        version: 0.2.2-rc.1(@deepseek-ai/cordis@4.1.0)
-      '@deepseek-ai/dsh-client-ui-layout':
-        specifier: 'catalog:'
-        version: 0.2.2-rc.1(@deepseek-ai/cordis@4.1.0)
-      '@deepseek-ai/dsh-client-ui-renderer':
-        specifier: 0.2.2-rc.1
-        version: 0.2.2-rc.1(@deepseek-ai/cordis@4.1.0)
-      '@deepseek-ai/dsh-client-ui-settings':
-        specifier: 0.2.2-rc.1
-        version: 0.2.2-rc.1(@deepseek-ai/cordis@4.1.0)
-      '@deepseek-ai/dsh-client-ui-sidebar':
-        specifier: 'catalog:'
-        version: 0.2.2-rc.1(@deepseek-ai/cordis@4.1.0)
-      '@deepseek-ai/dsh-client-ui-slots':
-        specifier: 'catalog:'
-        version: 0.2.2-rc.1(@deepseek-ai/cordis@4.1.0)
-      '@joyhouse/ui':
-        specifier: workspace:*
-        version: link:../joyhouse-ui
-      '@types/react':
-        specifier: 'catalog:'
-        version: 18.3.31
-      react:
-        specifier: 'catalog:'
-        version: 18.3.1
-      tsdown:
-        specifier: 'catalog:'
-        version: 0.22.2(oxc-resolver@11.24.2)(typescript@5.8.3)
-      typescript:
-        specifier: 'catalog:'
-        version: 5.8.3
+      yaml:
+        specifier: 2.9.0
+        version: 2.9.0
 
   packages/joyhouse-dsh-workbench:
     devDependencies:

@@ -1,7 +1,7 @@
 /**
- * JoyHouse 知识库工作区：全屏三栏（文件树/标签 · 编辑预览 · 反链/子笔记/大纲）。
+ * JoyHouse 资料工作区：三栏（文件树/标签 · 编辑预览 · 反链/子笔记/大纲）。
  *
- * 数据全部经 `vault-bridge` 的 postMessage 桥从桌面宿主获取；未配置 vault 时
+ * 数据经 `vault-bridge` 从 Harness Host 或桌面宿主获取；未配置 vault 时
  * 显示创建/选择流程。自动保存（800ms debounce）在失焦、关闭时冲刷。
  */
 import type { ReactNode } from 'react'
@@ -9,6 +9,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   JoyHouseVaultBridgeError,
   requestJoyHouseVault,
+  vaultCapabilities,
   type VaultEntry,
   type VaultFile,
   type VaultIndex,
@@ -21,6 +22,7 @@ import type { SyncStatus } from '../vault-bridge.ts'
 import { clipboardImages, insertImage, type ImageSelection } from '../clipboard.ts'
 import type { ClipboardEvent } from 'react'
 import { createSaveQueue, imageAssetPath, getOrCreateWorkLog } from '../library.ts'
+import { EditorToolbar, applyEditorCommand } from './editor-toolbar.tsx'
 import { FileTree, SearchResults, buildTree } from './file-tree.tsx'
 import { MarkdownView, dirOf, parseOutline } from './markdown.tsx'
 
@@ -36,6 +38,7 @@ export interface KnowledgeWorkspaceProps {
 
 export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.Element | null {
   const { t, open, onClose, controls } = props
+  const [capabilities, setCapabilities] = useState({ folderPicker: false, sync: false })
   const [phase, setPhase] = useState<Phase>('loading')
   const [bridgeError, setBridgeError] = useState<string | null>(null)
   const [status, setStatus] = useState<VaultStatus | null>(null)
@@ -54,6 +57,7 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
   const [asset, setAsset] = useState<{ path: string; dataUrl: string } | null>(null)
   const uploadInput = useRef<HTMLInputElement>(null)
   const editor = useRef<HTMLTextAreaElement>(null)
+  const uploadSelection = useRef<{ path: string | null; draft: string; selection: ImageSelection } | null>(null)
   const importing = useRef(false)
   const [syncStatus, setSyncStatus] = useState<SyncStatus | null>(null)
   const [syncOpen, setSyncOpen] = useState(false)
@@ -109,6 +113,7 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
     setPhase('loading')
     setBridgeError(null)
     try {
+      setCapabilities(await vaultCapabilities())
       const vaultStatus = await requestJoyHouseVault('status')
       setStatus(vaultStatus)
       setSyncStatus(await requestJoyHouseVault('sync-status').catch(() => null))
@@ -505,7 +510,7 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
       role="region"
       aria-label={t('knowledgeTitle')}
       style={{
-        height: '100%', minHeight: 0, minWidth: 0, containerType: 'inline-size', display: 'flex', flexDirection: 'column', overflow: 'hidden',
+        height: '100%', flex: 1, width: '100%', minHeight: 0, minWidth: 0, containerType: 'inline-size', display: 'flex', flexDirection: 'column', overflow: 'hidden',
         color: 'var(--dsw-alias-label-primary)', background: 'var(--dsw-alias-bg-layer-1)',
         font: '14px/1.6 system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif',
       }}
@@ -522,7 +527,7 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
         )}
         {status?.configured && <span style={{ color: 'var(--dsw-alias-label-secondary)', fontSize: 11.5 }}>{status.noteCount} {t('knowledgeNotesSuffix')}</span>}
         <span style={{ flex: 1 }} />
-        {status?.configured && <button type="button" onClick={() => setSyncOpen(!syncOpen)} style={ACTION_BUTTON}>{t('knowledgeSync')} · {t(syncStatus?.enabled ? 'knowledgeSyncActive' : syncStatus?.configured ? 'knowledgeSyncPaused' : 'knowledgeSyncLocal')}{syncError ? ' !' : ''}</button>}
+        {status?.configured && capabilities.sync && <button type="button" onClick={() => setSyncOpen(!syncOpen)} style={ACTION_BUTTON}>{t('knowledgeSync')} · {t(syncStatus?.enabled ? 'knowledgeSyncActive' : syncStatus?.configured ? 'knowledgeSyncPaused' : 'knowledgeSyncLocal')}{syncError ? ' !' : ''}</button>}
         {bridgeError && <span style={{ color: 'var(--dsw-alias-state-error-primary)', fontSize: 11.5, maxWidth: 360, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={bridgeError}>{bridgeError}</span>}
         {controls}
         <button type="button" aria-label={t('knowledgeClose')} onClick={() => void handleClose()} style={HEADER_BUTTON}>×</button>
@@ -540,7 +545,7 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
       )}
 
       {phase === 'setup' && (
-        <SetupScreen t={t} busy={busy} onCreate={() => void setupVault()} onPick={() => void pickVaultFolder()} />
+        <SetupScreen t={t} busy={busy} folderPicker={capabilities.folderPicker} onCreate={() => void setupVault()} onPick={() => void pickVaultFolder()} />
       )}
 
       {phase === 'ready' && (
@@ -571,10 +576,16 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
                 )}
             </div>
             <button type="button" disabled={busy} onClick={() => void openWorkLog()} style={ACTION_BUTTON}>{t('knowledgeToday')}</button>
-            <button type="button" disabled={busy} onClick={() => uploadInput.current?.click()} style={ACTION_BUTTON}>{t('knowledgeUpload')}</button>
+            <button type="button" disabled={busy} onClick={() => { uploadSelection.current = null; uploadInput.current?.click() }} style={ACTION_BUTTON}>{t('knowledgeUpload')}</button>
             <span style={{ fontSize: 11, color: 'var(--dsw-alias-label-secondary)' }}>{t('knowledgeImageHelp')}</span>
             <input ref={uploadInput} type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden
-              onChange={event => { const files = Array.from(event.target.files ?? []); event.target.value = ''; void importImages(files) }} />
+              onChange={event => {
+                const files = Array.from(event.target.files ?? []); event.target.value = ''
+                const pending = uploadSelection.current; uploadSelection.current = null
+                if (pending && pending.path !== draftRef.current.activePath) return
+                const selection = pending?.draft === draftRef.current.draft ? pending.selection : undefined
+                void importImages(files, selection)
+              }} />
             <button type="button" disabled={busy} onClick={() => void createNote(activeTag === null ? (activePath !== null && dirOf(activePath) !== '' ? dirOf(activePath) : 'notes') : 'notes')} style={ACTION_BUTTON}>+ {t('knowledgeNewNote')}</button>
           </aside>
 
@@ -588,15 +599,22 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
                 <>
                   <button type="button" disabled={busy} onClick={() => void renameActive()} style={ACTION_BUTTON}>{t('knowledgeRename')}</button>
                   <button type="button" disabled={busy} onClick={() => void deleteActive()} style={DANGER_BUTTON}>{t('knowledgeDelete')}</button>
-                  <button type="button" disabled={busy} onClick={() => setMode(mode === 'preview' ? 'edit' : 'preview')} style={ACTION_BUTTON}>
-                    {mode === 'preview' ? t('knowledgeEdit') : t('knowledgePreview')}
-                  </button>
+                  <div role="group" aria-label={t('editorView')} style={{ display: 'flex', gap: 4 }}>
+                    <button type="button" disabled={busy} aria-pressed={mode === 'edit'} onClick={() => setMode('edit')} style={ACTION_BUTTON}>{t('knowledgeEdit')}</button>
+                    <button type="button" disabled={busy} aria-pressed={mode === 'preview'} onClick={() => setMode('preview')} style={ACTION_BUTTON}>{t('knowledgePreview')}</button>
+                  </div>
                 </>
               )}
               <span style={{ color: saving ? 'var(--dsw-alias-state-warn-label)' : dirty ? 'var(--dsw-alias-label-secondary)' : 'var(--dsw-alias-state-business-primary)', fontSize: 11 }}>
                 {saving ? t('knowledgeSaving') : dirty ? t('knowledgeDirty') : file !== null ? t('knowledgeSaved') : ''}
               </span>
             </div>
+            {file !== null && mode === 'edit' && <EditorToolbar key={activePath} editor={editor} content={draft} disabled={busy} t={t}
+              onChange={content => { draftRef.current.draft = content; setDraft(content) }} onImage={() => {
+                const current = editor.current
+                if (current) uploadSelection.current = { path: activePath, draft, selection: { start: current.selectionStart, end: current.selectionEnd } }
+                uploadInput.current?.click()
+              }} />}
             {asset !== null
               ? <div style={{ padding: 24, overflow: 'auto', minHeight: 0 }}><p>{asset.path}</p><img src={asset.dataUrl} alt={asset.path} style={{ maxWidth: '100%', maxHeight: '70vh', objectFit: 'contain' }} /></div>
               : file === null
@@ -613,6 +631,14 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
                   <textarea
                     ref={editor}
                     onPaste={handlePaste}
+                    onKeyDown={event => {
+                      if (event.nativeEvent.isComposing || !(event.ctrlKey || event.metaKey) || event.altKey) return
+                      const key = event.key.toLowerCase()
+                      if (key === 'b' || key === 'i') {
+                        event.preventDefault()
+                        applyEditorCommand({ editor, content: draft, disabled: busy, t, onChange: content => { draftRef.current.draft = content; setDraft(content) }, onImage: () => {} }, key === 'b' ? 'bold' : 'italic')
+                      }
+                    }}
                     aria-label={t('knowledgeEditor')}
                     disabled={busy}
                     value={draft}
@@ -706,15 +732,15 @@ function describeError(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
-function SetupScreen(props: { t: (key: string) => string, busy: boolean, onCreate: () => void, onPick: () => void }): React.JSX.Element {
+function SetupScreen(props: { folderPicker: boolean, t: (key: string) => string, busy: boolean, onCreate: () => void, onPick: () => void }): React.JSX.Element {
   return (
     <div style={{ flex: 1, display: 'grid', placeContent: 'center', gap: 14, justifyItems: 'center', padding: 30 }}>
       <div style={{ fontSize: 40, opacity: .4 }}>✎</div>
       <h3 style={{ margin: 0, fontSize: 19 }}>{props.t('knowledgeSetupTitle')}</h3>
-      <p style={{ margin: 0, maxWidth: 430, color: 'var(--dsw-alias-label-secondary)', fontSize: 13, textAlign: 'center', lineHeight: 1.7 }}>{props.t('knowledgeSetupIntro')}</p>
+      <p style={{ margin: 0, maxWidth: 430, color: 'var(--dsw-alias-label-secondary)', fontSize: 13, textAlign: 'center', lineHeight: 1.7 }}>{props.t(props.folderPicker ? 'knowledgeSetupIntro' : 'knowledgeSetupHostIntro')}</p>
       <div style={{ display: 'flex', gap: 10, marginTop: 6 }}>
         <button type="button" disabled={props.busy} onClick={props.onCreate} style={PRIMARY_BUTTON}>{props.t('knowledgeSetupCreate')}</button>
-        <button type="button" disabled={props.busy} onClick={props.onPick} style={ACTION_BUTTON}>{props.t('knowledgeSetupPick')}</button>
+        {props.folderPicker && <button type="button" disabled={props.busy} onClick={props.onPick} style={ACTION_BUTTON}>{props.t('knowledgeSetupPick')}</button>}
       </div>
       {props.busy && <span style={{ color: 'var(--dsw-alias-label-secondary)', fontSize: 12 }}>{props.t('knowledgeSetupBusy')}</span>}
     </div>

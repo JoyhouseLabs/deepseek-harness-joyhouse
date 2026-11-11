@@ -1,3 +1,4 @@
+import { hostConnection } from './fixtures/host-connection.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtempSync,rmSync } from 'node:fs'
@@ -103,15 +104,18 @@ test('Host adapter uses Harness messages, models and loopback RPC; model secrets
  const original=process.env.DSH_HOME;process.env.DSH_HOME=dir
  t.after(()=>{if(original===undefined)delete process.env.DSH_HOME;else process.env.DSH_HOME=original})
  const {apply}=await import('../packages/joyhouse-dsh-creator/src/index.ts')
- let handler,channel,called;const disposers=[];const owner={principal:{kind:'owner'}}
- const ctx={webServer:{host:'127.0.0.1'},effect(install){disposers.push(install())},connection:{allowsRemoteAuthorities:false,rpc:{handle(c,h){channel=c;handler=h}}},llm:{listProviders:()=>[{id:'route',name:'Configured model'}],listModels:async()=>[{id:'text',name:'Text'}],async *stream(request){called=request;yield{type:'text-delta',text:'# Draft'};yield{type:'finish',reason:{kind:'stop'}}}}}
- apply(ctx);t.after(()=>disposers.forEach(dispose=>dispose()))
- assert.equal(channel,'/joyhouse-creator')
- assert.throws(()=>apply({...ctx,connection:{...ctx.connection,allowsRemoteAuthorities:true}}),/LOOPBACK_REQUIRED/)
- assert.equal((await handler('state',{},undefined,{principal:{kind:'guest'}})).error.code,'forbidden')
- assert.equal((await handler('state',{})).error.code,'forbidden')
- assert.throws(()=>apply({...ctx,webServer:{host:'0.0.0.0'}}),/LOOPBACK_REQUIRED/)
- const call=async(method,data={})=>{const response=await handler(method,data,undefined,owner);assert.equal(response.ok,true,JSON.stringify(response));return response.value}
+ let called
+ const host = await hostConnection(t)
+ host.ctx.provide('llm', {listProviders:()=>[{id:'route',name:'Configured model'}],listModels:async()=>[{id:'text',name:'Text'}],async *stream(request){called=request;yield{type:'text-delta',text:'# Draft'};yield{type:'finish',reason:{kind:'stop'}}}})
+ await host.mount(await import('../packages/joyhouse-dsh-creator/lib/index.js'))
+ const { createApi } = await import('../packages/joyhouse-dsh-creator/src/client/api.ts')
+ const client = createApi(await host.client())
+ assert.deepEqual(await client('models'), [{ provider: 'route', providerName: 'Configured model', model: 'text', name: 'Text' }])
+ const path = '/api/joyhouse-creator/call'
+ assert.equal((await host.request(path,'state',{}, {guest:true})).status,403)
+ assert.throws(()=>apply({webServer:{host:'0.0.0.0'}}),/LOOPBACK_REQUIRED/)
+ const handler = async (method,data={},signal) => (await (await host.request(path,method,data,{signal})).json()).result
+ const call=async(method,data={})=>{const response=await handler(method,data);assert.equal(response.ok,true,JSON.stringify(response));return response.value}
  const mutate=async(method,data)=>call(method,{...data,version:(await call('state')).version,operationId:randomUUID()})
  const identity=(await mutate('identity.save',{profile})).id
  const started=await mutate('job.start',{identityId:identity,kind:'topics',referenceIds:[],brief:'one idea',provider:'route',model:'text',consent:true})
@@ -119,9 +123,9 @@ test('Host adapter uses Harness messages, models and loopback RPC; model secrets
  assert.equal((await call('state')).jobs[0].id,started.id);assert.equal((await call('state')).jobs[0].status,'completed')
  assert.deepEqual(called.tools,[]);assert.equal(called.provider,'route');assert.equal(called.model,'text');assert.equal(called.messages[0].role,'user');assert.equal(called.messages[0].content[0].type,'text');assert.equal(called.messages[0].source.kind,'user');assert.ok(called.messages[0].id)
  const aborted=new AbortController();aborted.abort()
- const cancelled=await handler('profile.suggest',{draft:profile,fields:['tone'],brief:'',provider:'route',model:'text',consent:true},aborted.signal,owner)
+ const cancelled=await handler('profile.suggest',{draft:profile,fields:['tone'],brief:'',provider:'route',model:'text',consent:true},aborted.signal)
  assert.equal(cancelled.ok,false);assert.equal(cancelled.error.message,'CANCELLED')
- const rejected=await handler('unknown',{},undefined,owner);assert.equal(rejected.ok,false);assert.ok(!JSON.stringify(rejected).includes(dir))
+ const rejected=await handler('unknown',{},undefined);assert.equal(rejected.ok,false);assert.ok(!JSON.stringify(rejected).includes(dir))
 })
 
 async function profileFixture(t, response) {

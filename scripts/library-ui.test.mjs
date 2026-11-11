@@ -1,0 +1,100 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { createRequire } from 'node:module'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { JSDOM } from 'jsdom'
+import { wireClient } from './fixtures/host-connection.mjs'
+import { HarnessVault } from '../packages/joyhouse-dsh-knowledge/src/host/vault.ts'
+
+test('standalone packaged library formats selections, saves and retains editor across native panels', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'library-ui-'))
+  const vault = new HarnessVault(dir); vault.setup()
+  const note = vault.create('notes', '示例'); vault.write(note, '正文')
+  const dom = new JSDOM('<!doctype html><div id="app"></div>', { url: 'http://127.0.0.1/', pretendToBeVisual: true })
+  const previous = new Map()
+  for (const [key, value] of Object.entries({ window: dom.window, document: dom.window.document, HTMLElement: dom.window.HTMLElement,
+    requestAnimationFrame: dom.window.requestAnimationFrame.bind(dom.window), IS_REACT_ACT_ENVIRONMENT: true })) {
+    previous.set(key, Object.getOwnPropertyDescriptor(globalThis, key))
+    Object.defineProperty(globalThis, key, { configurable: true, writable: true, value })
+  }
+  let cleanup = async () => {}
+  t.after(async () => {
+    await cleanup(); dom.window.close(); rmSync(dir, { recursive: true, force: true })
+    for (const [key, descriptor] of previous) {
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor); else delete globalThis[key]
+    }
+  })
+  const require = createRequire(new URL('../packages/joyhouse-dsh-knowledge/package.json', import.meta.url))
+  const React = require('react'), { createRoot } = require('react-dom/client')
+  const { act, createElement: h, useSyncExternalStore } = React
+  let registration
+  window.__ModuleLoader__ = { load(value) { registration = value } }
+  await import('../packages/joyhouse-dsh-knowledge/lib/client.js?library-ui')
+  const plugin = registration.factory(require), slots = [], listeners = new Set(), disposers = []
+  let panel = { activePanelId: null }
+  const subscribe = fn => { listeners.add(fn); return () => listeners.delete(fn) }
+  const getSnapshot = () => panel
+  const selectPanel = activePanelId => { panel = { activePanelId }; for (const fn of listeners) fn() }
+  const calls = []
+  const rpc = await wireClient(t, async (input, init) => {
+    assert.equal(input, 'api/joyhouse-vault/call')
+    const envelope = JSON.parse(init.body)
+    assert.equal(envelope.method, 'joyhouse-vault/call')
+    const { method, params } = envelope.payload; calls.push(method)
+    return Response.json({ type: 'server-response', rpcId: envelope.rpcId, result: { ok: true, value: method === 'capabilities' ? { desktopBridge: false } : vault.call(method, params) } })
+  })
+  plugin.apply({
+    locale: { register: () => () => {}, bind: () => key => key },
+    get: name => {
+      assert.equal(name, 'connection', 'no workbench or desktop service needed')
+      return { rpc }
+    },
+    effect: install => disposers.push(install()),
+    layout: { selectPanel, panelInfo: { getSnapshot, subscribe } },
+    slots: { inject: (_name, install) => install(), register: (options, component) => { slots.push({ options, component }); return () => {} } },
+  })
+  const native = slots.find(s => s.options.name === 'main'), overlay = slots.find(s => s.options.name === 'shell.overlay')
+  const navigation = overlay.options.inject().navigation
+  function Frame() {
+    const current = useSyncExternalStore(subscribe, getSnapshot)
+    return h(React.Fragment, null,
+      h('aside', { 'data-slot': 'sidebar' }),
+      current.activePanelId === native.options.key ? h(native.component, native.options.inject()) : h('div', { id: 'chat' }),
+      h(overlay.component, overlay.options.inject()))
+  }
+  const root = createRoot(document.querySelector('#app'))
+  cleanup = async () => { await act(async () => root.unmount()); for (const dispose of disposers) dispose?.() }
+  const button = label => [...document.querySelectorAll('button')].find(b => b.textContent === label)
+  await act(async () => root.render(h(Frame)))
+  await act(async () => navigation.open('knowledge'))
+  const file = [...document.querySelectorAll('button')].find(b => b.textContent.includes('示例'))
+  assert.ok(file, 'Host-backed file list loaded')
+  assert.equal(document.querySelector('[data-joyhouse-library-panel]').style.flexDirection, 'column')
+  assert.equal(document.querySelector('[data-joyhouse-surface]').style.width, '100%', 'size containment must not collapse the library to zero width')
+  await act(async () => file.click())
+  await act(async () => button('knowledgeEdit').click())
+  const editor = document.querySelector('textarea[aria-label="knowledgeEditor"]')
+  assert.equal(editor.value, '正文')
+  editor.setSelectionRange(0, 2)
+  await act(async () => button('editorBold').click())
+  assert.equal(editor.value, '**正文**')
+  assert.ok(document.querySelector('[aria-label="editorToolbar"]'))
+  await act(async () => selectPanel('another-plugin'))
+  assert.equal(navigation.getSnapshot().active, null)
+  assert.equal(editor.isConnected, true)
+  await act(async () => navigation.open('knowledge'))
+  assert.equal(document.querySelector('textarea'), editor)
+  assert.equal(editor.value, '**正文**')
+  await act(async () => navigation.toggleFocus())
+  assert.equal(document.querySelector('[data-slot="sidebar"]').inert, true)
+  await act(async () => document.querySelector('[data-joyhouse-library-panel]').dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
+  assert.equal(document.querySelector('[data-slot="sidebar"]').inert, undefined)
+  await act(async () => new Promise(resolve => setTimeout(resolve, 850)))
+  assert.equal(vault.read(note).content, '**正文**')
+  assert.equal(calls.filter(method => method === 'capabilities').length, 1)
+  assert.equal(button('knowledgeSyncOpen'), undefined)
+  await act(async () => button('knowledgePreview').click())
+  assert.equal(document.querySelector('strong')?.textContent, '正文')
+})

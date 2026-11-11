@@ -629,6 +629,8 @@ pub async fn launch(app_handle: tauri::AppHandle) -> Result<(), String> {
         log::warn!("ensure profile .npmrc failed: {e}");
     }
     let mut envs: HashMap<String, String> = HashMap::new();
+    // 插件保留桌面既有资料库，不能静默改用 Host 默认目录。
+    envs.insert("JOYHOUSE_DESKTOP_VAULT".to_string(), "1".to_string());
     envs.insert(
         "DSH_HOME".to_string(),
         dsh_home.to_string_lossy().into_owned(),

@@ -1,14 +1,13 @@
 /**
  * 侧边栏底部「知识库」入口：由独立资料中心插件在官方底部插槽中
- * 排列在工作台按钮下方，通过共享导航进入右侧资料工作区。
+ * 排列在工作台按钮下方，通过独立的原生面板进入右侧资料工作区。
  * 保留 `joyhouse:knowledge:open` 事件供已有入口使用。
  */
 import { useEffect } from 'react'
-import { ModulePane, useNavigation } from '@joyhouse/ui'
-import type { Navigation, WorkspaceProps } from '@joyhouse/ui'
+import { useNavigation } from '@joyhouse/ui'
+import type { Navigation } from '@joyhouse/ui'
 import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
-import { KnowledgeWorkspace } from './knowledge-workspace.tsx'
 
 /** 打开知识库工作区的窗口内事件（同一 iframe 文档内广播）。 */
 export const KNOWLEDGE_OPEN_EVENT = 'joyhouse:knowledge:open'
@@ -60,10 +59,4 @@ export function JoyHouseKnowledgeAction({ wide, t, navigation }: KnowledgeAction
 
     </div>
   )
-}
-
-export function KnowledgePanel({ t, navigation, state, controls }: WorkspaceProps & KnowledgeInjected): React.JSX.Element {
-  return <ModulePane id="knowledge" state={state}>
-    <KnowledgeWorkspace t={t} open={state.visited.includes('knowledge')} controls={controls} onClose={() => navigation.chat()} />
-  </ModulePane>
 }
