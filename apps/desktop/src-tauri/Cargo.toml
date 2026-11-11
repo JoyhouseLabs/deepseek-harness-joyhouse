@@ -16,6 +16,12 @@ crate-type = [
   "rlib"
 ]
 
+# 桌面依赖较多，完整调试符号和增量缓存容易耗尽开发机磁盘。
+# 保留 debug assertions（本地运行模式依赖它），只关闭这两项缓存开销。
+[profile.dev]
+debug = 0
+incremental = false
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 

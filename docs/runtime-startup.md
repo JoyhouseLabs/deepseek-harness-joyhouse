@@ -19,6 +19,17 @@ pnpm runtime:prepare --force  # 原生模块等损坏时重装依赖
 
 需要测试压缩包安装流程时使用 `pnpm desktop:dev:packaged`（确保未手工设置 `JOYHOUSE_DEV_RUNTIME_DIR`）。正式安装器仍通过固定发行、平台 SHA-256 和构建记录校验。
 
+### 编译报磁盘空间不足
+
+`No space left on device (os error 28)` 表示编译产物无法写入。先用 Ctrl+C 停止开发构建，再清理本项目可重新生成的 Rust 缓存：
+
+```bash
+cargo clean --manifest-path apps/desktop/src-tauri/Cargo.toml
+pnpm desktop:dev
+```
+
+清理不会删除官方 npm 核心、插件源码、个人笔记或会话数据。下一次 Rust 编译会重新生成依赖产物，耗时更长。开发配置默认关闭完整调试符号和增量缓存以减少磁盘占用，仍保留 debug assertions 与本地运行模式。需要原生断点调试时可临时使用 `CARGO_PROFILE_DEV_DEBUG=2 pnpm desktop:dev`，并预留更多空间。正式发布配置不受影响。
+
 ## 配置 OSS / CDN 下载目录
 
 支持自有 HTTPS OSS 地址或 CDN 域名。配置的是**目录**，不带版本、文件名、签名参数或访问密钥。以下地址仅为格式示例，不是已上线服务：
