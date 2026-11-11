@@ -56,7 +56,16 @@ Active checkout: `/Users/joyhouse/workspace/train-child/joyhouse-desktop`. The u
 - Product display name: **Joyhouse Life OS**. Preserve package IDs, profile IDs and data directories across this rename.
 - Product plugins inherit Harness semantic CSS tokens for light, dark and system themes. Do not maintain a separate fixed dark palette.
 - Footer entries stack vertically in expanded and collapsed views. Style the documented `[data-slot="sidebar.footer.action"]` outlet; its inline `display: contents` means styling a direct child’s parent with `:has()` does not control layout.
-- Workbench, library and creator use neutral line icons sized like the pinned Harness settings trigger: 16px expanded / 18px collapsed. Match its 8px label gap, expanded row geometry (42px height, 4px -2px margin, 8px left padding) and centered 36px collapsed button. Keep the footer outlet gap at zero because row margins own spacing; do not add independent icon or text offsets. Check against upstream settings when upgrading.
+
+### Sidebar plugin entry standard (2026-11-11)
+
+- Apply this standard to workbench, personal library, creator and every future sidebar plugin entry. Use the pinned Harness native Settings trigger as the alignment reference; do not resize or reposition each plugin independently.
+- Use neutral line SVG icons with `currentColor`, consistent stroke weight and a non-shrinking icon box. No letter badges or raster images for these navigation entries. Set both SVG width/height and flex basis to **16px expanded / 18px collapsed**.
+- Expanded button: `height: 42px`, `width: calc(100% + 4px)`, `margin: 4px -2px`, `padding: 0 10px 0 8px`, `gap: 8px`, `border-radius: 12px`. Center content vertically and left-align it so all icon centers and label starts align with Settings.
+- Collapsed button: **36 × 36px**, `margin: 8px 0 10px`, zero padding/gap, centered icon, circular radius. Hide labels while retaining an accessible name and tooltip/title. Keep entries vertically stacked.
+- Use `box-sizing: border-box`, no border, no flex shrinking, inherited font family, **14px font / 22px line height**. Labels use one line with ellipsis instead of pushing the icon or changing row height. Preserve keyboard focus visibility and use the Harness semantic hover token.
+- Each entry wrapper is a flex column, `min-width: 0`, full width when expanded and 36px when collapsed. The documented `[data-slot="sidebar.footer.action"]` outlet uses `display: flex !important`, column direction, stretch alignment and **gap: 0**; button margins own vertical spacing. Do not introduce per-entry transforms, extra offsets or broad CSS overrides of upstream Settings.
+- When changing or adding entries, check both sidebar states, icon and text alignment against Settings, keyboard focus, hover and light/dark themes. Use existing presentation, type and build checks; do not claim visual acceptance without observing the running UI. During Harness upgrades, compare the pinned `ui-settings-general` trigger geometry and update all product entries together if adaptation is needed.
 
 ## Optional library sync (2026-11-08)
 
