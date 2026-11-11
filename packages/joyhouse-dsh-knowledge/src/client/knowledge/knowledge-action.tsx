@@ -27,21 +27,24 @@ export function JoyHouseKnowledgeAction({ wide, t }: KnowledgeActionProps): Reac
   }, [])
 
   return (
-    <div data-joyhouse-sidebar-action style={{ width: wide ? '100%' : 36, minWidth: 0 }}>
-      <style>{`[data-slot="sidebar.footer.action"] { display: flex !important; flex-direction: column; align-items: stretch; gap: 4px; width: 100%; min-width: 0; }`}</style>
+    <div data-joyhouse-sidebar-action style={{ display: 'flex', flexDirection: 'column', width: wide ? '100%' : 36, minWidth: 0 }}>
+      <style>{`[data-slot="sidebar.footer.action"] { display: flex !important; flex-direction: column; align-items: stretch; gap: 0; width: 100%; min-width: 0; } [data-joyhouse-sidebar-trigger]:hover { background: var(--dsw-alias-interactive-bg-hover) !important; }`}</style>
       <button
+        data-joyhouse-sidebar-trigger
         type="button"
         title={t('knowledgeOpen')}
         aria-label={t('knowledgeOpen')}
         onClick={() => setOpen(true)}
         style={{
           display: 'flex', alignItems: 'center', justifyContent: wide ? 'flex-start' : 'center',
-          gap: 9, width: '100%', minHeight: wide ? 42 : 36, padding: wide ? '6px 10px' : 6,
-          border: 0, borderRadius: 9, background: 'transparent', color: 'inherit',
-          cursor: 'pointer', font: 'inherit', textAlign: 'left',
+          gap: wide ? 8 : 0, width: wide ? 'calc(100% + 4px)' : 36, height: wide ? 42 : 36,
+          margin: wide ? '4px -2px' : '8px 0 10px', padding: wide ? '0 10px 0 8px' : 0,
+          boxSizing: 'border-box', flexShrink: 0,
+          border: 0, borderRadius: wide ? 12 : '50%', background: 'transparent', color: 'inherit',
+          cursor: 'pointer', fontFamily: 'inherit', fontSize: 14, lineHeight: '22px', textAlign: 'left', overflow: 'hidden',
         }}
       >
-        <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" style={{ flex: '0 0 24px' }}>
+        <svg aria-hidden="true" width={wide ? 16 : 18} height={wide ? 16 : 18} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" style={{ flex: `0 0 ${wide ? 16 : 18}px` }}>
           <path d="M12 7v14M12 7C9 4 5 4 2 5v15c3-1 7-1 10 1 3-2 7-2 10-1V5c-3-1-7-1-10 2Z" />
         </svg>
         {wide && (

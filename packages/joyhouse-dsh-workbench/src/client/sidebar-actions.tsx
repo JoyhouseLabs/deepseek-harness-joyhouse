@@ -9,8 +9,8 @@ type SidebarActionsProps = PropsRuntime<'sidebar.footer.action'> & InjectFace<Jo
 export function JoyHouseSidebarActions(props: SidebarActionsProps): React.JSX.Element {
   const { wide } = props
   return (
-    <div data-joyhouse-sidebar-action style={{ display: 'flex', flexDirection: 'column', gap: 4, width: wide ? '100%' : 36, minWidth: 0 }}>
-      <style>{`[data-slot="sidebar.footer.action"] { display: flex !important; flex-direction: column; align-items: stretch; gap: 4px; width: 100%; min-width: 0; }`}</style>
+    <div data-joyhouse-sidebar-action style={{ display: 'flex', flexDirection: 'column', width: wide ? '100%' : 36, minWidth: 0 }}>
+      <style>{`[data-slot="sidebar.footer.action"] { display: flex !important; flex-direction: column; align-items: stretch; gap: 0; width: 100%; min-width: 0; } [data-joyhouse-sidebar-trigger]:hover { background: var(--dsw-alias-interactive-bg-hover) !important; }`}</style>
       <JoyHouseWorkbenchAction {...props} />
     </div>
   )

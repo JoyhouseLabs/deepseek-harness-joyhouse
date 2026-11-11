@@ -66,6 +66,7 @@ export function JoyHouseWorkbenchAction({ wide, t }: WorkbenchActionProps): Reac
     <>
       <button
         ref={triggerRef}
+        data-joyhouse-sidebar-trigger
         type="button"
         title={t('workbenchOpen')}
         aria-label={t('workbenchOpen')}
@@ -76,20 +77,23 @@ export function JoyHouseWorkbenchAction({ wide, t }: WorkbenchActionProps): Reac
           display: 'flex',
           alignItems: 'center',
           justifyContent: wide ? 'flex-start' : 'center',
-          gap: 9,
-          width: '100%',
-          minHeight: wide ? 42 : 36,
-          padding: wide ? '6px 10px' : 6,
+          gap: wide ? 8 : 0,
+          width: wide ? 'calc(100% + 4px)' : 36,
+          height: wide ? 42 : 36,
+          margin: wide ? '4px -2px' : '8px 0 10px',
+          padding: wide ? '0 10px 0 8px' : 0,
+          boxSizing: 'border-box',
+          flexShrink: 0,
           border: 0,
-          borderRadius: 9,
+          borderRadius: wide ? 12 : '50%',
           background: 'transparent',
           color: 'inherit',
           cursor: 'pointer',
-          font: 'inherit',
-          textAlign: 'left',
+          fontFamily: 'inherit', fontSize: 14, lineHeight: '22px',
+          textAlign: 'left', overflow: 'hidden',
         }}
       >
-        <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" style={{ flex: '0 0 24px' }}>
+        <svg aria-hidden="true" width={wide ? 16 : 18} height={wide ? 16 : 18} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" style={{ flex: `0 0 ${wide ? 16 : 18}px` }}>
           <rect x="3" y="3" width="18" height="18" rx="3" />
           <path d="M3 9h18M9 9v12" />
         </svg>

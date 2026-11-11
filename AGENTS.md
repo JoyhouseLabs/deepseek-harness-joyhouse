@@ -56,7 +56,7 @@ Active checkout: `/Users/joyhouse/workspace/train-child/joyhouse-desktop`. The u
 - Product display name: **Joyhouse Life OS**. Preserve package IDs, profile IDs and data directories across this rename.
 - Product plugins inherit Harness semantic CSS tokens for light, dark and system themes. Do not maintain a separate fixed dark palette.
 - Footer entries stack vertically in expanded and collapsed views. Style the documented `[data-slot="sidebar.footer.action"]` outlet; its inline `display: contents` means styling a direct child’s parent with `:has()` does not control layout.
-- Workbench and library use neutral line icons sized like the settings icon, not letter badges.
+- Workbench, library and creator use neutral line icons sized like the pinned Harness settings trigger: 16px expanded / 18px collapsed. Match its 8px label gap, expanded row geometry (42px height, 4px -2px margin, 8px left padding) and centered 36px collapsed button. Keep the footer outlet gap at zero because row margins own spacing; do not add independent icon or text offsets. Check against upstream settings when upgrading.
 
 ## Optional library sync (2026-11-08)
 
