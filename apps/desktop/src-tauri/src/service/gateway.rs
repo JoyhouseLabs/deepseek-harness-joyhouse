@@ -180,23 +180,27 @@ fn configured_gateway(app_handle: &AppHandle) -> Result<config::ProductGateway, 
     Ok(gateway)
 }
 
+/// Harness 0.2 使用 namespace/method 和具名 args 外壳。
+fn dsh_rpc_body(id: &str, method: &str, payload: Value) -> Value {
+    json!({ "type": "client-request", "rpcId": id, "method": method, "payload": { "args": payload } })
+}
+
+fn credential_present(value: &Value, reference: &str) -> bool {
+    value.get(reference).and_then(|credential| credential.get("configured"))
+        .and_then(Value::as_bool).unwrap_or(false)
+}
+
 async fn call_dsh_api(
     app_handle: &AppHandle,
     method: &str,
     payload: Value,
 ) -> Result<Value, String> {
     let port = config::get_store_dat_setting(app_handle).port;
+    // 凭证写入必须等当前进程的认证通道就绪，不能退回匿名本机请求。
+    crate::service::workflow::auth::launch_url(port).ok_or("HARNESS_AUTH_NOT_READY")?;
     let id = rpc_id(method);
-    let body = json!({
-        "type": "client-request",
-        "rpcId": id,
-        "method": method,
-        "payload": payload,
-    });
-    let client = reqwest::Client::builder()
-        .timeout(DSH_API_TIMEOUT)
-        .build()
-        .map_err(|_| "JOYHOUSE_DSH_API: unable to create local client".to_string())?;
+    let body = dsh_rpc_body(&id, method, payload);
+    let client = crate::service::workflow::auth::http_client(port, DSH_API_TIMEOUT).await?;
     let response = client
         .post(format!("http://127.0.0.1:{port}/api/{method}"))
         .json(&body)
@@ -234,16 +238,11 @@ async fn call_dsh_api(
 async fn credential_configured(app_handle: &AppHandle, reference: &str) -> Result<bool, String> {
     let value = call_dsh_api(
         app_handle,
-        "credentials.describe",
+        "credentials/describe",
         json!({ "refs": [reference] }),
     )
     .await?;
-    Ok(value
-        .get("credentials")
-        .and_then(|credentials| credentials.get(reference))
-        .and_then(|credential| credential.get("configured"))
-        .and_then(Value::as_bool)
-        .unwrap_or(false))
+    Ok(credential_present(&value, reference))
 }
 
 async fn store_gateway_token(
@@ -256,7 +255,7 @@ async fn store_gateway_token(
     }
     call_dsh_api(
         app_handle,
-        "credentials.set",
+        "credentials/set",
         json!({ "ref": reference, "value": token }),
     )
     .await?;
@@ -409,6 +408,16 @@ pub async fn sync(app_handle: &AppHandle) -> Result<GatewayStatus, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn harness_remote_wire_contract_and_credential_projection() {
+        let request = dsh_rpc_body("test", "credentials/describe", json!({"refs":["TEST_REF"]}));
+        assert_eq!(request["method"], "credentials/describe");
+        assert_eq!(request["payload"], json!({"args":{"refs":["TEST_REF"]}}));
+        assert!(credential_present(&json!({"TEST_REF":{"configured":true}}), "TEST_REF"));
+        assert!(!credential_present(&json!({}), "TEST_REF"));
+        assert!(!credential_present(&json!({"TEST_REF":{"configured":false}}), "TEST_REF"));
+    }
 
     #[test]
     fn endpoint_appends_contract_path_and_escapes_checkout_id() {

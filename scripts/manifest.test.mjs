@@ -20,10 +20,10 @@ test('one package owns the JoyHouse Host, Client, and bundle faces', async () =>
   assert.equal(manifest.exports['./client'].default, './lib/client.js')
   assert.equal(manifest.dsh.bundle.patch, './cordis.patch.yml')
   assert.deepEqual(manifest.dsh.client.inject, [
-    '@deepseek-ai/dsh-client-runtime',
     '@deepseek-ai/dsh-client-ui-settings',
     '@deepseek-ai/dsh-client-locale',
     '@deepseek-ai/dsh-client-ui-sidebar',
+    '@deepseek-ai/dsh-client-ui-layout',
   ])
 })
 
@@ -38,9 +38,10 @@ test('JoyHouse contributes optional settings and workbench through documented sl
   assert.doesNotMatch(client, /'settings.onboarding'/)
   assert.match(client, /id: 'joyhouse-workbench'/)
   assert.match(workbench, /JOYHOUSE LIFE OS/)
-  assert.match(workbench, /role="dialog"/)
-  assert.match(workbench, /aria-modal="true"/)
-  assert.match(workbench, /event\.key === 'Escape'/)
+  assert.match(client, /ctx\.slots\.inject\('shell\.overlay'/)
+  assert.match(client, /ctx\.slots\.inject\('joyhouse\.workspace'/)
+  assert.match(workbench, /<ModulePane id="workbench"/)
+  assert.doesNotMatch(workbench, /aria-modal|role="dialog"/)
   assert.match(packagePatch, /- insert:/)
   assert.doesNotMatch(packagePatch, /id: agent-default-model/)
   assert.match(packagePatch, /joyhouse:/)

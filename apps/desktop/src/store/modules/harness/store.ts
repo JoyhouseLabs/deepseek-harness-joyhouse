@@ -262,9 +262,9 @@ export const harness = defineStore({
         await invoke('launch_harness')
         this.serviceRunning = true
         // 后端遇到端口占用时会自动递增并持久化端口，启动后重新读取真实地址。
-        const runtimeInfo = await invoke<{ service_url: string }>('get_runtime_info')
+        const runtimeInfo = await invoke<{ service_url: string, launch_url?: string | null }>('get_runtime_info')
         this.serviceUrl = runtimeInfo.service_url
-        this.iframeSrc = generateTimestampedUrl(runtimeInfo.service_url)
+        this.iframeSrc = generateTimestampedUrl(runtimeInfo.launch_url ?? runtimeInfo.service_url)
 
         let healthy = false
         let notOwned = false
@@ -285,9 +285,9 @@ export const harness = defineStore({
         // （auto_start）而提前返回，此刻端口若尚未落库，上面读到的 service_url 会是
         // 旧端口；健康检查通过意味着服务已在最终端口就绪，此时读取必然准确。
         // 避免 iframe 挂载到一个无人监听的地址（表现为首次加载失败、刷新后恢复）。
-        const readyInfo = await invoke<{ service_url: string }>('get_runtime_info')
+        const readyInfo = await invoke<{ service_url: string, launch_url?: string | null }>('get_runtime_info')
         this.serviceUrl = readyInfo.service_url
-        this.iframeSrc = generateTimestampedUrl(readyInfo.service_url)
+        this.iframeSrc = generateTimestampedUrl(readyInfo.launch_url ?? readyInfo.service_url)
         this.serviceHealthy = true
         // 服务（重）启动成功：清空插件异常修复态（若曾进入），并重置已「暂不处理」的插件
         this.recovery = { required: false, info: null, attempts: 0, busy: false }
@@ -335,21 +335,19 @@ export const harness = defineStore({
         catch (err) {
           console.error('[Harness] failed to listen install-progress:', err)
         }
-        const runtimeInfo = await invoke<{ service_url: string }>('get_runtime_info')
+        const runtimeInfo = await invoke<{ service_url: string, launch_url?: string | null }>('get_runtime_info')
         this.serviceUrl = runtimeInfo.service_url
-        this.iframeSrc = generateTimestampedUrl(runtimeInfo.service_url)
+        this.iframeSrc = generateTimestampedUrl(runtimeInfo.launch_url ?? runtimeInfo.service_url)
 
         // 已安装过则跳过安装界面，避免每次启动都闪现"正在安装依赖..."
         const config = await invoke<{
           installed: boolean
         }>('get_app_config')
 
-        // 仅首次使用需要检测环境/安装依赖；之后直接进入页面。
-        // 桌面端自更新（MSI 强杀进程）后 store 可能被复位/损坏显示未安装，
-        // 但运行时文件已全部在盘——此时跳过安装/下载界面，install_dependencies
-        // 内部自愈补记 installed 后直接启动，避免自动重开时闪现误导用户的界面。
-        if (!config.installed) {
-          const ready = await invoke<boolean>('runtime_ready')
+        // installed 只是历史记录；产品升级后旧核心仍在盘，必须先核对产品 pin。
+        // 已匹配时不显示安装页；仅记录丢失时由安装流程补记，不重新下载。
+        const ready = await invoke<boolean>('runtime_ready')
+        if (!config.installed || !ready) {
           if (!ready) {
             this.status = 'installing'
             this.installer = { ...initialInstaller, title: i18next.t('status.installing') }

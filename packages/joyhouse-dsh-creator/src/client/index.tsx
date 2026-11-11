@@ -1,5 +1,6 @@
-import { useState } from 'react';
-import type { ClientContext } from '@deepseek-ai/dsh-client-runtime/client';
+import { ModulePane, useNavigation, type Navigation, type WorkspaceProps } from '@joyhouse/ui';
+import type { Context as ClientContext } from '@deepseek-ai/cordis';
+import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client';
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client';
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client';
@@ -14,13 +15,14 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
         'joyhouse.creator': Key;
     }
 }
-export const inject = ['slots', 'locale', 'connection'];
+export const inject = ['slots', 'locale', 'connection', 'joyhouseNavigation'];
 interface Injected {
+    navigation: Navigation;
     t: Translate;
     api: ClientApi;
 }
-function Action({ wide, t, api }: PropsRuntime<'sidebar.footer.action'> & Injected): React.JSX.Element {
-    const [open, setOpen] = useState(false);
+function Action({ wide, t, navigation }: PropsRuntime<'sidebar.footer.action'> & Injected): React.JSX.Element {
+    const state = useNavigation(navigation);
     return (
         <div data-joyhouse-sidebar-action style={{ display: 'flex', flexDirection: 'column', width: wide ? '100%' : 36, minWidth: 0 }}>
             <style>{`[data-slot="sidebar.footer.action"] { display: flex !important; flex-direction: column; align-items: stretch; gap: 0; width: 100%; min-width: 0; } [data-joyhouse-sidebar-trigger]:hover { background: var(--dsw-alias-interactive-bg-hover) !important; }`}</style>
@@ -29,15 +31,14 @@ function Action({ wide, t, api }: PropsRuntime<'sidebar.footer.action'> & Inject
                 type="button"
                 title={t('entry')}
                 aria-label={t('entry')}
-                aria-haspopup="dialog"
-                aria-expanded={open}
-                onClick={() => setOpen(true)}
+                aria-current={state.active === 'creator' ? 'page' : undefined}
+                onClick={() => navigation.open('creator')}
                 style={{
                     display: 'flex', alignItems: 'center', justifyContent: wide ? 'flex-start' : 'center',
-                    gap: wide ? 8 : 0, width: wide ? 'calc(100% + 4px)' : 36,
-                    height: wide ? 42 : 36, margin: wide ? '4px -2px' : '8px 0 10px',
-                    padding: wide ? '0 10px 0 8px' : 0, boxSizing: 'border-box', flexShrink: 0,
-                    border: 0, borderRadius: wide ? 12 : '50%', background: 'transparent',
+                    gap: wide ? 'var(--dsh-sidebar-label-gap, 6px)' : 0, width: wide ? '100%' : 36,
+                    height: wide ? 42 : 36, margin: wide ? '4px 0' : '8px 0 10px',
+                    padding: wide ? '0 calc(var(--dsh-sidebar-row-padding, 12px) - var(--dsh-sidebar-paint-inset, 3px))' : 0, boxSizing: 'border-box', flexShrink: 0,
+                    border: 0, borderInline: wide ? 'var(--dsh-sidebar-paint-inset, 3px) solid transparent' : 0, backgroundClip: wide ? 'padding-box' : 'border-box', borderRadius: 'var(--dsw-radius-md, 12px)', background: 'transparent',
                     color: 'inherit', cursor: 'pointer', fontFamily: 'inherit', fontSize: 14,
                     lineHeight: '22px', textAlign: 'left', overflow: 'hidden',
                 }}
@@ -47,15 +48,21 @@ function Action({ wide, t, api }: PropsRuntime<'sidebar.footer.action'> & Inject
                 </svg>
                 {wide && <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t('entry')}</span>}
             </button>
-            {open && <Studio api={api} t={t} close={() => setOpen(false)}/>}
         </div>
     );
 }
+function CreatorPanel({ navigation, state, controls, api, t }: WorkspaceProps & Injected): React.JSX.Element {
+    return <ModulePane id="creator" state={state}>
+        {state.visited.includes('creator') && <Studio api={api} t={t} controls={controls} close={() => navigation.chat()}/>}
+    </ModulePane>;
+}
 export function apply(ctx: ClientContext): void {
     ctx.effect(() => ctx.locale.register('joyhouse.creator', { zh, en }), 'creator: locales');
+    const navigation = ctx.get('joyhouseNavigation') as Navigation;
     const connection = ctx.get('connection') as ConnectionHandle | undefined;
     if (!connection)
         throw new Error('CREATOR_CONNECTION_UNAVAILABLE');
     const t = ctx.locale.bind('joyhouse.creator') as Translate, api = createApi(connection.rpc);
-    ctx.slots.inject('sidebar.footer.action', () => ctx.slots.register({ name: 'sidebar.footer.action', id: 'joyhouse-creator', order: -8, inject: (): Injected => ({ t, api }) }, Action));
+    ctx.slots.inject('sidebar.footer.action', () => ctx.slots.register({ name: 'sidebar.footer.action', id: 'joyhouse-creator', order: -8, inject: (): Injected => ({ t, api, navigation }) }, Action));
+    ctx.slots.inject('joyhouse.workspace', () => ctx.slots.register({ name: 'joyhouse.workspace', id: 'joyhouse-creator-panel', inject: () => ({ t, api }) }, CreatorPanel));
 }

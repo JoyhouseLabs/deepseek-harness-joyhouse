@@ -11,7 +11,8 @@ export const name = 'joyhouse-creator';
 export const inject = ['connection', 'llm', 'webServer'];
 export function apply(ctx: Context): void {
     // 本插件的私有资料只允许本地运行时访问，不向局域网部署开放。
-    if (!['127.0.0.1', 'localhost', '::1', '[::1]'].includes(ctx.webServer.host))
+    if (!['127.0.0.1', 'localhost', '::1', '[::1]'].includes(ctx.webServer.host)
+        || ctx.connection.allowsRemoteAuthorities)
         throw new Error('CREATOR_LOOPBACK_REQUIRED');
     const service = new CreatorService(new CreatorStore(dshHomePath('joyhouse', 'creator', 'creator.sqlite')), {
         async models() {
@@ -28,12 +29,15 @@ export function apply(ctx: Context): void {
         stream(provider, model, prompt, system, signal) { return ctx.llm.stream({ provider, model, system, messages: [createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: prompt }] })], tools: [], maxTokens: 6000, signal }); },
     });
     ctx.effect(() => () => service.dispose(), 'creator: private store and model tasks');
-    ctx.connection.rpc.handle('/joyhouse-creator', async (method, payload, signal) => {
+    ctx.connection.rpc.handle('/joyhouse-creator', async (method, payload, signal, peer) => {
+        // Harness 0.2 以 Peer 身份代替旧的 authority 注册选项。
+        if (peer?.principal.kind !== 'owner')
+            return { ok: false, error: { code: 'forbidden', message: 'CREATOR_OWNER_REQUIRED', details: {} } };
         try {
             return { ok: true, value: await service.call(method, payload, signal) };
         }
         catch (error) {
             return { ok: false, error: { code: 'internal', message: error instanceof StudioError ? error.message : 'CREATOR_UNAVAILABLE', details: {} } };
         }
-    }, { authority: 'loopback' });
+    });
 }

@@ -1,11 +1,17 @@
 /** JoyHouse product onboarding and workbench entries in documented DSH slots. */
-import type { ClientContext } from '@deepseek-ai/dsh-client-runtime/client'
+import type { Context as ClientContext } from '@deepseek-ai/cordis'
 // Type-only: supplies the layout-owned `sidebar` slot declaration used by the
 // sidebar package's exported contract.
+import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
+import { createNavigation } from '@joyhouse/ui'
+import { createWorkspaceDock } from './workspace-dock.ts'
+import type { MainPanelId } from '@deepseek-ai/dsh-client-ui-layout/client'
+import { WorkspaceHost, WorkspaceMount } from './workspace-host.tsx'
+import { WorkbenchPanel } from './workbench-action.tsx'
 import { LifeOSBrandMark, LifeOSBrandName } from './brand.tsx'
 import { JoyHouseSidebarActions } from './sidebar-actions.tsx'
 import { JoyHouseGatewaySettings } from './gateway-settings.tsx'
@@ -22,7 +28,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
 const NS = 'joyhouse.workbench'
 
 /** The client services required for locale-aware onboarding and sidebar UI. */
-export const inject = ['slots', 'locale']
+export const inject = ['slots', 'locale', 'layout']
 
 /**
  * Registers the workbench trigger and knowledge entry in the official sidebar.
@@ -31,6 +37,28 @@ export const inject = ['slots', 'locale']
 export function apply(ctx: ClientContext): void {
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'joyhouse-workbench: copy dictionaries')
   const t = ctx.locale.bind(NS) as JoyHouseGatewayInjected['t']
+
+  const panelId = 'joyhouse-workspaces' as MainPanelId
+  const dock = createWorkspaceDock()
+  const navigation = createNavigation(active => {
+    if (active) ctx.layout.selectPanel(panelId)
+    else if (ctx.layout.panelInfo.getSnapshot().activePanelId === panelId) ctx.layout.selectPanel(null)
+  })
+  ctx.effect(() => ctx.layout.panelInfo.subscribe(() => {
+    if (ctx.layout.panelInfo.getSnapshot().activePanelId !== panelId) navigation.chat()
+  }), 'joyhouse-workbench: native navigation')
+  ctx.slots.inject('main', () => ctx.slots.register({
+    name: 'main', key: panelId, inject: () => ({ dock }),
+  }, WorkspaceMount))
+  ctx.provide('joyhouseNavigation', navigation)
+  ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+    name: 'shell.overlay', id: 'joyhouse-workspaces',
+    children: { 'joyhouse.workspace': { kind: 'list', scope: 'root' } },
+    inject: () => ({ t, navigation, dock }),
+  }, WorkspaceHost))
+  ctx.slots.inject('joyhouse.workspace', () => ctx.slots.register({
+    name: 'joyhouse.workspace', id: 'workbench', inject: () => ({ t }),
+  }, WorkbenchPanel))
 
   ctx.slots.inject('settings.section', () => ctx.slots.register({
     name: 'settings.section',
@@ -44,7 +72,7 @@ export function apply(ctx: ClientContext): void {
     name: 'sidebar.footer.action',
     id: 'joyhouse-workbench',
     order: -10,
-    inject: (): JoyHouseGatewayInjected => ({ t }),
+    inject: () => ({ t, navigation }),
   }, JoyHouseSidebarActions))
 
   ctx.slots.inject('sidebar.brand.mark', () => ctx.slots.register({

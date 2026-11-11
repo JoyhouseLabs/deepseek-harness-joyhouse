@@ -1,3 +1,4 @@
+pub mod auth;
 pub mod status;
 pub mod utils;
 pub(crate) mod win_inspector;
@@ -173,6 +174,7 @@ fn terminate_owned_process() {
     let Some(owned) = take_owned_process() else {
         return;
     };
+    auth::clear(owned.pid);
 
     #[cfg(windows)]
     {
@@ -247,6 +249,7 @@ pub fn has_owned_process() -> bool {
 /// （tick 与监视线程并发）只会生效一次，后续调用返回 None。
 fn on_owned_process_exit(pid: u32) -> Option<OwnedProcess> {
     let owned = take_owned_process_if(pid)?;
+    auth::clear(pid);
 
     log::warn!(
         "Owned Harness process {} exited; resetting status to Stopped",
@@ -811,7 +814,8 @@ pub async fn launch(app_handle: tauri::AppHandle) -> Result<(), String> {
             );
             // 记录 PID+端口供下次启动清扫崩溃残留的孤儿实例（见 sweep_orphan_harness）
             persist_harness_pid(&app_handle, pid, setting.port);
-            spawn_output_readers(stdout, stderr, log_path);
+            auth::begin(pid, setting.port);
+            spawn_output_readers(stdout, stderr, log_path, pid, setting.port);
             Ok(())
         }
         Err(e) => {
@@ -908,12 +912,13 @@ pub async fn install(
         let outdated = index == 1 && {
             let installed_version = config::get_dsh_version(app_handle);
             let latest_version = download::parse_version_from_tag(&dsh_release.tag);
-            // 版本号可解析且不同 → 必须更新；版本不可解析时退回 commit 比对
+            // 版本不同或无法读取时都必须更新，历史 commit 不能证明当前文件完整。
             let version_differs = match (installed_version.as_deref(), latest_version.as_deref()) {
                 (Some(a), Some(b)) => a != b,
-                _ => false,
+                _ => true,
             };
             version_differs
+                || crate::service::product::validate_installed_runtime(app_handle).is_err()
                 || config::get_dsh_pkg_commit(app_handle).as_deref()
                     != Some(dsh_release.commit.as_str())
         };
@@ -1015,8 +1020,7 @@ pub async fn proxy_health_check(port: u16) -> Result<String, String> {
     if !has_owned_process() {
         return Err("HARNESS_NOT_OWNED: no Harness process is owned by this app".to_string());
     }
-    let client = utils::loopback_http_client(config::HEALTH_CHECK_TIMEOUT)
-        .map_err(|e| format!("HARNESS_HEALTH_CLIENT_FAILED: {e}"))?;
+    let client = auth::http_client(port, config::HEALTH_CHECK_TIMEOUT).await?;
     let mut failures = Vec::with_capacity(2);
 
     for endpoint in [

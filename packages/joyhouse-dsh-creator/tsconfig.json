@@ -9,7 +9,8 @@
     "lib": [
       "ES2024",
       "DOM",
-      "DOM.Iterable"
+      "DOM.Iterable",
+      "ESNext.Disposable"
     ],
     "module": "ESNext",
     "moduleResolution": "Bundler",

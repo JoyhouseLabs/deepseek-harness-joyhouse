@@ -16,7 +16,7 @@
 [测试类型] 功能
 [前置条件] 全新安装环境，`%APPDATA%\io.github.hairyf.deepseek-harness-desktop` 下无 `runtime`、`dependencies`，且 `.store.dat` 不存在；网络可达 nodejs.org 与 github.com；Windows x64
 [测试步骤] 1. 删除 `%APPDATA%\io.github.hairyf.deepseek-harness-desktop` 下的 `runtime`、`dependencies` 目录与 `.store.dat` 文件，确认应用数据已被清空。2. 首次启动桌面端，进入「安装依赖」界面，等待状态机由 Initial 变为 Installing 并观察 install-progress 事件。3. 安装完成后执行 `runtime\node.exe --version`，并查看 `dependencies\dsh\node_modules\@deepseek-ai\dsh\lib\bin.js` 是否存在。4. 读取本次 install_dependencies 的返回结果与 store 中 installed 字段
-[预期结果] 1. 界面显示安装进度从 0% 递增，状态机由 Initial 变为 Installing，并持续推送 install-progress 事件。2. 安装进度百分比单调递增直至 100%，`runtime\node.exe` 已落盘。3. `runtime\node.exe --version` 输出 v22.22.0，`dependencies\dsh\node_modules\@deepseek-ai\dsh\lib\bin.js` 与 `dependencies\pnpm\bin\pnpm.cjs` 均存在。4. install_dependencies 返回 true，store 中 installed 为 true
+[预期结果] 1. 界面显示安装进度从 0% 递增，状态机由 Initial 变为 Installing，并持续推送 install-progress 事件。2. 安装进度百分比单调递增直至 100%，`runtime\node.exe` 已落盘。3. `runtime\node.exe --version` 输出 v24.21.0，`dependencies\dsh\node_modules\@deepseek-ai\dsh\lib\bin.js` 与 `dependencies\pnpm\bin\pnpm.cjs` 均存在。4. install_dependencies 返回 true，store 中 installed 为 true
 
 ## [P1] 验证安装完成后状态机由 Installing 进入 Running
 [测试类型] 可靠性
@@ -26,7 +26,7 @@
 
 ## [P2] 验证本机已有内核时跳过下载并复用本地文件
 [测试类型] 兼容性
-[前置条件] 本机已装入与最新 release 一致的 dsh 内核且 dsh_pkg_commit 与最新 commit 相同；`runtime\node.exe`（v22.22.0）与 pnpm 已就绪；store 中 installed 为 true；网络可达
+[前置条件] 本机已装入与最新 release 一致的 dsh 内核且 dsh_pkg_commit 与最新 commit 相同；`runtime\node.exe`（v24.21.0）与 pnpm 已就绪；store 中 installed 为 true；网络可达
 [测试步骤] 1. 记录 `dependencies\dsh\node_modules\@deepseek-ai\dsh` 目录文件的修改时间作为基线。2. 启动桌面端并触发 install_dependencies，观察日志中是否出现 Download 任务。3. 流程结束后重新比对目录文件修改时间与 install_dependencies 返回值
 [预期结果] 1. 日志出现 "Dependencies already installed and up to date, skipping installation"，不出现 Download 日志。2. 目录文件修改时间与基线一致（未被重新解压），install_dependencies 返回 false。3. 服务正常进入 Running，无任何重新下载
 
@@ -92,17 +92,17 @@
 > 风险：高
 > 覆盖：本机已有兼容 Node/pnpm 时直接复用，不修改系统环境；未检测到才走内置运行时
 
-## [P1] 验证本机已有兼容 Node v22.22.0 时复用不下载
+## [P1] 验证本机已有兼容 Node v24.21.0 时复用不下载
 [测试类型] 兼容性
-[前置条件] 本机 PATH 中存在 node v22.22.0（`node --version` 输出 v22.22.0）；`%APPDATA%\io.github.hairyf.deepseek-harness-desktop\runtime` 不存在；网络可达
-[测试步骤] 1. 在本机安装 Node v22.22.0 并加入 PATH，确认 `node --version` 输出 v22.22.0。2. 清空 `runtime` 目录后启动桌面端触发安装，观察日志与 `runtime` 目录变化。3. 安装完成后读取 get_active_node_version 并确认服务启动
-[预期结果] 1. 日志出现 "Detected compatible local Node.js (C:\...\node.exe), skipping bundled runtime"，Node 任务被跳过。2. `runtime` 目录未被创建，仅 dsh 与 pnpm 任务执行下载/解压。3. get_active_node_version 返回 22.22.0，服务正常启动进入 Running
+[前置条件] 本机 PATH 中存在 node v24.21.0（`node --version` 输出 v24.21.0）；`%APPDATA%\io.github.hairyf.deepseek-harness-desktop\runtime` 不存在；网络可达
+[测试步骤] 1. 在本机安装 Node v24.21.0 并加入 PATH，确认 `node --version` 输出 v24.21.0。2. 清空 `runtime` 目录后启动桌面端触发安装，观察日志与 `runtime` 目录变化。3. 安装完成后读取 get_active_node_version 并确认服务启动
+[预期结果] 1. 日志出现 "Detected compatible local Node.js (C:\...\node.exe), skipping bundled runtime"，Node 任务被跳过。2. `runtime` 目录未被创建，仅 dsh 与 pnpm 任务执行下载/解压。3. get_active_node_version 返回 24.21.0，服务正常启动进入 Running
 
 ## [P2] 验证本机 Node 版本过期时回退内置 Node
 [测试类型] 兼容性
-[前置条件] 本机 PATH 中存在 node v22.14.0（低于 v22.15.0 下限）；捆绑 `runtime\node.exe` 已是 v22.22.0；网络可达
-[测试步骤] 1. 在本机安装 Node v22.14.0 并加入 PATH，确认 `node --version` 输出 v22.14.0。2. 确保 `%APPDATA%\io.github.hairyf.deepseek-harness-desktop\runtime\node.exe` 位于 v22.22.0。3. 启动安装，观察 Node 任务是否走捆绑运行时（is_runtime_compatible 判定）与安装结果
-[预期结果] 1. 本机 v22.14.0 不满足 v22.15.0 门槛，get_local_node_path 返回 None，不使用本机 node。2. 捆绑 `runtime\node.exe`（v22.22.0）被复用，Node 任务 check_installed 通过兼容判定、不重新下载。3. get_active_node_version 返回 22.22.0，安装成功并进入 Running
+[前置条件] 本机 PATH 中存在 node v24.8.0（低于 v24.9.0 下限）；捆绑 `runtime\node.exe` 已是 v24.21.0；网络可达
+[测试步骤] 1. 在本机安装 Node v24.8.0 并加入 PATH，确认 `node --version` 输出 v24.8.0。2. 确保 `%APPDATA%\io.github.hairyf.deepseek-harness-desktop\runtime\node.exe` 位于 v24.21.0。3. 启动安装，观察 Node 任务是否走捆绑运行时（is_runtime_compatible 判定）与安装结果
+[预期结果] 1. 本机 v24.8.0 不满足 v24.9.0 门槛，get_local_node_path 返回 None，不使用本机 node。2. 捆绑 `runtime\node.exe`（v24.21.0）被复用，Node 任务 check_installed 通过兼容判定、不重新下载。3. get_active_node_version 返回 24.21.0，安装成功并进入 Running
 
 ## [P2] 验证本机已有 pnpm 时优先用用户 pnpm
 [测试类型] 兼容性
@@ -112,13 +112,13 @@
 
 ## [P2] 验证本机无 Node 时走内置运行时
 [测试类型] 兼容性
-[前置条件] 本机 PATH 中无任何 node（`where node` 无结果）；捆绑 `runtime\node.exe`（v22.22.0）缺失或可下载；网络可达
+[前置条件] 本机 PATH 中无任何 node（`where node` 无结果）；捆绑 `runtime\node.exe`（v24.21.0）缺失或可下载；网络可达
 [测试步骤] 1. 移除本机所有 node（或确保 PATH 中无 node），确认 `where node` 无输出。2. 启动安装，观察 Node 任务是否下载/使用内置运行时。3. 安装完成后校验 `runtime\node.exe` 与 get_active_node_version
-[预期结果] 1. get_local_node_path 返回 None（无本地 node），Node 任务走下载路径（runtime 缺失时）或复用已装捆绑运行时。2. `runtime\node.exe`（v22.22.0）就绪，dsh/pnpm 任务正常执行。3. get_active_node_version 返回 22.22.0，安装完成并进入 Running
+[预期结果] 1. get_local_node_path 返回 None（无本地 node），Node 任务走下载路径（runtime 缺失时）或复用已装捆绑运行时。2. `runtime\node.exe`（v24.21.0）就绪，dsh/pnpm 任务正常执行。3. get_active_node_version 返回 24.21.0，安装完成并进入 Running
 
 ## [P4] 验证复用过程不修改系统 PATH/环境
 [测试类型] 安全性
-[前置条件] 本机已有兼容 node v22.22.0 与用户 pnpm 11.7.0；命令行集成开关 cli_link_enabled 为 false；`$DSH_HOME` 指向 `%USERPROFILE%\.dsh`
+[前置条件] 本机已有兼容 node v24.21.0 与用户 pnpm 11.7.0；命令行集成开关 cli_link_enabled 为 false；`$DSH_HOME` 指向 `%USERPROFILE%\.dsh`
 [测试步骤] 1. 记录安装前 `$env:PATH` 完整值、用户级环境变量与 `%LOCALAPPDATA%\deepseek-harness\bin` 目录是否存在。2. 触发 install_dependencies 并等待完成。3. 安装后再读取 `$env:PATH`、用户级环境变量与 `bin` 目录
 [预期结果] 1. 安装后 `$env:PATH` 与安装前完全一致（未追加 `%LOCALAPPDATA%\deepseek-harness\bin`）。2. `%LOCALAPPDATA%\deepseek-harness\bin` 未因本次复用而新建或写入 shim（sync_cli_link 走 cli::remove）。3. 用户环境变量中未新增 `dsh` 相关 PATH 项，本机 node/pnpm 未被改写或重装
 
@@ -405,7 +405,7 @@
 ## [P2] 验证依赖未就绪时点击启动会先自动完成安装再启动服务
 [测试类型] 功能
 [前置条件] 全新安装，store installed=false；网络可访问 GitHub；服务未运行
-[测试步骤] 1. 点击「启动」。2. 观察状态变化与依赖安装（Node.js v22.22.0/dsh/pnpm 11.7.0 下载与解压）。3. 安装完成后观察服务拉起
+[测试步骤] 1. 点击「启动」。2. 观察状态变化与依赖安装（Node.js v24.21.0/dsh/pnpm 11.7.0 下载与解压）。3. 安装完成后观察服务拉起
 [预期结果] 1. 状态先进入 Installing（触发 install_dependencies 安装三件套）。2. 三件套下载解压完成，installed 置为 true，install_dependencies 返回且日志提示安装完成。3. 状态转 Starting 后进入 Running，服务按 --profile web --port 3080 拉起
 
 ## [P3][反向] 验证端口 3080 已被占用时服务自动顺延而不崩溃
@@ -1024,9 +1024,9 @@
 
 ## [P2] 验证shim优先使用本机兼容Node并在不兼容时回退内置Node
 [测试类型] 功能
-[前置条件] release 构建；本机 PATH 前置 Node v22.22.0；内置 Node 已随应用安装至运行时目录；`cli_link_enabled` 为 true
+[前置条件] release 构建；本机 PATH 前置 Node v24.21.0；内置 Node 已随应用安装至运行时目录；`cli_link_enabled` 为 true
 [测试步骤] 1. 在 PATH 前置本机 Node 目录后新开终端执行 `dsh --version`。2. 将本机 Node 切换为不兼容版本 v21.7.0（PATH 中仅有 v21.7.0）后新开终端执行 `dsh --version`。
-[预期结果] 1. shim 解析到本机 `node`（v22.22.0 满足 v22.15+ 条件），`dsh --version` 输出版本号、退出码为 0。2. 本机 Node v21.7.0 不满足兼容条件，shim 回退使用内置 `%APP_DIR%\runtime\node.exe`，`dsh --version` 仍输出版本号、退出码为 0。
+[预期结果] 1. shim 解析到本机 `node`（v24.21.0 满足 v24.9+ 条件），`dsh --version` 输出版本号、退出码为 0。2. 本机 Node v21.7.0 不满足兼容条件，shim 回退使用内置 `%APP_DIR%\runtime\node.exe`，`dsh --version` 仍输出版本号、退出码为 0。
 
 ## [P2] 验证用户已安装pnpm时pnpm shim优先转发用户pnpm
 [测试类型] 功能

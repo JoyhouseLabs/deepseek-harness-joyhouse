@@ -178,8 +178,7 @@ fn validate_manifest(manifest: &ProductManifest) -> Result<(), String> {
         .tag
         .strip_prefix("dsh-")
         .and_then(|value| value.rsplit_once('-').map(|pair| pair.0));
-    if manifest.runtime.release.repository
-        != "https://github.com/dsh-tauri-desk/deepseek-harness-pkg"
+    if manifest.runtime.release.repository != "https://github.com/JoyhouseLabs/joyhouse-harness-runtime"
         || release_version != Some(manifest.runtime.version.as_str())
         || manifest.runtime.release.commit.len() != 40
         || !manifest
@@ -307,10 +306,10 @@ pub struct ProductRuntimeAsset {
 
 pub fn product_runtime_asset(manifest: &ProductManifest) -> Result<ProductRuntimeAsset, String> {
     let name = match (std::env::consts::OS, std::env::consts::ARCH) {
-        ("windows", _) => "deepseek-harness-pkg-windows.zip",
+        ("windows", "x86_64") => "deepseek-harness-pkg-windows.zip",
         ("macos", "aarch64") => "deepseek-harness-pkg-macos-arm64.zip",
         ("macos", "x86_64") => "deepseek-harness-pkg-macos-x64.zip",
-        ("linux", _) => "deepseek-harness-pkg-linux.zip",
+        ("linux", "x86_64") => "deepseek-harness-pkg-linux.zip",
         (os, arch) => {
             return Err(format!(
                 "PRODUCT_RUNTIME_PLATFORM: unsupported platform {os} {arch}"
@@ -400,6 +399,39 @@ pub fn validate_runtime_version(
     }
 }
 
+/// 同版本也可能来自不同打包方；以已校验压缩包内的构建记录识别实际安装来源。
+pub fn validate_runtime_receipt(
+    manifest: &ProductManifest,
+    directory: &Path,
+) -> Result<(), String> {
+    let receipt: serde_json::Value = fs::read(directory.join("joyhouse-runtime-build.json"))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+        .ok_or_else(|| {
+            "PRODUCT_RUNTIME_BUILD_MISMATCH: Joyhouse runtime build receipt is missing".to_string()
+        })?;
+    let target = match (std::env::consts::OS, std::env::consts::ARCH) {
+        ("macos", "aarch64") => "darwin-arm64",
+        ("macos", "x86_64") => "darwin-x64",
+        ("windows", "x86_64") => "win32-x64",
+        ("linux", "x86_64") => "linux-x64",
+        _ => return Err("PRODUCT_RUNTIME_PLATFORM: unsupported platform".to_string()),
+    };
+    if receipt["schemaVersion"].as_u64() != Some(1)
+        || receipt["version"].as_str() != Some(manifest.runtime.version.as_str())
+        || receipt["commit"].as_str() != Some(manifest.runtime.release.commit.as_str())
+        || receipt["sourceCommit"].as_str() != Some(manifest.source.commit.as_str())
+        || receipt["target"].as_str() != Some(target)
+        || receipt["smoke"].as_str() != Some("passed")
+    {
+        return Err(
+            "PRODUCT_RUNTIME_BUILD_MISMATCH: installed build differs from the Joyhouse product pin"
+                .to_string(),
+        );
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -413,7 +445,7 @@ mod tests {
             assert_eq!(sha256(&artifact), plugin.sha256);
         }
         assert_eq!(manifest.profile.id, MANAGED_PROFILE_ID);
-        assert_eq!(manifest.runtime.version, "0.1.1-rc.2");
+        assert_eq!(manifest.runtime.version, "0.2.2-rc.1");
         assert_eq!(manifest.schema_version, 3);
         assert_eq!(manifest.gateway.provider, "joyhouse");
         assert_eq!(manifest.gateway.credential_ref, "JOYHOUSE_GATEWAY_TOKEN");
@@ -442,9 +474,60 @@ mod tests {
     #[test]
     fn runtime_version_must_match_exactly() {
         let manifest = load_manifest_from_dir(&source_product_dir()).unwrap();
-        assert!(validate_runtime_version(&manifest, Some("0.1.1-rc.2")).is_ok());
-        assert!(validate_runtime_version(&manifest, Some("0.1.1-rc.3")).is_err());
+        assert!(validate_runtime_version(&manifest, Some("0.2.2-rc.1")).is_ok());
+        assert!(validate_runtime_version(&manifest, Some("0.1.1-rc.2")).is_err());
         assert!(validate_runtime_version(&manifest, None).is_err());
+    }
+
+    #[test]
+    fn runtime_release_accepts_joyhouse_and_rejects_other_repositories() {
+        let mut manifest = load_manifest_from_dir(&source_product_dir()).unwrap();
+        manifest.runtime.release.repository =
+            "https://github.com/JoyhouseLabs/joyhouse-harness-runtime".to_string();
+        assert!(validate_manifest(&manifest).is_ok());
+        manifest.runtime.release.repository = "https://github.com/unknown/runtime".to_string();
+        assert!(validate_manifest(&manifest).is_err());
+    }
+
+    #[test]
+    fn same_version_requires_the_pinned_runtime_build() {
+        let mut manifest = load_manifest_from_dir(&source_product_dir()).unwrap();
+        manifest.runtime.release.repository =
+            "https://github.com/JoyhouseLabs/joyhouse-harness-runtime".to_string();
+        let directory = std::env::temp_dir().join(format!(
+            "joyhouse-runtime-receipt-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        fs::create_dir(&directory).unwrap();
+        assert!(validate_runtime_receipt(&manifest, &directory).is_err());
+        let target = match (std::env::consts::OS, std::env::consts::ARCH) {
+            ("macos", "aarch64") => "darwin-arm64",
+            ("macos", "x86_64") => "darwin-x64",
+            ("windows", "x86_64") => "win32-x64",
+            ("linux", "x86_64") => "linux-x64",
+            _ => return,
+        };
+        let receipt = serde_json::json!({"schemaVersion": 1, "version": manifest.runtime.version,
+            "commit": manifest.runtime.release.commit, "sourceCommit": manifest.source.commit,
+            "target": target, "smoke": "passed"});
+        let path = directory.join("joyhouse-runtime-build.json");
+        fs::write(&path, serde_json::to_vec(&receipt).unwrap()).unwrap();
+        assert!(validate_runtime_receipt(&manifest, &directory).is_ok());
+        for (key, value) in [
+            ("commit", "old-packager"),
+            ("target", "wrong-arch"),
+            ("smoke", "skipped"),
+        ] {
+            let mut changed = receipt.clone();
+            changed[key] = value.into();
+            fs::write(&path, serde_json::to_vec(&changed).unwrap()).unwrap();
+            assert!(validate_runtime_receipt(&manifest, &directory).is_err());
+        }
+        fs::remove_dir_all(&directory).unwrap();
     }
 
     #[test]

@@ -1,9 +1,11 @@
 /**
  * 侧边栏底部「知识库」入口：由独立资料中心插件在官方底部插槽中
- * 排列在工作台按钮下方。工作台弹窗的 KNOWLEDGE 卡片通过
- * `joyhouse:knowledge:open` 事件打开同一个工作区。
+ * 排列在工作台按钮下方，通过共享导航进入右侧资料工作区。
+ * 保留 `joyhouse:knowledge:open` 事件供已有入口使用。
  */
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
+import { ModulePane, useNavigation } from '@joyhouse/ui'
+import type { Navigation, WorkspaceProps } from '@joyhouse/ui'
 import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import { KnowledgeWorkspace } from './knowledge-workspace.tsx'
@@ -12,19 +14,20 @@ import { KnowledgeWorkspace } from './knowledge-workspace.tsx'
 export const KNOWLEDGE_OPEN_EVENT = 'joyhouse:knowledge:open'
 
 export interface KnowledgeInjected {
+  navigation: Navigation
   t: (key: string) => string
 }
 
 type KnowledgeActionProps = PropsRuntime<'sidebar.footer.action'> & KnowledgeInjected
 
-export function JoyHouseKnowledgeAction({ wide, t }: KnowledgeActionProps): React.JSX.Element {
-  const [open, setOpen] = useState(false)
+export function JoyHouseKnowledgeAction({ wide, t, navigation }: KnowledgeActionProps): React.JSX.Element {
+  const state = useNavigation(navigation)
 
   useEffect(() => {
-    const onOpenRequest = (): void => setOpen(true)
+    const onOpenRequest = (): void => navigation.open('knowledge')
     window.addEventListener(KNOWLEDGE_OPEN_EVENT, onOpenRequest)
     return () => window.removeEventListener(KNOWLEDGE_OPEN_EVENT, onOpenRequest)
-  }, [])
+  }, [navigation])
 
   return (
     <div data-joyhouse-sidebar-action style={{ display: 'flex', flexDirection: 'column', width: wide ? '100%' : 36, minWidth: 0 }}>
@@ -34,13 +37,14 @@ export function JoyHouseKnowledgeAction({ wide, t }: KnowledgeActionProps): Reac
         type="button"
         title={t('knowledgeOpen')}
         aria-label={t('knowledgeOpen')}
-        onClick={() => setOpen(true)}
+        aria-current={state.active === 'knowledge' ? 'page' : undefined}
+        onClick={() => navigation.open('knowledge')}
         style={{
           display: 'flex', alignItems: 'center', justifyContent: wide ? 'flex-start' : 'center',
-          gap: wide ? 8 : 0, width: wide ? 'calc(100% + 4px)' : 36, height: wide ? 42 : 36,
-          margin: wide ? '4px -2px' : '8px 0 10px', padding: wide ? '0 10px 0 8px' : 0,
+          gap: wide ? 'var(--dsh-sidebar-label-gap, 6px)' : 0, width: wide ? '100%' : 36, height: wide ? 42 : 36,
+          margin: wide ? '4px 0' : '8px 0 10px', padding: wide ? '0 calc(var(--dsh-sidebar-row-padding, 12px) - var(--dsh-sidebar-paint-inset, 3px))' : 0,
           boxSizing: 'border-box', flexShrink: 0,
-          border: 0, borderRadius: wide ? 12 : '50%', background: 'transparent', color: 'inherit',
+          border: 0, borderInline: wide ? 'var(--dsh-sidebar-paint-inset, 3px) solid transparent' : 0, backgroundClip: wide ? 'padding-box' : 'border-box', borderRadius: 'var(--dsw-radius-md, 12px)', background: 'transparent', color: 'inherit',
           cursor: 'pointer', fontFamily: 'inherit', fontSize: 14, lineHeight: '22px', textAlign: 'left', overflow: 'hidden',
         }}
       >
@@ -53,7 +57,13 @@ export function JoyHouseKnowledgeAction({ wide, t }: KnowledgeActionProps): Reac
           </span>
         )}
       </button>
-      <KnowledgeWorkspace t={t} open={open} onClose={() => setOpen(false)} />
+
     </div>
   )
+}
+
+export function KnowledgePanel({ t, navigation, state, controls }: WorkspaceProps & KnowledgeInjected): React.JSX.Element {
+  return <ModulePane id="knowledge" state={state}>
+    <KnowledgeWorkspace t={t} open={state.visited.includes('knowledge')} controls={controls} onClose={() => navigation.chat()} />
+  </ModulePane>
 }

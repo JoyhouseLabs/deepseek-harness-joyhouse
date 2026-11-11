@@ -61,7 +61,7 @@ assert.equal(pluginManifest.version, metadata.product.version)
 assert.equal(pluginManifest.dsh.client.platform, 'web')
 assert.equal(pluginManifest.dsh.bundle.patch, './cordis.patch.yml')
 assert.equal(pluginManifest.exports['./client'].default, './lib/client.js')
-assert.equal(pluginManifest.exports['./invariant'].default, './lib/invariant.js')
+assert.equal(pluginManifest.exports['./invariant'], undefined, 'Harness 0.2 no longer loads invariant companions')
 assert.ok(pluginManifest.files.includes('cordis.patch.yml'))
 assert.equal(profileManifest.dependencies[pluginManifest.name], pluginManifest.version)
 assert.deepEqual(profileManifest.dsh.profile.bundles, [

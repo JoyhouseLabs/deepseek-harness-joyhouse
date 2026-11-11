@@ -1,5 +1,6 @@
 /** English copy is the key-set source of truth for the JoyHouse client UI. */
 export const en = {
+  workspaceFocus: 'Focus mode', workspaceExitFocus: 'Exit focus', workspaceChat: 'Back to chat', workspaceLabel: 'Life OS workspace',
   workbenchEntry: 'Workbench',
   workbenchOpen: 'Open Joyhouse Life OS workbench',
   workbenchClose: 'Close workbench',
@@ -35,6 +36,7 @@ export type JoyHouseKey = keyof typeof en
 
 /** Simplified Chinese copy with the exact same keys as {@link en}. */
 export const zh: { [Key in JoyHouseKey]: string } = {
+  workspaceFocus: '专注模式', workspaceExitFocus: '退出专注', workspaceChat: '返回对话', workspaceLabel: 'Life OS 工作区',
   workbenchEntry: '工作台',
   workbenchOpen: '打开 Joyhouse Life OS 工作台',
   workbenchClose: '关闭工作台',

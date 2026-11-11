@@ -12,21 +12,9 @@ fn dsh_log_lock() -> &'static Mutex<()> {
     DSH_LOG_LOCK.get_or_init(|| Mutex::new(()))
 }
 
-/// 构造仅用于回环地址探测的 HTTP 客户端。
-///
-/// 生命周期探测访问的是本机 dsh，不能继承 `HTTP_PROXY` / `ALL_PROXY`：部分代理
-/// 不尊重回环地址直连，或应用进程没有 `NO_PROXY`，会把健康检查转发到外部代理，
-/// 造成端口已经监听但持续误报未就绪。
-pub(super) fn loopback_http_client(timeout: Duration) -> Result<reqwest::Client, reqwest::Error> {
-    reqwest::Client::builder()
-        .no_proxy()
-        .timeout(timeout)
-        .build()
-}
-
 /// 检查 Harness 是否真正在运行（探测指定端口，随配置端口联动）
 pub async fn is_dsh_running(port: u16) -> bool {
-    let client = loopback_http_client(Duration::from_secs(2)).ok(); // 将 Result 转为 Option
+    let client = super::auth::http_client(port, Duration::from_secs(2)).await.ok(); // 将 Result 转为 Option
 
     // 如果 client 创建失败，直接返回 false
     let client = match client {
@@ -61,7 +49,7 @@ pub fn is_port_in_use(port: u16) -> bool {
 /// - `stdout`: 子进程的标准输出
 /// - `stderr`: 子进程的标准错误输出
 /// - `log_path`: 前端日志面板读取的日志文件
-pub fn spawn_output_readers<R1, R2>(stdout: Option<R1>, stderr: Option<R2>, log_path: PathBuf)
+pub fn spawn_output_readers<R1, R2>(stdout: Option<R1>, stderr: Option<R2>, log_path: PathBuf, pid: u32, port: u16)
 where
     R1: Read + Send + 'static,
     R2: Read + Send + 'static,
@@ -74,6 +62,7 @@ where
             for line in reader.lines() {
                 match line {
                     Ok(line) => {
+                        let line = super::auth::observe_and_redact(pid, port, &line);
                         log::info!(target: "dsh", "{}", line);
                         append_log(&log_path, &line);
                     }
@@ -93,6 +82,7 @@ where
             for line in reader.lines() {
                 match line {
                     Ok(line) => {
+                        let line = super::auth::observe_and_redact(pid, port, &line);
                         log::warn!(target: "dsh", "{}", line);
                         append_log(&log_path, &line);
                     }

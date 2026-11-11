@@ -47,6 +47,7 @@ apps/desktop/                         Tauri 2 桌面应用
 packages/joyhouse-dsh-workbench/      JoyHouse 工作台插件
 packages/joyhouse-dsh-knowledge/      独立资料中心插件
 packages/joyhouse-dsh-creator/        独立 TypeScript 创作者插件
+packages/joyhouse-ui/                 共享模块导航与内容区契约（构建时内联）
 integration/                          托管 profile 的声明输入
 upstream/deepseek-harness/            只读上游 submodule
 upstream.json                         已批准的源码/运行时兼容元组
@@ -60,7 +61,7 @@ docs/gateway.md                       付费控制面与模型网关协议
 
 ## 开发
 
-要求 Node.js `^22.19.0` 或 `>=24.0.0`，使用仓库声明的 pnpm 10.28.2。
+要求 Node.js `>=24.9.0`，使用仓库声明的 pnpm 10.28.2。
 
 ```bash
 git submodule update --init --recursive
@@ -75,6 +76,8 @@ cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml
 cd /Users/joyhouse/workspace/train-child/joyhouse-desktop
 corepack pnpm desktop:dev
 ```
+
+工作台、资料中心和创作者默认在右侧内容区打开，保留左侧导航；页头「专注模式」可占满应用内容窗口，「退出专注」恢复侧栏。Esc 先退出专注，再返回对话；也可点击「返回对话」或选择其他会话。切换模块保留当前窗口内的表单、编辑与滚动状态，创作者仍需「保存」才写入数据库，重启不会保留未保存表单。
 
 资料中心通过左侧独立入口打开，支持本地笔记、今日工作日志、图片粘贴与可选云同步。同步服务部署见 [服务说明](services/library-sync/README.md)。已有资料目录保持不变，详见 [资料中心说明](packages/joyhouse-dsh-knowledge/README.md)。
 

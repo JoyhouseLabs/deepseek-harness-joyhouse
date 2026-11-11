@@ -4,7 +4,7 @@ import { readFile, writeFile } from 'node:fs/promises'
 
 const rootUrl = new URL('../', import.meta.url)
 const rootPath = decodeURIComponent(rootUrl.pathname.replace(/\/$/, ''))
-const RUNTIME_RELEASE_REPOSITORY = 'https://github.com/dsh-tauri-desk/deepseek-harness-pkg'
+const RUNTIME_RELEASE_REPOSITORY = 'https://github.com/JoyhouseLabs/joyhouse-harness-runtime'
 const RUNTIME_ASSETS = [
   'deepseek-harness-pkg-linux.zip',
   'deepseek-harness-pkg-macos-arm64.zip',
@@ -97,7 +97,9 @@ metadata.product.plugin = plugin.name
 metadata.product.version = plugin.version
 
 const products = [
+  { path: '.', manifest: await readJson('package.json') },
   { path: 'packages/joyhouse-dsh-workbench', manifest: plugin },
+  { path: 'packages/joyhouse-ui', manifest: await readJson('packages/joyhouse-ui/package.json') },
   ...await Promise.all((metadata.product.extensions ?? []).map(async extension => ({
     path: extension.path, manifest: await readJson(`${extension.path}/package.json`),
   }))),

@@ -72,16 +72,9 @@ pub async fn install_dependencies(app_handle: AppHandle) -> Result<bool, String>
     let pnpm_ok = download::Pnpm.check_installed(&app_handle);
     // JoyHouse 产品只跟随随应用签名分发的运行时 pin，不查询 GitHub `latest`。
     let dsh_release = product::runtime_release(&app_handle)?;
-    let installed_matches_product = config::get_dsh_version(&app_handle).as_deref()
-        == download::parse_version_from_tag(&dsh_release.tag).as_deref();
+    let installed_matches_product = product::validate_installed_runtime(&app_handle).is_ok();
 
-    // 启动自愈捷径：记录显示未安装、但运行时文件已全部在盘。常见于桌面端自更新
-    // 安装器强杀进程，或上次启动时核心文件短暂缺失被 workflow::start 复位
-    // `installed`（一旦复位，此后每次启动都会走进安装分支）。此时直接补记
-    // installed 收尾：不做联网核对、绝不整包重下——联网核对可能把「记录滞后」
-    // 误判为真更新，而重下整目录在 Windows 上极易破坏 node_modules（历史 issue：
-    // 重解压后启动报找不到 @deepseek-ai/dsh-client-ui-settings）。真更新一律由
-    // 启动后的 check_dsh_update 提示用户手动安装，启动路径不该自行下载。
+    // 实际文件与产品构建匹配时可以恢复丢失的安装记录；来源或版本变化必须先升级。
     if node_ok && dsh_files_ok && pnpm_ok && installed_matches_product {
         let setting = config::get_store_dat_setting(&app_handle);
         if !setting.installed {
@@ -102,7 +95,7 @@ pub async fn install_dependencies(app_handle: AppHandle) -> Result<bool, String>
     // 可用的 node_modules 整目录删除重解压，Windows 上原生模块 DLL 锁/重解压
     // 很容易留下破损安装，导致启动报找不到 @deepseek-ai/dsh-client-ui-settings
     // 或 HARNESS_NOT_FOUND。仅在真更新（UpdateAvailable）时才允许重新下载。
-    let dsh_need_install = if dsh_files_ok {
+    let dsh_need_install = if dsh_files_ok && installed_matches_product {
         let record_commit = config::get_dsh_pkg_commit(&app_handle);
         let record_tag = config::get_dsh_pkg_tag(&app_handle);
         let installed_version = config::get_dsh_version(&app_handle);
@@ -130,7 +123,7 @@ pub async fn install_dependencies(app_handle: AppHandle) -> Result<bool, String>
             download::UpdateCheck::UpdateAvailable => true,
         }
     } else {
-        // 核心文件缺失（首次安装或目录被清空）→ 安装产品 pin。
+        // 核心缺失、版本未知或与产品 pin 不同，均不能靠历史 commit 记录跳过安装。
         true
     };
 
@@ -190,6 +183,9 @@ pub async fn check_dsh_update(
     }
 
     let latest = product::runtime_release(&app_handle)?;
+    if product::validate_installed_runtime(&app_handle).is_err() {
+        return Ok(Some(latest));
+    }
     let record_commit = config::get_dsh_pkg_commit(&app_handle);
     let record_tag = config::get_dsh_pkg_tag(&app_handle);
     let installed_version = config::get_dsh_version(&app_handle);
@@ -242,17 +238,19 @@ pub fn get_dsh_status() -> workflow::status::Status {
     workflow::status::get_status()
 }
 
-/// 运行时文件是否已全部在盘（Node / Dsh / pnpm 三件套，纯本地检查、无网络）。
+/// 运行时文件齐全且实际 DSH 版本匹配产品 pin（纯本地检查、无网络）。
 ///
 /// 判定条件与 `install_dependencies` 的「启动自愈」捷径完全一致：桌面端自更新
 /// （MSI 强杀进程）后 store 可能被复位或损坏显示「未安装」，但运行时文件其实
 /// 已就绪——此时前端跳过安装/下载界面，交给 install_dependencies 内部自愈
 /// 补记 installed 后直接启动，避免自动重开时闪现误导用户的安装界面。
 #[tauri::command]
-pub fn runtime_ready(app_handle: AppHandle) -> bool {
-    download::Nodejs.check_installed(&app_handle)
+pub fn runtime_ready(app_handle: AppHandle) -> Result<bool, String> {
+    config::product_manifest(&app_handle)?;
+    Ok(download::Nodejs.check_installed(&app_handle)
         && download::Dsh.check_installed(&app_handle)
         && download::Pnpm.check_installed(&app_handle)
+        && product::validate_installed_runtime(&app_handle).is_ok())
 }
 
 #[cfg(test)]

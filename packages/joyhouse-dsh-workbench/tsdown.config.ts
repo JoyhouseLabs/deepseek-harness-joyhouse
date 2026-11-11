@@ -3,13 +3,12 @@ import { defineConfig } from 'tsdown'
 const PACKAGE_NAME = '@joyhouse/dsh-workbench'
 const NODE_EXTERNALS = new Set([
   '@deepseek-ai/cordis',
-  '@deepseek-ai/dsh-invariants',
 ])
 const CLIENT_EXTERNALS = new Set([
   'react',
   'react/jsx-runtime',
+  'react-dom',
   '@deepseek-ai/cordis',
-  '@deepseek-ai/dsh-client-runtime/client',
   '@deepseek-ai/dsh-client-ui-layout/client',
   '@deepseek-ai/dsh-client-ui-sidebar/client',
   '@deepseek-ai/dsh-client-ui-slots',
@@ -20,7 +19,6 @@ export default defineConfig([
     name: PACKAGE_NAME,
     entry: {
       index: 'src/index.ts',
-      invariant: 'src/invariant.ts',
     },
     outDir: 'lib',
     format: 'esm',

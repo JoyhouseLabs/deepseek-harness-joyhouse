@@ -332,15 +332,14 @@ fn parse_node_version(output: &str) -> Option<(u64, u64, u64)> {
     Some((major, minor, patch))
 }
 
-/// 兼容性规则：v22.15.0+ 或 v23.8.0+（v24+ 也满足）
+/// 兼容性规则：Harness 0.2.2 要求 Node >=24.9.0
 fn is_supported_node_version(version: &str) -> bool {
     let Some((major, minor, _patch)) = parse_node_version(version) else {
         return false;
     };
     match major {
-        22 => minor >= 15,
-        23 => minor >= 8,
-        major if major >= 24 => true,
+        24 => minor >= 9,
+        major if major > 24 => true,
         _ => false,
     }
 }
@@ -385,6 +384,7 @@ pub struct RuntimeInfo {
     pub dsh_version: Option<String>,
     pub node_version: String,
     pub service_url: String,
+    pub launch_url: Option<String>,
     pub data_dir: String,
     pub log_path: String,
     pub platform: String,
@@ -397,6 +397,7 @@ pub fn runtime_info<R: Runtime>(app: &AppHandle<R>, port: u16) -> RuntimeInfo {
         dsh_version: get_dsh_version(app),
         node_version: get_active_node_version(),
         service_url: get_dsh_service_url(port),
+        launch_url: crate::service::workflow::auth::launch_url(port),
         // 用户数据所在目录 = $DSH_HOME（release 为官方 ~/.dsh，debug 为独立
         // ~/.dsh.dev，见 get_dsh_data_path），不再是 AppData
         data_dir: get_dsh_data_path(app).to_string_lossy().into_owned(),
@@ -411,6 +412,16 @@ mod tests {
     use super::*;
 
     #[test]
+    fn harness_node_engine_boundary() {
+        for version in ["v22.22.0", "v23.11.0", "v24.8.9", "invalid"] {
+            assert!(!is_supported_node_version(version), "{version}");
+        }
+        for version in ["v24.9.0", "v24.21.0", "v25.0.0"] {
+            assert!(is_supported_node_version(version), "{version}");
+        }
+    }
+
+    #[test]
     fn node_base_url_switches_on_region() {
         assert_eq!(node_base_url(Region::Overseas), NODE_BASE_URL);
         assert_eq!(node_base_url(Region::Domestic), NODE_MIRROR_BASE_URL);
@@ -418,7 +429,7 @@ mod tests {
 
     #[test]
     fn mirror_url_prepends_ghfast_prefix() {
-        let asset = "https://github.com/dsh-tauri-desk/deepseek-harness-pkg/releases/download/v1.0.0/deepseek-harness-pkg-windows.zip";
+        let asset = "https://github.com/JoyhouseLabs/joyhouse-harness-runtime/releases/download/v1.0.0/deepseek-harness-pkg-windows.zip";
         assert_eq!(
             mirror_download_url(asset),
             format!("{DSH_MIRROR_PREFIX}{asset}")

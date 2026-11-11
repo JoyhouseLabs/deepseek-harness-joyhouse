@@ -4,6 +4,7 @@
  * 数据全部经 `vault-bridge` 的 postMessage 桥从桌面宿主获取；未配置 vault 时
  * 显示创建/选择流程。自动保存（800ms debounce）在失焦、关闭时冲刷。
  */
+import type { ReactNode } from 'react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   JoyHouseVaultBridgeError,
@@ -28,13 +29,13 @@ type Phase = 'loading' | 'setup' | 'ready' | 'error'
 export interface KnowledgeWorkspaceProps {
   t: (key: string) => string
   open: boolean
+  controls: ReactNode
   onClose: () => void
 }
 
-const Z_INDEX = 1100
 
 export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.Element | null {
-  const { t, open, onClose } = props
+  const { t, open, onClose, controls } = props
   const [phase, setPhase] = useState<Phase>('loading')
   const [bridgeError, setBridgeError] = useState<string | null>(null)
   const [status, setStatus] = useState<VaultStatus | null>(null)
@@ -179,18 +180,6 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
         window.clearTimeout(searchTimer.current)
     }
   }, [query])
-
-  // Escape 关闭（先冲刷保存）
-  useEffect(() => {
-    if (!open)
-      return
-    const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape')
-        void handleClose()
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  })
 
   // Always mounted by the sidebar, so enabled libraries also sync while this dialog is closed.
   useEffect(() => {
@@ -513,18 +502,17 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
   return (
     <div
       data-joyhouse-surface
-      role="dialog"
-      aria-modal="true"
+      role="region"
       aria-label={t('knowledgeTitle')}
       style={{
-        position: 'fixed', zIndex: Z_INDEX, inset: 0, display: 'flex', flexDirection: 'column',
+        height: '100%', minHeight: 0, minWidth: 0, containerType: 'inline-size', display: 'flex', flexDirection: 'column', overflow: 'hidden',
         color: 'var(--dsw-alias-label-primary)', background: 'var(--dsw-alias-bg-layer-1)',
         font: '14px/1.6 system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif',
       }}
     >
       <style>{VAULT_MARKDOWN_CSS}</style>
 
-      <header style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '12px 18px', borderBottom: '1px solid var(--dsw-alias-interactive-bg-active)', flex: '0 0 auto' }}>
+      <header style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 14, padding: '12px 18px', borderBottom: '1px solid var(--dsw-alias-interactive-bg-active)', flex: '0 0 auto' }}>
         <span style={{ color: 'var(--dsw-alias-state-business-primary)', fontSize: 10.5, fontWeight: 750, letterSpacing: '.16em' }}>{t('knowledgeEyebrow')}</span>
         <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>{t('knowledgeTitle')}</h2>
         {status?.root && (
@@ -536,6 +524,7 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
         <span style={{ flex: 1 }} />
         {status?.configured && <button type="button" onClick={() => setSyncOpen(!syncOpen)} style={ACTION_BUTTON}>{t('knowledgeSync')} · {t(syncStatus?.enabled ? 'knowledgeSyncActive' : syncStatus?.configured ? 'knowledgeSyncPaused' : 'knowledgeSyncLocal')}{syncError ? ' !' : ''}</button>}
         {bridgeError && <span style={{ color: 'var(--dsw-alias-state-error-primary)', fontSize: 11.5, maxWidth: 360, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={bridgeError}>{bridgeError}</span>}
+        {controls}
         <button type="button" aria-label={t('knowledgeClose')} onClick={() => void handleClose()} style={HEADER_BUTTON}>×</button>
       </header>
 
@@ -826,8 +815,8 @@ const LINK_BUTTON: React.CSSProperties = {
 
 const VAULT_MARKDOWN_CSS = `
 .library-columns { grid-template-columns: 230px minmax(0, 1fr) 240px; }
-@media (max-width: 1050px) { .library-columns { grid-template-columns: 200px minmax(0, 1fr); } .library-details { display: none; } }
-@media (max-width: 650px) { .library-columns { grid-template-columns: 150px minmax(0, 1fr); } }
+@container (max-width: 1050px) { .library-columns { grid-template-columns: 200px minmax(0, 1fr); } .library-details { display: none; } }
+@container (max-width: 650px) { .library-columns { grid-template-columns: 150px minmax(0, 1fr); } }
 
 .vault-markdown { font-size: 14px; line-height: 1.8; color: var(--dsw-alias-label-primary); max-width: 780px; }
 .vault-markdown h1, .vault-markdown h2, .vault-markdown h3,

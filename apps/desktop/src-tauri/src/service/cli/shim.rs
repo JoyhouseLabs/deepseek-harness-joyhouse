@@ -23,7 +23,7 @@ pub const PNPM_SHIM_SH_NAME: &str = "pnpm";
 // ---------------------------------------------------------------------------
 // shim 共享片段：node 解析逻辑（dsh / pnpm shim 共用）
 //
-// 规则：优先 PATH 中版本兼容的本地 node（v22.15+ / v23.8+ / v24+，
+// 规则：优先 PATH 中版本兼容的本地 node（v24.9+，
 // 与 config::is_supported_node_version 一致），否则回退捆绑运行时。
 // 变量约定：cmd 用 %APP_DIR%，ps1 用 $appDir，sh 用 $APP_DIR。
 // 这些常量作为 format! 的参数传入，其中的 `{`/`}` 是字面量。
@@ -38,9 +38,8 @@ where node >nul 2>nul
 if errorlevel 1 goto :use_bundled
 for /f "tokens=1,2 delims=v." %%a in ('node --version 2^>nul ^| findstr /b "v"') do set "NODE_MAJOR=%%a" & set "NODE_MINOR=%%b"
 if not defined NODE_MAJOR goto :use_bundled
-if %NODE_MAJOR% GEQ 24 goto :node_ok
-if %NODE_MAJOR% EQU 22 if defined NODE_MINOR if %NODE_MINOR% GEQ 15 goto :node_ok
-if %NODE_MAJOR% EQU 23 if defined NODE_MINOR if %NODE_MINOR% GEQ 8 goto :node_ok
+if %NODE_MAJOR% GTR 24 goto :node_ok
+if %NODE_MAJOR% EQU 24 if defined NODE_MINOR if %NODE_MINOR% GEQ 9 goto :node_ok
 goto :use_bundled
 
 :node_ok
@@ -63,7 +62,7 @@ if ($localNode) {
         if ($version -match '^v(\d+)\.(\d+)') {
             $major = [int]$matches[1]
             $minor = [int]$matches[2]
-            if (($major -eq 22 -and $minor -ge 15) -or ($major -eq 23 -and $minor -ge 8) -or $major -ge 24) {
+            if (($major -eq 24 -and $minor -ge 9) -or $major -gt 24) {
                 $node = 'node'
             }
         }
@@ -88,9 +87,8 @@ if command -v node >/dev/null 2>&1; then
   NODE_V=$(node --version 2>/dev/null)
   MAJOR=$(printf '%s' "$NODE_V" | awk -F. '{ gsub(/^v/, "", $1); print $1 }')
   MINOR=$(printf '%s' "$NODE_V" | awk -F. '{ print $2 }')
-  if { [ -n "$MAJOR" ] && [ "$MAJOR" -ge 24 ]; } 2>/dev/null || \
-     { [ "$MAJOR" -eq 22 ] && [ "$MINOR" -ge 15 ]; } 2>/dev/null || \
-     { [ "$MAJOR" -eq 23 ] && [ "$MINOR" -ge 8 ]; } 2>/dev/null; then
+  if { [ -n "$MAJOR" ] && [ "$MAJOR" -gt 24 ]; } 2>/dev/null || \
+     { [ "$MAJOR" -eq 24 ] && [ "$MINOR" -ge 9 ]; } 2>/dev/null; then
     NODE="node"
   fi
 fi

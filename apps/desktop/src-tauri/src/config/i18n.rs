@@ -34,7 +34,7 @@ pub fn t(key: &str) -> String {
         "runtime.unsupported_platform" => ("不支持当前平台/架构", "Unsupported platform/architecture"),
         "runtime.title" => ("Node.js 运行时", "Node.js runtime"),
         "runtime.not_found" => ("Node.js 运行时不存在，请先完成安装", "Node.js runtime not found, run setup first"),
-        "runtime.incompatible" => ("Node.js 运行时版本过低，需要 v22.15.0+ 或 v23.8.0+", "Node.js runtime is too old, need v22.15.0+ or v23.8.0+"),
+        "runtime.incompatible" => ("Node.js 运行时版本过低，需要 v24.9.0+", "Node.js runtime is too old, need v24.9.0+"),
         "harness.title" => ("DeepSeek Harness 核心", "DeepSeek Harness core"),
         "harness.core_not_found" => ("未找到 DeepSeek Harness 核心包，请先完成安装", "DeepSeek Harness core package not found, run setup first"),
         "harness.manifest_invalid" => ("Harness 包清单无效", "Invalid harness package manifest"),

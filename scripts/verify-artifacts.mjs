@@ -7,10 +7,8 @@ const clientUrl = new URL('lib/client.js', packageRoot)
 
 for (const path of [
   'lib/index.js',
-  'lib/invariant.js',
   'lib/client.js',
   'lib/types/index.d.ts',
-  'lib/types/invariant.d.ts',
   'lib/types/client/index.d.ts',
 ]) {
   await access(new URL(path, packageRoot))
@@ -46,12 +44,25 @@ const clientExports = registration.factory((id) => {
     useState: value => [typeof value === 'function' ? value() : value, () => {}],
   }
   if (id === 'react/jsx-runtime') return { Fragment: Symbol('Fragment'), jsx: () => null, jsxs: () => null }
+  if (id === 'react-dom') return { createPortal: () => null }
   throw new Error(`unexpected client external during smoke: ${id}`)
 })
 
-assert.deepEqual(clientExports.inject, ['slots', 'locale'])
+assert.deepEqual(clientExports.inject, ['slots', 'locale', 'layout'])
+const services = new Map()
 const slots = []
+let activePanelId = null
+const panelListeners = new Set()
+const selectPanel = id => { activePanelId = id; for (const listener of panelListeners) listener() }
 clientExports.apply({
+  layout: {
+    selectPanel,
+    panelInfo: {
+      getSnapshot: () => ({ activePanelId }),
+      subscribe: listener => { panelListeners.add(listener); return () => panelListeners.delete(listener) },
+    },
+  },
+  provide: (name, value) => services.set(name, value),
   effect(install) {
     install()
   },
@@ -74,14 +85,35 @@ clientExports.apply({
   },
 })
 
-assert.deepEqual(slots.map(slot => slot.options.id), ['joyhouse-gateway', 'joyhouse-workbench', undefined, undefined])
-assert.equal(slots[0].options.name, 'settings.section')
-assert.equal(slots[0].options.order, 20)
-assert.equal(typeof slots[0].component, 'function')
-assert.equal(slots[1].options.name, 'sidebar.footer.action')
-assert.equal(typeof slots[1].component, 'function')
-assert.deepEqual(slots.slice(2).map(slot => slot.options.name), ['sidebar.brand.mark', 'sidebar.brand.name'])
-assert.ok(slots.slice(2).every(slot => slot.options.priority < 0))
+const main = slots.shift()
+assert.equal(main.options.name, 'main')
+assert.equal(main.options.key, 'joyhouse-workspaces')
+assert.equal(typeof main.component, 'function')
+assert.deepEqual(slots.map(slot => slot.options.id), ['joyhouse-workspaces', 'workbench', 'joyhouse-gateway', 'joyhouse-workbench', undefined, undefined])
+assert.equal(slots[0].options.name, 'shell.overlay')
+assert.deepEqual(slots[0].options.children, { 'joyhouse.workspace': { kind: 'list', scope: 'root' } })
+assert.equal(slots[1].options.name, 'joyhouse.workspace')
+assert.equal(typeof services.get('joyhouseNavigation')?.open, 'function')
+assert.equal(slots[2].options.name, 'settings.section')
+assert.equal(slots[2].options.order, 20)
+assert.equal(slots[3].options.name, 'sidebar.footer.action')
+assert.ok(slots.every(slot => typeof slot.component === 'function'))
+assert.deepEqual(slots.slice(4).map(slot => slot.options.name), ['sidebar.brand.mark', 'sidebar.brand.name'])
+assert.ok(slots.slice(4).every(slot => slot.options.priority < 0))
+assert.ok(slots.every(slot => !['root', 'sidebar', 'conversation', 'details'].includes(slot.options.name)), 'native feature slots must not be replaced')
+
+const navigation = services.get('joyhouseNavigation')
+navigation.open('creator')
+assert.equal(activePanelId, 'joyhouse-workspaces')
+navigation.toggleFocus()
+selectPanel('another-plugin')
+assert.equal(activePanelId, 'another-plugin', 'native navigation must not be redirected to chat')
+assert.equal(navigation.getSnapshot().active, null)
+assert.equal(navigation.getSnapshot().focused, false)
+navigation.open('knowledge')
+navigation.chat()
+assert.equal(activePanelId, null)
+assert.deepEqual(navigation.getSnapshot().visited, ['creator', 'knowledge'])
 
 const host = await import(new URL('lib/index.js', packageRoot))
 assert.equal(host.name, 'joyhouse-workbench')
@@ -106,13 +138,16 @@ const libraryExports = libraryRegistration.factory(id => {
 })
 const librarySlots = []
 libraryExports.apply({
+  get: name => services.get(name),
   effect: install => install(),
   locale: { register: () => () => {}, bind: () => key => key },
   slots: { inject: (_name, install) => install(), register: (options, component) => { librarySlots.push({ options, component }); return () => {} } },
 })
-assert.deepEqual(librarySlots.map(slot => slot.options.id), ['joyhouse-knowledge'])
+assert.deepEqual(librarySlots.map(slot => slot.options.id), ['joyhouse-knowledge', 'knowledge'])
 assert.equal(librarySlots[0].options.name, 'sidebar.footer.action')
 assert.equal(librarySlots[0].options.order, -9)
+assert.equal(librarySlots[1].options.name, 'joyhouse.workspace')
+assert.deepEqual(libraryExports.inject, ['slots', 'locale', 'joyhouseNavigation'])
 assert.doesNotMatch(clientSource, /joyhouse:\/\/vault\/request/, 'Workbench must not bundle the vault implementation')
 console.log('independent library plugin verified')
 
@@ -131,11 +166,12 @@ const creatorSlots=[]
 creatorExports.apply({
   effect: install => install(),
   locale: { register: () => () => {}, bind: () => key => key },
-  get: name => name === 'connection' ? { rpc: { call: async()=>({ok:true,value:null}) } } : undefined,
+  get: name => name === 'connection' ? { rpc: { call: async()=>({ok:true,value:null}) } } : services.get(name),
   slots: { inject: (_name, install) => install(), register: (options, component) => { creatorSlots.push({options, component}); return ()=>{} } },
 })
-assert.deepEqual(creatorExports.inject, ['slots','locale','connection'])
-assert.equal(creatorSlots.length,1)
+assert.deepEqual(creatorExports.inject, ['slots','locale','connection','joyhouseNavigation'])
+assert.equal(creatorSlots.length,2)
+assert.equal(creatorSlots[1].options.name,'joyhouse.workspace')
 assert.equal(creatorSlots[0].options.id,'joyhouse-creator')
 assert.equal(creatorSlots[0].options.name,'sidebar.footer.action')
 assert.equal(creatorSlots[0].options.order,-8)

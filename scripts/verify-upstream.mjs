@@ -46,7 +46,7 @@ assert.match(gitlink, new RegExp(`^160000 ${metadata.source.commit} 0\\t`))
 assert.equal(plugin.name, metadata.product.plugin)
 assert.equal(plugin.version, metadata.product.version)
 
-assert.equal(metadata.runtime.release.repository, 'https://github.com/dsh-tauri-desk/deepseek-harness-pkg')
+assert.equal(metadata.runtime.release.repository, 'https://github.com/JoyhouseLabs/joyhouse-harness-runtime')
 assert.equal(
   metadata.runtime.release.tag.match(/^dsh-(.+)-\d+$/)?.[1],
   metadata.runtime.version,
@@ -64,11 +64,9 @@ for (const digest of Object.values(metadata.runtime.release.assets)) {
 }
 
 const dshPeers = [
-  '@deepseek-ai/dsh-client-runtime',
   '@deepseek-ai/dsh-client-ui-layout',
   '@deepseek-ai/dsh-client-ui-sidebar',
   '@deepseek-ai/dsh-client-ui-slots',
-  '@deepseek-ai/dsh-invariants',
 ]
 
 for (const packageName of dshPeers) {
@@ -100,3 +98,11 @@ for (const extension of metadata.product.extensions ?? []) {
   for (const [name, version] of Object.entries(packageJson.peerDependencies))
     if (name.startsWith('@deepseek-ai/dsh-')) assert.equal(version, metadata.runtime.version)
 }
+
+assert.equal(plugin.peerDependencies['@deepseek-ai/dsh-client-ui-renderer'], metadata.runtime.version)
+assert.equal(plugin.devDependencies['@deepseek-ai/dsh-client-ui-renderer'], metadata.runtime.version)
+const shared = await json('packages/joyhouse-ui/package.json')
+assert.equal(shared.peerDependencies['@deepseek-ai/dsh-client-ui-slots'], metadata.runtime.version)
+const development = await json('package.json')
+for (const [name, version] of Object.entries(development.devDependencies ?? {}))
+  if (name.startsWith('@deepseek-ai/dsh-')) assert.equal(version, metadata.runtime.version)

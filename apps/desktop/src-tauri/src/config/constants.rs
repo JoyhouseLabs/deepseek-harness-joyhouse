@@ -1,7 +1,7 @@
 use std::time::Duration;
 
-/// 捆绑的 Node.js 运行时版本（满足 v22.15.0+ / v23.8.0+ 的要求）
-pub const NODE_VERSION: &str = "v22.22.0";
+/// 捆绑的 Node.js 运行时版本（满足 Harness >=24.9.0 的要求）
+pub const NODE_VERSION: &str = "v24.21.0";
 
 /// Node.js 官方下载地址
 pub const NODE_BASE_URL: &str = "https://nodejs.org/dist/";
@@ -11,13 +11,13 @@ pub const NODE_MIRROR_BASE_URL: &str = "https://npmmirror.com/mirrors/node/";
 
 /// 打包的 DeepSeek Harness 发行版下载地址（GitHub Release，默认首选源）
 pub const DSH_CORE_URL: &str =
-    "https://github.com/dsh-tauri-desk/deepseek-harness-pkg/releases/latest/download/";
+    "https://github.com/JoyhouseLabs/joyhouse-harness-runtime/releases/latest/download/";
 
 /// GitHub Release 的 ghfast.top 中转前缀（透传官方 URL，下载内容一致、
 /// 仍可做 SHA-256 完整性校验），用作官方直连失败时的兜底镜像。
 pub const DSH_MIRROR_PREFIX: &str = "https://ghfast.top/";
 
-/// 捆绑的 pnpm 版本（与 deepseek-harness-pkg 的 packageManager: pnpm@11.7.0 对齐）
+/// 桌面 profile 与插件管理使用的固定 pnpm 版本，与运行时打包工具独立。
 pub const PNPM_VERSION: &str = "11.7.0";
 /// pnpm 11.7.0 官方 npm tarball 的 SHA-256；升级版本时必须同步更新。
 pub const PNPM_SHA256: &str = "deafa7ec98a1218b6a047289b92fbe2395c1e22d3495bb711653013218ee15ee";

@@ -1,10 +1,10 @@
-import { useEffect, useId, useRef, useState } from 'react'
-import type { InjectFace, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import { useId } from 'react'
+import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
+import { ModulePane, useNavigation } from '@joyhouse/ui'
+import type { Navigation, WorkspaceProps } from '@joyhouse/ui'
 import type { JoyHouseGatewayInjected } from './gateway-settings.tsx'
-
-/** Props supplied by the official sidebar footer slot. */
-type WorkbenchActionProps = PropsRuntime<'sidebar.footer.action'> & InjectFace<JoyHouseGatewayInjected>
+type WorkbenchActionProps = PropsRuntime<'sidebar.footer.action'> & JoyHouseGatewayInjected & { navigation: Navigation }
 
 const WORKSPACES = [
   {
@@ -41,51 +41,29 @@ const WORKSPACES = [
   },
 ] as const
 
-/** JoyHouse product surface contributed to the official DSH sidebar. */
-export function JoyHouseWorkbenchAction({ wide, t }: WorkbenchActionProps): React.JSX.Element {
-  const [open, setOpen] = useState(false)
-  const titleId = useId()
-  const triggerRef = useRef<HTMLButtonElement>(null)
-  const closeRef = useRef<HTMLButtonElement>(null)
-
-  useEffect(() => {
-    if (!open) return
-
-    closeRef.current?.focus()
-    const onKeyDown = (event: globalThis.KeyboardEvent): void => {
-      if (event.key === 'Escape') setOpen(false)
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => {
-      window.removeEventListener('keydown', onKeyDown)
-      triggerRef.current?.focus()
-    }
-  }, [open])
-
+export function JoyHouseWorkbenchAction({ wide, t, navigation }: WorkbenchActionProps): React.JSX.Element {
+  const state = useNavigation(navigation)
   return (
-    <>
-      <button
-        ref={triggerRef}
+<button
         data-joyhouse-sidebar-trigger
         type="button"
         title={t('workbenchOpen')}
         aria-label={t('workbenchOpen')}
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        onClick={() => setOpen(true)}
+        aria-current={state.active === 'workbench' ? 'page' : undefined}
+        onClick={() => navigation.open('workbench')}
         style={{
           display: 'flex',
           alignItems: 'center',
           justifyContent: wide ? 'flex-start' : 'center',
-          gap: wide ? 8 : 0,
-          width: wide ? 'calc(100% + 4px)' : 36,
+          gap: wide ? 'var(--dsh-sidebar-label-gap, 6px)' : 0,
+          width: wide ? '100%' : 36,
           height: wide ? 42 : 36,
-          margin: wide ? '4px -2px' : '8px 0 10px',
-          padding: wide ? '0 10px 0 8px' : 0,
+          margin: wide ? '4px 0' : '8px 0 10px',
+          padding: wide ? '0 calc(var(--dsh-sidebar-row-padding, 12px) - var(--dsh-sidebar-paint-inset, 3px))' : 0,
           boxSizing: 'border-box',
           flexShrink: 0,
           border: 0,
-          borderRadius: wide ? 12 : '50%',
+          borderInline: wide ? 'var(--dsh-sidebar-paint-inset, 3px) solid transparent' : 0, backgroundClip: wide ? 'padding-box' : 'border-box', borderRadius: 'var(--dsw-radius-md, 12px)',
           background: 'transparent',
           color: 'inherit',
           cursor: 'pointer',
@@ -103,41 +81,16 @@ export function JoyHouseWorkbenchAction({ wide, t }: WorkbenchActionProps): Reac
           </span>
         )}
       </button>
+  )
+}
 
-      {open && (
-        <div
-          role="presentation"
-          onMouseDown={event => {
-            if (event.target === event.currentTarget) setOpen(false)
-          }}
-          style={{
-            position: 'fixed',
-            zIndex: 1000,
-            inset: 0,
-            display: 'grid',
-            placeItems: 'center',
-            padding: 20,
-            background: 'var(--dsw-alias-bg-mask-1)',
-            backdropFilter: 'blur(12px)',
-          }}
-        >
-          <section
-            data-joyhouse-surface
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby={titleId}
-            style={{
-              position: 'relative',
-              width: 'min(720px, 100%)',
-              maxHeight: 'min(760px, calc(100vh - 40px))',
-              overflowY: 'auto',
-              border: '1px solid var(--dsw-alias-border-l2)',
-              borderRadius: 24,
-              color: 'var(--dsw-alias-label-primary)',
-              background: 'var(--dsw-alias-bg-layer-1)',
-              boxShadow: 'var(--dsw-shadow-lv3)',
-            }}
-          >
+export function WorkbenchPanel({ navigation, state, controls, t }: WorkspaceProps & JoyHouseGatewayInjected): React.JSX.Element {
+  const titleId = useId()
+  return <ModulePane id="workbench" state={state}>
+    <header style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '12px 18px', borderBottom: '1px solid var(--dsw-alias-border-l2)', flexShrink: 0 }}>
+      <strong>{t('workbenchEntry')}</strong>{controls}
+    </header>
+    <section aria-labelledby={titleId} style={{ flex: 1, minHeight: 0, overflow: 'auto', color: 'var(--dsw-alias-label-primary)', background: 'var(--dsw-alias-bg-layer-1)' }}>
             <div style={{ position: 'relative', padding: 'clamp(24px, 5vw, 42px)' }}>
               <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 20 }}>
                 <div>
@@ -148,28 +101,7 @@ export function JoyHouseWorkbenchAction({ wide, t }: WorkbenchActionProps): Reac
                     让智能体成为你的长期工作伙伴
                   </h2>
                 </div>
-                <button
-                  ref={closeRef}
-                  type="button"
-                  aria-label={t('workbenchClose')}
-                  onClick={() => setOpen(false)}
-                  style={{
-                    display: 'grid',
-                    placeItems: 'center',
-                    width: 34,
-                    height: 34,
-                    flex: '0 0 34px',
-                    border: '1px solid var(--dsw-alias-border-l2)',
-                    borderRadius: 11,
-                    color: 'var(--dsw-alias-label-primary)',
-                    background: 'var(--dsw-alias-bg-module-platform)',
-                    cursor: 'pointer',
-                    fontSize: 20,
-                    lineHeight: 1,
-                  }}
-                >
-                  ×
-                </button>
+
               </div>
 
               <p style={{ maxWidth: 560, margin: '18px 0 28px', color: 'var(--dsw-alias-label-secondary)', fontSize: 15, lineHeight: 1.7 }}>
@@ -182,8 +114,7 @@ export function JoyHouseWorkbenchAction({ wide, t }: WorkbenchActionProps): Reac
                     key={workspace.name}
                     onClick={() => {
                       if (workspace.action === 'knowledge') {
-                        window.dispatchEvent(new CustomEvent('joyhouse:knowledge:open'))
-                        setOpen(false)
+                        navigation.open('knowledge')
                       }
                     }}
                     style={{
@@ -230,9 +161,7 @@ export function JoyHouseWorkbenchAction({ wide, t }: WorkbenchActionProps): Reac
                 <span>托管 profile · 固定运行时 · 本地优先</span>
               </div>
             </div>
-          </section>
-        </div>
-      )}
-    </>
-  )
+
+    </section>
+  </ModulePane>
 }
