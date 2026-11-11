@@ -19,6 +19,13 @@ Active checkout: `/Users/joyhouse/workspace/train-child/joyhouse-desktop`. The u
 - Preserve existing workbench, knowledge, gateway, and native lifecycle work. Plugin versions and runtime versions are separate release coordinates.
 - Keep prototype evidence distinct from real Desktop acceptance and production releases.
 
+## Runtime development and distribution (2026-11-11)
+
+- `pnpm desktop:dev` prepares/reuses `runtime/node_modules` from the reviewed official npm lock and launches the full desktop with `JOYHOUSE_DEV_RUNTIME_DIR`. This override is debug-only; do not fake a release build receipt. Validate the actual CLI version, source pin, lock and native dependencies. ZIP install/update/switch paths must not run in local development mode or overwrite this directory.
+- Keep execution paths separate from AppData installation paths. Release builds ignore the local development override and retain exact version/build receipt/SHA-256 checks. `desktop:dev:packaged` tests that release installation path.
+- `JOYHOUSE_RUNTIME_DOWNLOAD_BASE_URL` is an optional HTTPS directory (runtime environment overrides build default). Construct `<base>/<release-tag>/<asset-name>` and try it before GitHub. Only that origin/path is additionally trusted; validate redirects and every downloaded asset against the trusted product digest, including fallback sources. Never derive trusted hashes from the mirror or turn off integrity checks to fix connectivity.
+- Do not claim an OSS/CDN is deployed until an actual endpoint and uploaded assets have been verified. Local CLI/native checks are not desktop UI acceptance.
+
 ## Local-first product (2026-11-08)
 
 - JoyHouse is an independent desktop product built on DeepSeek Harness through Host, Client, and bundle plugins; upstream source remains unmodified.

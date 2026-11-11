@@ -130,8 +130,7 @@ fn migrate_default_profile_once(app_handle: &AppHandle) {
 pub async fn ensure(app_handle: &AppHandle) -> Result<(), String> {
     let _guard = ensure_lock().lock().await;
     let manifest = config::product_manifest(app_handle)?;
-    config::validate_runtime_version(&manifest, config::get_dsh_version(app_handle).as_deref())?;
-    config::validate_runtime_receipt(&manifest, &config::get_dsh_install_path(app_handle))?;
+    validate_installed_runtime(app_handle)?;
     let artifacts = manifest
         .product_plugins()
         .map(|plugin| config::stage_product_plugin(app_handle, plugin))
@@ -174,11 +173,18 @@ pub async fn ensure(app_handle: &AppHandle) -> Result<(), String> {
 pub fn validate_installed_runtime(app_handle: &AppHandle) -> Result<(), String> {
     let manifest = config::product_manifest(app_handle)?;
     config::validate_runtime_version(&manifest, config::get_dsh_version(app_handle).as_deref())?;
-    config::validate_runtime_receipt(&manifest, &config::get_dsh_install_path(app_handle))
+    if config::local_dev_runtime_dir().is_some() {
+        config::validate_local_dev_runtime(&manifest)
+    } else {
+        config::validate_runtime_receipt(&manifest, &config::get_dsh_install_path(app_handle))
+    }
 }
 
 /// JoyHouse profile 启动前必须使用产品清单固定的 DSH 核心版本。
 pub fn validate_runtime(app_handle: &AppHandle) -> Result<(), String> {
+    if config::local_dev_runtime_dir().is_some() {
+        return validate_installed_runtime(app_handle);
+    }
     if profile::active_profile(app_handle) != config::MANAGED_PROFILE_ID {
         return Ok(());
     }

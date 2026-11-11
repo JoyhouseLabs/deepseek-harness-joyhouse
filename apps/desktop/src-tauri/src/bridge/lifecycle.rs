@@ -62,6 +62,21 @@ pub async fn install_dependencies(app_handle: AppHandle) -> Result<bool, String>
         return Ok(false);
     };
 
+    // 本地开发模式不进入 ZIP 更新器，也不伪造发行构建记录。
+    if config::local_dev_runtime_dir().is_some() {
+        product::validate_installed_runtime(&app_handle)?;
+        if !download::Nodejs.check_installed(&app_handle)
+            || !download::Pnpm.check_installed(&app_handle)
+        {
+            return Err("LOCAL_RUNTIME_TOOLS: install Node >=24.9 and pnpm before starting local development".into());
+        }
+        product::ensure(&app_handle).await?;
+        let mut setting = config::get_store_dat_setting(&app_handle);
+        setting.installed = true;
+        config::set_store_dat_setting(&app_handle, setting);
+        return Ok(false);
+    }
+
     // 以实际安装状态为准：本地安装与 GitHub 最新 release 的 commit hash
     // 不一致时，说明上游 pkg 有更新/修复，需要自动重新下载。
     let node_ok = download::Nodejs.check_installed(&app_handle);
@@ -176,6 +191,10 @@ pub async fn install_dependencies(app_handle: AppHandle) -> Result<bool, String>
 pub async fn check_dsh_update(
     app_handle: AppHandle,
 ) -> Result<Option<download::LatestDshPkg>, String> {
+    if config::local_dev_runtime_dir().is_some() {
+        product::validate_installed_runtime(&app_handle)?;
+        return Ok(None);
+    }
     // 本地没有安装时无需提示更新
     let dsh_files_ok = download::Dsh.check_installed(&app_handle);
     if !dsh_files_ok {
@@ -247,6 +266,9 @@ pub fn get_dsh_status() -> workflow::status::Status {
 #[tauri::command]
 pub fn runtime_ready(app_handle: AppHandle) -> Result<bool, String> {
     config::product_manifest(&app_handle)?;
+    if config::local_dev_runtime_dir().is_some() {
+        product::validate_installed_runtime(&app_handle)?;
+    }
     Ok(download::Nodejs.check_installed(&app_handle)
         && download::Dsh.check_installed(&app_handle)
         && download::Pnpm.check_installed(&app_handle)

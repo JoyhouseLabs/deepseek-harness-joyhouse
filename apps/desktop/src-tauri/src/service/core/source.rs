@@ -65,7 +65,9 @@ pub struct HarnessCore {
 /// JoyHouse 托管 profile 必须使用产品清单约束的桌面核心；官方 web 与用户 profile
 /// 仍保留原行为：本地核心存在时优先，除非用户显式选择预打包。
 pub fn active_source(app_handle: &AppHandle) -> CoreSource {
-    if crate::service::profile::active_profile(app_handle) == config::MANAGED_PROFILE_ID {
+    if config::local_dev_runtime_dir().is_some()
+        || crate::service::profile::active_profile(app_handle) == config::MANAGED_PROFILE_ID
+    {
         return CoreSource::App;
     }
     let setting = config::get_store_dat_setting(app_handle);

@@ -220,9 +220,14 @@ pub fn get_dsh_install_path<R: Runtime>(app_handle: &AppHandle<R>) -> PathBuf {
         .join(DSH_CORE_DIR)
 }
 
+/// 开发核心只用于执行；安装路径始终保留在 AppData。
+pub fn get_dsh_execution_path<R: Runtime>(app_handle: &AppHandle<R>) -> PathBuf {
+    super::local_dev_runtime_dir().unwrap_or_else(|| get_dsh_install_path(app_handle))
+}
+
 /// dsh CLI 入口
 pub fn get_dsh_binary_path<R: Runtime>(app_handle: &AppHandle<R>) -> PathBuf {
-    get_dsh_install_path(app_handle).join(DSH_ENTRY_RELATIVE)
+    get_dsh_execution_path(app_handle).join(DSH_ENTRY_RELATIVE)
 }
 
 /// pnpm 安装目录
@@ -256,7 +261,7 @@ pub fn get_pnpm_download_url() -> String {
 
 /// Harness 发行版清单路径
 pub fn get_dsh_package_json_path<R: Runtime>(app_handle: &AppHandle<R>) -> PathBuf {
-    get_dsh_install_path(app_handle).join(DSH_MANIFEST_RELATIVE)
+    get_dsh_execution_path(app_handle).join(DSH_MANIFEST_RELATIVE)
 }
 
 /// 用户主目录（Windows 取 `%USERPROFILE%`，Unix 取 `$HOME`）。

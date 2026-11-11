@@ -56,6 +56,21 @@ fn read_manifest_dsh_version(dir: &Path) -> Option<String> {
 /// 激活的预打包版本不置顶，而是作为普通版本行按自然顺序排列并标记 `active`。
 /// tags 拉取失败（离线/限流）时降级为磁盘扫描，只列出本地、激活与已下载的历史版本。
 pub async fn list(app_handle: &AppHandle) -> Vec<HarnessCore> {
+    if let Some(directory) = config::local_dev_runtime_dir() {
+        return vec![HarnessCore {
+            id: "app".into(),
+            source: CoreSource::App,
+            version: config::get_dsh_version(app_handle).unwrap_or_default(),
+            tag: "local-npm".into(),
+            path: config::get_dsh_binary_path(app_handle)
+                .to_string_lossy()
+                .into_owned(),
+            dir: directory.to_string_lossy().into_owned(),
+            present: config::get_dsh_binary_path(app_handle).is_file(),
+            active: true,
+            error: crate::service::product::validate_installed_runtime(app_handle).err(),
+        }];
+    }
     let source = active_source(app_handle);
     let local = local_core(app_handle);
     let local_bin = local
@@ -66,7 +81,10 @@ pub async fn list(app_handle: &AppHandle) -> Vec<HarnessCore> {
     let mut rows: Vec<HarnessCore> = vec![HarnessCore {
         id: "local".to_string(),
         source: CoreSource::Local,
-        version: local.as_ref().map(|c| c.version.clone()).unwrap_or_default(),
+        version: local
+            .as_ref()
+            .map(|c| c.version.clone())
+            .unwrap_or_default(),
         tag: String::new(),
         path: local_bin.clone().unwrap_or_default(),
         dir: local
@@ -98,7 +116,10 @@ pub async fn list(app_handle: &AppHandle) -> Vec<HarnessCore> {
     let tags = match download::fetch_dsh_pkg_tags().await {
         Ok(tags) => tags,
         Err(e) => {
-            log::warn!("Failed to fetch dsh pkg tags ({}), showing only on-disk versions", e);
+            log::warn!(
+                "Failed to fetch dsh pkg tags ({}), showing only on-disk versions",
+                e
+            );
             Vec::new()
         }
     };
@@ -231,6 +252,12 @@ pub async fn list(app_handle: &AppHandle) -> Vec<HarnessCore> {
 ///
 /// `id` 取值：`local` | `app`（无 tag 记录的旧激活行）| `app-<tag>`。
 pub async fn set_active(app_handle: &AppHandle, id: &str) -> Result<HarnessCore, String> {
+    if config::local_dev_runtime_dir().is_some() {
+        return Err(
+            "LOCAL_RUNTIME_PINNED: restart with desktop:dev:packaged to manage packaged cores"
+                .into(),
+        );
+    }
     if id == "local" {
         if local_core(app_handle).is_none() {
             return Err("CORE_LOCAL_NOT_FOUND: no local core detected".to_string());
@@ -302,13 +329,15 @@ async fn switch_app_version(app_handle: &AppHandle, tag: &str) -> Result<(), Str
                 backup_dir.display()
             ));
         }
-        download::rename_with_retry(&active_dir, &backup_dir).await.map_err(|e| {
-            format!(
-                "CORE_SWITCH_FAILED: {} -> {}: {e}",
-                active_dir.display(),
-                backup_dir.display()
-            )
-        })?;
+        download::rename_with_retry(&active_dir, &backup_dir)
+            .await
+            .map_err(|e| {
+                format!(
+                    "CORE_SWITCH_FAILED: {} -> {}: {e}",
+                    active_dir.display(),
+                    backup_dir.display()
+                )
+            })?;
     }
 
     // 2. 目标版本进入激活位；失败回滚
@@ -342,6 +371,11 @@ async fn switch_app_version(app_handle: &AppHandle, tag: &str) -> Result<(), Str
 /// 下载指定 tag 的预打包核心到历史槽位 `dependencies/<tag>`（不激活，切换由
 /// `set_active` 完成）。幂等：已下载时直接返回该版本行。
 pub async fn download_version(app_handle: &AppHandle, tag: &str) -> Result<HarnessCore, String> {
+    if config::local_dev_runtime_dir().is_some() {
+        return Err(
+            "LOCAL_RUNTIME_PINNED: ZIP download is disabled in local development mode".into(),
+        );
+    }
     // 路径安全：tag 直接进入 `dependencies/<tag>` 槽位路径，需挡 `..`/分隔符
     fs_guard::validate_id(tag)?;
     let dest = slot_dir(app_handle, tag);
@@ -359,21 +393,17 @@ pub async fn download_version(app_handle: &AppHandle, tag: &str) -> Result<Harne
     })?;
 
     // 2. 下载 + 校验 + 原子解压到历史槽位（两阶段进度：下载 0-50，解压 50-100）
-    //    下载默认走 GitHub 官方直连，失败自动切换 ghfast.top 镜像兜底。
+    //    优先使用配置的 OSS/CDN，失败回退 GitHub，逐源验证摘要。
     let window = app_handle
         .get_webview_window("main")
         .ok_or("WINDOW_NOT_FOUND: main window missing")?;
     let mut tracker = download::ProgressTracker::new(&window, 2);
     tracker.start_phase("download", &format!("正在下载核心版本 {tag}"));
-    let urls = vec![
-        info.asset_url.clone(),
-        config::mirror_download_url(&info.asset_url),
-    ];
-    let buffer = download::download_file_from_sources(&tracker, urls)
+    let urls = config::runtime_download_sources(&info.asset_url)?;
+    let buffer = download::download_verified_file_from_sources(&tracker, urls, &digest)
         .await
         .map_err(|e| format!("CORE_DOWNLOAD_FAILED: {e}"))?;
-    download::verify_sha256(&buffer, &digest)
-        .map_err(|e| format!("CORE_INTEGRITY_FAILED: {e}"))?;
+    download::verify_sha256(&buffer, &digest).map_err(|e| format!("CORE_INTEGRITY_FAILED: {e}"))?;
     tracker.end_phase();
     let name = info
         .asset_url
@@ -401,7 +431,9 @@ pub async fn remove_version(app_handle: &AppHandle, id: &str) -> Result<(), Stri
     fs_guard::validate_id(tag)?;
     let cur_tag = config::get_dsh_pkg_tag(app_handle);
     if cur_tag.as_deref() == Some(tag) && active_source(app_handle) == CoreSource::App {
-        return Err(format!("CORE_ACTIVE_VERSION: cannot remove in-use version {tag}"));
+        return Err(format!(
+            "CORE_ACTIVE_VERSION: cannot remove in-use version {tag}"
+        ));
     }
     let dir = existing_slot_dir(app_handle, tag)
         .ok_or_else(|| format!("CORE_VERSION_NOT_FOUND: {tag}"))?;
@@ -423,7 +455,10 @@ pub async fn remove_version(app_handle: &AppHandle, id: &str) -> Result<(), Stri
 
 /// 解析激活预打包核心的版本号：优先记录 tag（`dsh-<version>-<commit>`），
 /// 解析不出（无 tag 记录/格式不符）时用安装目录清单版本兜底。
-fn active_app_version(active_tag: &Option<String>, manifest_version: Option<String>) -> Option<String> {
+fn active_app_version(
+    active_tag: &Option<String>,
+    manifest_version: Option<String>,
+) -> Option<String> {
     active_tag
         .as_deref()
         .and_then(download::parse_version_from_tag)

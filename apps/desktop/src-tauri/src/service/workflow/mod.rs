@@ -643,10 +643,7 @@ pub async fn launch(app_handle: tauri::AppHandle) -> Result<(), String> {
                     envs.insert("JOYHOUSE_GATEWAY_BASE_URL".to_string(), base_url);
                 }
                 if let Some(control_plane_url) = gateway.control_plane_url {
-                    envs.insert(
-                        "JOYHOUSE_CONTROL_PLANE_URL".to_string(),
-                        control_plane_url,
-                    );
+                    envs.insert("JOYHOUSE_CONTROL_PLANE_URL".to_string(), control_plane_url);
                 }
             }
             Err(error) => {
@@ -723,7 +720,7 @@ pub async fn launch(app_handle: tauri::AppHandle) -> Result<(), String> {
             win_spawn::spawn_with_hidden_console_owned(
                 &node_binary_path,
                 &args,
-                Some(&config::get_dsh_install_path(&app_handle)),
+                Some(&config::get_dsh_execution_path(&app_handle)),
                 &envs,
             )
             .map(|(stdout, stderr, pid, handle)| {
@@ -775,7 +772,7 @@ pub async fn launch(app_handle: tauri::AppHandle) -> Result<(), String> {
                 cmd.arg("--no-open");
             }
             cmd.envs(&envs)
-                .current_dir(config::get_dsh_install_path(&app_handle))
+                .current_dir(config::get_dsh_execution_path(&app_handle))
                 // 核心修正：提供一个空的 stdin 防止 setRawMode 报错
                 .stdin(Stdio::null())
                 // 使用管道捕获输出，以便在子线程中读取
@@ -863,6 +860,11 @@ pub async fn install(
     app_handle: &tauri::AppHandle,
     dsh_release: download::LatestDshPkg,
 ) -> Result<bool, String> {
+    if config::local_dev_runtime_dir().is_some() {
+        return Err(
+            "LOCAL_RUNTIME_PINNED: ZIP installation is disabled in local development mode".into(),
+        );
+    }
     log::info!("Starting installation process");
     // dsh 任务（index==1）实际下载解压时置 true
     let mut dsh_updated = false;
@@ -945,13 +947,10 @@ pub async fn install(
         // 下载 URL 对 dsh 也是完全确定可算的（DSH_CORE_URL + 平台文件名），
         // 无需依赖 GitHub API 元数据；api.github.com 限流/被代理拦截时
         // （mac 首次启动常见）仍能拿到真实下载地址，避免整次安装被瞬时失败卡死。
-        // dsh 核心默认先走 GitHub 官方直连，失败自动切换 ghfast.top 镜像兜底
-        // （下载层会在界面上告知用户）；其余任务保持单一官方源。
+        // dsh 核心优先使用配置的 OSS/CDN，其次 GitHub 和转发源；
+        // 逐源校验清单摘要，其余任务保持既有下载来源。
         let (urls, name) = if index == 1 {
-            let urls = vec![
-                dsh_release.asset_url.clone(),
-                config::mirror_download_url(&dsh_release.asset_url),
-            ];
+            let urls = config::runtime_download_sources(&dsh_release.asset_url)?;
             let name = urls
                 .first()
                 .and_then(|u| u.rsplit('/').next())
@@ -968,7 +967,15 @@ pub async fn install(
         // 不再让进程崩溃）。
         log::debug!("Download URL: {}", urls.join(" -> "));
         log::debug!("File name: {}", name);
-        let buffer = download::download_file_from_sources(&tracker, urls).await?;
+        let buffer = if index == 1 {
+            let digest = dsh_release
+                .digest
+                .as_deref()
+                .ok_or("DSH_INTEGRITY_UNAVAILABLE: trusted release digest is required")?;
+            download::download_verified_file_from_sources(&tracker, urls, digest).await?
+        } else {
+            download::download_file_from_sources(&tracker, urls).await?
+        };
         log::info!("Download completed, file size: {} bytes", buffer.len());
         let expected_digest = match index {
             0 => download::fetch_node_sha256(task.get_download_url()?.as_str()).await?,

@@ -77,6 +77,8 @@ cd /Users/joyhouse/workspace/train-child/joyhouse-desktop
 corepack pnpm desktop:dev
 ```
 
+开发启动默认复用 `runtime/node_modules` 中固定版本的官方 npm 核心，缺少依赖才执行 `npm ci`，不再下载 GitHub ZIP。可先运行 `pnpm runtime:check` 检查本机 CLI 与原生模块；首次准备使用 `pnpm runtime:prepare`。这仍会加载全部 Joyhouse 插件。安装包路径的测试改用 `pnpm desktop:dev:packaged`。国内 OSS 下载源配置见 [运行时启动与镜像](docs/runtime-startup.md)。
+
 工作台、资料中心和创作者默认在右侧内容区打开，保留左侧导航；页头「专注模式」可占满应用内容窗口，「退出专注」恢复侧栏。Esc 先退出专注，再返回对话；也可点击「返回对话」或选择其他会话。切换模块保留当前窗口内的表单、编辑与滚动状态，创作者仍需「保存」才写入数据库，重启不会保留未保存表单。
 
 资料中心通过左侧独立入口打开，支持本地笔记、今日工作日志、图片粘贴与可选云同步。同步服务部署见 [服务说明](services/library-sync/README.md)。已有资料目录保持不变，详见 [资料中心说明](packages/joyhouse-dsh-knowledge/README.md)。

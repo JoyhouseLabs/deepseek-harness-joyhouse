@@ -62,7 +62,7 @@ pub async fn cancel(app_handle: &AppHandle) {
 
         // 按当前档案匹配命令行：`dsh plugin --profile <当前档案> add`（不再写死 web）
         let profile = crate::service::profile::active_profile(app_handle);
-        let base = config::get_dsh_install_path(app_handle)
+        let base = config::get_dsh_execution_path(app_handle)
             .to_string_lossy()
             .replace('\\', "\\\\");
         // PowerShell 单引号转义：`'` → `''`（防断串/注入）

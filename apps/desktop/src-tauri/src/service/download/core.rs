@@ -27,12 +27,28 @@ pub async fn download_file<'a, R: Runtime>(
 /// 某个源全部重试失败后自动切换下一个源，并通过 `tracker` 在界面上告知用户
 /// 当前使用的下载源；全部源均失败时返回最后一个源的错误并注明尝试过的源数。
 ///
-/// 每个源内部仍走 `download_with_retry` 的断点续传重试；切换源时保留已下载
-/// 的字节续传（镜像透传同一文件，内容一致，且最终有 SHA-256 完整性校验兜底；
-/// 服务端不支持 Range 时 `download_attempt` 会自动清空从头下载）。
+/// 每个源内部使用断点续传重试；切换源会清空缓冲，避免不同对象的分片混合。
+/// 运行包通过带摘要的入口逐源验证，服务端不支持 Range 时从头下载。
 pub async fn download_file_from_sources<'a, R: Runtime>(
     tracker: &'a ProgressTracker<'a, R>,
     urls: Vec<String>,
+) -> Result<Vec<u8>, String> {
+    download_sources(tracker, urls, None).await
+}
+
+/// 每个镜像都必须独立通过清单摘要校验，错误内容可继续回退，不能进入解压。
+pub async fn download_verified_file_from_sources<'a, R: Runtime>(
+    tracker: &'a ProgressTracker<'a, R>,
+    urls: Vec<String>,
+    digest: &str,
+) -> Result<Vec<u8>, String> {
+    download_sources(tracker, urls, Some(digest)).await
+}
+
+async fn download_sources<'a, R: Runtime>(
+    tracker: &'a ProgressTracker<'a, R>,
+    urls: Vec<String>,
+    digest: Option<&str>,
 ) -> Result<Vec<u8>, String> {
     if urls.is_empty() {
         return Err("DOWNLOAD_URL_EMPTY: no download source provided".to_string());
@@ -56,7 +72,16 @@ pub async fn download_file_from_sources<'a, R: Runtime>(
             );
         }
         match download_with_retry(tracker, url).await {
-            Ok(buffer) => return Ok(buffer),
+            Ok(buffer) => {
+                if let Some(digest) = digest {
+                    if let Err(error) = verify_sha256(&buffer, digest) {
+                        log::warn!("Runtime source failed integrity check: {error}");
+                        last_err = error;
+                        continue;
+                    }
+                }
+                return Ok(buffer);
+            }
             Err(e) => last_err = e,
         }
     }
@@ -80,8 +105,17 @@ async fn download_with_retry<'a, R: Runtime>(
     // 多条完全相同行（历史 issue：一个文件的下载任务却出现多条日志）。
     tracker.update(0.0, String::new(), format!("Download {}", url));
 
-    // 创建具备 User-Agent 的客户端
+    // 每一次重定向都检查来源，不能先请求未经允许的目标再检查最终 URL。
     let client = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::custom(|attempt| {
+            if attempt.previous().len() >= 10 {
+                return attempt.error("DOWNLOAD_REDIRECT_LIMIT");
+            }
+            match validate_download_url(attempt.url().as_str()) {
+                Ok(()) => attempt.follow(),
+                Err(error) => attempt.error(error),
+            }
+        }))
         .user_agent("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (deepseek-harness-desktop)")
         .connect_timeout(std::time::Duration::from_secs(20))
         .build()
@@ -264,7 +298,11 @@ fn validate_download_url(url: &str) -> Result<(), String> {
                 | "ghfast.top"
         )
     );
-    if parsed.scheme() != "https" || !trusted_host {
+    if parsed.scheme() != "https"
+        || (!trusted_host && !config::is_configured_runtime_download(&parsed))
+        || !parsed.username().is_empty()
+        || parsed.password().is_some()
+    {
         return Err(format!("DOWNLOAD_SOURCE_UNTRUSTED: {url}"));
     }
     Ok(())
@@ -555,7 +593,8 @@ pub async fn ensure_extract<'a, R: Runtime>(
 }
 
 /// GitHub API 地址（未认证限流 60 次/小时/IP，仅供每次启动检查一次）
-const DSH_PKG_GITHUB_API: &str = "https://api.github.com/repos/JoyhouseLabs/joyhouse-harness-runtime";
+const DSH_PKG_GITHUB_API: &str =
+    "https://api.github.com/repos/JoyhouseLabs/joyhouse-harness-runtime";
 /// pkg 仓库 HTML 来源；`releases.atom` 走 github.com 而非 api.github.com，不受未认证限流约束。
 const DSH_PKG_REPO: &str = "https://github.com/JoyhouseLabs/joyhouse-harness-runtime";
 

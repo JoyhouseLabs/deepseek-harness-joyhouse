@@ -115,7 +115,7 @@ pub async fn install(app_handle: &AppHandle, ids: &[String]) -> Result<(), Strin
     ];
     args.extend(specs.iter().map(|s| OsString::from(s.as_str())));
 
-    let cwd = config::get_dsh_install_path(app_handle);
+    let cwd = config::get_dsh_execution_path(app_handle);
     // 日志打印实际传给 dsh 的 spec（此前打印 id 会误导排查：安装用的是 spec）
     log::info!("Running dsh plugin install for {specs:?}");
 
@@ -241,7 +241,7 @@ pub(crate) async fn install_product_plugin(
         OsString::from("add"),
         artifact.as_os_str().to_os_string(),
     ];
-    let cwd = config::get_dsh_install_path(app_handle);
+    let cwd = config::get_dsh_execution_path(app_handle);
     let _ = window.emit(
         PREINSTALL_LOG_EVENT,
         PreinstallLogPayload {
@@ -445,7 +445,7 @@ async fn run_single_plugin_command(
     ];
     args.extend(sub_args.iter().map(OsString::from));
 
-    let cwd = config::get_dsh_install_path(app_handle);
+    let cwd = config::get_dsh_execution_path(app_handle);
     log::info!("Running dsh plugin {action} for {id}");
     let (exit_code, output) =
         run_plugin_with_allow_build_retry(app_handle, &node, &args, &cwd, &envs, &window, action)
@@ -515,8 +515,8 @@ fn strip_ansi(s: &str) -> String {
     while let Some(c) = chars.next() {
         if c == '\x1b' && chars.peek() == Some(&'[') {
             chars.next(); // '['
-            // CSI 的最终字节位于 ASCII 0x40..=0x7e；中间参数可能不只有数字和
-            // 分号（例如清行 `ESC[2K`、私有模式 `ESC[?25l`）。
+                          // CSI 的最终字节位于 ASCII 0x40..=0x7e；中间参数可能不只有数字和
+                          // 分号（例如清行 `ESC[2K`、私有模式 `ESC[?25l`）。
             for n in chars.by_ref() {
                 if ('@'..='~').contains(&n) {
                     break;
