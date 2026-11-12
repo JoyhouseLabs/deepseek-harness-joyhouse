@@ -60,6 +60,7 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
   const [activeTag, setActiveTag] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [asset, setAsset] = useState<{ path: string; dataUrl: string } | null>(null)
+  const moreMenu = useRef<HTMLDetailsElement>(null)
   const uploadInput = useRef<HTMLInputElement>(null)
   const editor = useRef<HTMLTextAreaElement>(null)
   const uploadSelection = useRef<{ path: string | null; draft: string; selection: ImageSelection } | null>(null)
@@ -160,6 +161,23 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
     if (open)
       void refresh(true)
   }, [open, refresh])
+
+  // Dismiss only our own disclosure; do not consume the outside control's event.
+  useEffect(() => {
+    if (!open) { if (moreMenu.current) moreMenu.current.open = false; return }
+    const dismissOutside = (event: Event) => {
+      const menu = moreMenu.current
+      if (menu?.open && event.target && !menu.contains(event.target as Node)) menu.open = false
+    }
+    document.addEventListener('pointerdown', dismissOutside, true)
+    document.addEventListener('click', dismissOutside, true)
+    document.addEventListener('focusin', dismissOutside, true)
+    return () => {
+      document.removeEventListener('pointerdown', dismissOutside, true)
+      document.removeEventListener('click', dismissOutside, true)
+      document.removeEventListener('focusin', dismissOutside, true)
+    }
+  }, [open])
 
   // 自动保存：编辑内容变化 800ms 后写回
   useEffect(() => {
@@ -675,7 +693,7 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
               {activeNote?.parent && <span style={{ color: 'var(--dsw-alias-label-secondary)', fontSize: 11 }}>↑ <button type="button" style={LINK_BUTTON} onClick={() => void openNote(activeNote.parent?.target ?? '')}>{noteTitle(activeNote.parent.target)}</button></span>}
               {file !== null && (
                 <>
-                  <details key={activePath} style={{ position: 'relative' }} onKeyDown={event => { if (event.key === 'Escape') { event.currentTarget.open = false; event.stopPropagation() } }}>
+                  <details ref={moreMenu} key={activePath} style={{ position: 'relative' }} onKeyDown={event => { if (event.key === 'Escape') { event.currentTarget.open = false; event.currentTarget.querySelector('summary')?.focus(); event.stopPropagation() } }}>
                     <summary style={{ ...ACTION_BUTTON, listStyle: 'none' }}>{t('noteMore')} ···</summary>
                     <div style={{ position: 'absolute', right: 0, top: '100%', zIndex: 5, display: 'grid', gap: 5, padding: 8, minWidth: 130, borderRadius: 8, border: '1px solid var(--dsw-alias-border-l2)', background: 'var(--dsw-alias-bg-base)' }}>
                       <button type="button" disabled={busy} onClick={event => { event.currentTarget.closest('details')?.removeAttribute('open'); startNoteAction('rename') }} style={ACTION_BUTTON}>{t('knowledgeRename')}</button>
@@ -683,8 +701,8 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
                     </div>
                   </details>
                   <div role="group" aria-label={t('editorView')} style={{ display: 'flex', gap: 4 }}>
-                    <button type="button" disabled={busy} aria-pressed={mode === 'edit'} onClick={() => setMode('edit')} style={ACTION_BUTTON}>{t('knowledgeEdit')}</button>
-                    <button type="button" disabled={busy} aria-pressed={mode === 'preview'} onClick={() => setMode('preview')} style={ACTION_BUTTON}>{t('knowledgePreview')}</button>
+                    <button type="button" disabled={busy} aria-pressed={mode === 'edit'} onClick={() => setMode('edit')} style={mode === 'edit' ? VIEW_BUTTON_SELECTED : VIEW_BUTTON}>{t('knowledgeEdit')}</button>
+                    <button type="button" disabled={busy} aria-pressed={mode === 'preview'} onClick={() => setMode('preview')} style={mode === 'preview' ? VIEW_BUTTON_SELECTED : VIEW_BUTTON}>{t('knowledgePreview')}</button>
                   </div>
                 </>
               )}
@@ -915,6 +933,16 @@ const HEADER_BUTTON: React.CSSProperties = {
 const ACTION_BUTTON: React.CSSProperties = {
   border: '1px solid var(--dsw-alias-border-l2)', borderRadius: 8, padding: '4px 11px',
   background: 'var(--dsw-alias-interactive-bg-active)', color: 'var(--dsw-alias-state-business-primary)', cursor: 'pointer', font: 'inherit', fontSize: 12,
+}
+
+const VIEW_BUTTON: React.CSSProperties = {
+  borderStyle: 'solid', borderWidth: 1, borderColor: 'var(--dsw-alias-border-l2)', borderRadius: 8, padding: '4px 11px',
+  background: 'transparent', color: 'var(--dsw-alias-label-secondary)', cursor: 'pointer',
+  fontFamily: 'inherit', fontSize: 12, lineHeight: 'inherit', fontWeight: 400,
+}
+const VIEW_BUTTON_SELECTED: React.CSSProperties = {
+  ...VIEW_BUTTON, background: 'color-mix(in srgb, var(--dsw-alias-state-business-primary) 16%, var(--dsw-alias-bg-base))',
+  color: 'var(--dsw-alias-state-business-primary)', borderColor: 'var(--dsw-alias-state-business-primary)', fontWeight: 600,
 }
 
 const DANGER_BUTTON: React.CSSProperties = {

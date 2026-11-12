@@ -43,7 +43,7 @@ pnpm desktop:prepare
 已安装该版本原版 `dsh` 后，退出正在运行的 Harness，在本仓库根目录执行：
 
 ```sh
-dsh plugin --profile web add "$PWD/apps/desktop/src-tauri/resources/joyhouse/joyhouse-dsh-knowledge-0.4.6.tgz"
+dsh plugin --profile web add "$PWD/apps/desktop/src-tauri/resources/joyhouse/joyhouse-dsh-knowledge-0.4.7.tgz"
 dsh web
 ```
 

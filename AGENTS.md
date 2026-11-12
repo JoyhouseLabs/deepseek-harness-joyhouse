@@ -53,6 +53,7 @@ Active checkout: `/Users/joyhouse/workspace/train-child/joyhouse-desktop`. The u
 - Keep Markdown portable. Provide accessible formatting buttons and preview for nontechnical users; preserve selection, surrounding text, image paste, autosave conflicts and drafts across native navigation. Do not describe a toolbar-assisted textarea as WYSIWYG.
 - Library organization uses explicit `parent` metadata for children; ordinary links only populate outgoing links/backlinks. Keep Desktop Rust and standalone Host indexing consistent. Tags remain note-owned Markdown metadata/text, with automatic library-wide counts; the UI must explain scope. Keep deletion in the More menu with confirmation, preserve drafts on failure, and do not silently alter unrelated metadata.
 - Use application-owned dialogs for note creation, rename and delete; embedded WebViews may suppress browser `prompt`/`confirm`. Note mutations must report success, failure or no change; failures retain forms/drafts and display dismissible error toasts. Rename must offer explicit visible-title synchronization, preserve unrelated content, and keep the save target on the new path if a later title write fails. Do not imply other notes’ references were rewritten.
+- Library transient menus dismiss on outside pointer/click, keyboard focus leaving them, and Escape without consuming another control’s action. Edit/preview selection must have visible semantic-theme background/border feedback as well as `aria-pressed`; do not give both modes identical active styling.
 - Keep users’ existing vault paths, Markdown notes and image files intact. Daily logs reopen existing files instead of replacing writing. No implicit upload to Island or model services.
 - Desktop product manifest schema 3 retains the primary plugin and adds independently verified `plugins` artifacts. Build, install, validate and upgrade every declared extension together with its compatible runtime.
 
@@ -78,7 +79,7 @@ Active checkout: `/Users/joyhouse/workspace/train-child/joyhouse-desktop`. The u
 ## Brand and theme (2026-11-08)
 
 - Product display name: **Joyhouse Life OS**. Preserve package IDs, profile IDs and data directories across this rename.
-- Sidebar header uses the compact, single-line name **Life OS** through `sidebar.brand.name`; do not restore the two-line Joyhouse / Life OS lockup. Keep it vertically centered, prevent wrapping and preserve space for the collapse control. This compact label does not rename package IDs or data directories.
+- Sidebar header uses the full, single-line name **Joyhouse Life OS** through `sidebar.brand.name` (updated 2026-11-12). Keep the text at 16px with zero added letter spacing, vertically centered, without ellipsis or a second line; preserve space for the mark and collapse control. Do not shorten it to Life OS. This display label does not rename package IDs or data directories.
 - Product plugins inherit Harness semantic CSS tokens for light, dark and system themes. Do not maintain a separate fixed dark palette.
 - Footer entries stack vertically in expanded and collapsed views. Style the documented `[data-slot="sidebar.footer.action"]` outlet; its inline `display: contents` means styling a direct child’s parent with `:has()` does not control layout.
 

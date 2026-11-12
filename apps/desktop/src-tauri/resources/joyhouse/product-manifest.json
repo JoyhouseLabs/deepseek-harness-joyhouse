@@ -34,16 +34,16 @@
   },
   "plugin": {
     "package": "@joyhouse/dsh-workbench",
-    "version": "0.4.0",
-    "artifact": "joyhouse-dsh-workbench-0.4.0.tgz",
-    "sha256": "9db29a88e69cf89a64264c19f9fe11e85873c2a60d33cd8d43422b5abefa2aaf"
+    "version": "0.4.1",
+    "artifact": "joyhouse-dsh-workbench-0.4.1.tgz",
+    "sha256": "03ee8d9ffb3e45efebd537ab48622f61f09ce7dda5027964fe052406e0449527"
   },
   "plugins": [
     {
       "package": "@joyhouse/dsh-knowledge",
-      "version": "0.4.6",
-      "artifact": "joyhouse-dsh-knowledge-0.4.6.tgz",
-      "sha256": "52c3440020ce865600405311e516b78b2164e84f1339955406553bab21df9332"
+      "version": "0.4.7",
+      "artifact": "joyhouse-dsh-knowledge-0.4.7.tgz",
+      "sha256": "84b88f65ee958d58e757107841b141e5e9a84f7f08280284783f9ebcc4bef183"
     },
     {
       "package": "@joyhouse/dsh-creator",
