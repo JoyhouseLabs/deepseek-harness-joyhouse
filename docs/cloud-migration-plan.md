@@ -1,3 +1,5 @@
+> **资料同步最新状态（2026-11-12）：** app 统一网页与桌面协议 v1，详见 [统一资料库](../../joyhouse-lifeos-cloud/docs/unified-library.md)。不再把 cloud 原 SQLite 服务当作独立生产写入源；不自动改写桌面旧连接或基线。
+
 # Joyhouse Life OS 桌面与云端统一迁移计划
 
 > **2026-11-12 最新决定与状态：**用户明确允许重置线上开发数据，旧 M0 数据迁移门禁不再阻挡新开发版上线。独立 `JoyhouseLabs/joyhouse-lifeos-cloud` 已建立，0.1.0 开发预览已部署到 app。当前路线以 [新云端 roadmap](../../joyhouse-lifeos-cloud/docs/roadmap.md) 为准，实际发布与功能边界见 [部署记录](../../joyhouse-lifeos-cloud/docs/deployment.md)。下文保留原完整迁移设计与历史状态，不能据其中“未创建/未上线”覆盖本条新决定。

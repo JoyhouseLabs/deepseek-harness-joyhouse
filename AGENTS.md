@@ -115,7 +115,14 @@ Active checkout: `/Users/joyhouse/workspace/train-child/joyhouse-desktop`. The u
 - Each entry wrapper is a flex column, `min-width: 0`, full width when expanded and 36px when collapsed. The documented `[data-slot="sidebar.footer.action"]` outlet uses `display: flex !important`, column direction, stretch alignment and **gap: 0**; button margins own vertical spacing. Do not introduce per-entry transforms, extra offsets or broad CSS overrides of upstream Settings.
 - When changing or adding entries, check both sidebar states, icon and text alignment against Settings, keyboard focus, hover and light/dark themes. Use existing presentation, type and build checks; do not claim visual acceptance without observing the running UI. During Harness upgrades, compare the pinned `ui-settings-general` trigger geometry and update all product entries together if adaptation is needed.
 
-## Optional library sync (2026-11-08)
+## Unified library sync (2026-11-12)
+
+- Latest approved implementation is in `../joyhouse-lifeos-cloud/apps/api/library.ts`; app Web and Desktop v1 share PostgreSQL file heads/history. See `../joyhouse-lifeos-cloud/docs/unified-library.md` and actual deployment evidence. This supersedes the independent SQLite/cloud website deployment described below.
+- Canonical connection endpoint is `https://app.joyhouse.chat`. The existing Rust protocol-1 engine accepts the generated connection file without a runtime or plugin upgrade. Old cloud credentials fail with 401; users explicitly disconnect the old configuration, keeping local files, then import a fresh per-device connection. Never silently rewrite endpoints or reuse an old baseline against a reset database.
+- cloud remains a v1 compatibility proxy, not an independent writer. Its website redirects to app; old web APIs return 410. Shared auth/WeChat/Capture/Island remain separate.
+- Only Markdown/image library files synchronize. Creator, health, growth, model grants and autonomous tasks are not part of this sync. Independent original-Harness Host plugin sync is still not implemented.
+
+## Historical independent library sync (2026-11-08)
 
 - `services/library-sync` owns the independent SQLite-backed cloud service. Device credentials are account/vault scoped and revocable; do not reuse model gateway or Island credentials.
 - Libraries remain local by default. Upload requires explicit per-library connection; sync never grants agent/model access. Keep credentials and sync baselines outside the vault in the native host's private data directory.

@@ -1,5 +1,7 @@
 # Joyhouse Life OS 资料同步
 
+> 2026-11-12：生产实现已统一到独立 `joyhouse-lifeos-cloud` 的 PostgreSQL 服务，规范入口为 `https://app.joyhouse.chat/library`。本目录保留旧 SQLite 实现和协议测试参考，不再作为生产部署源。cloud 网页跳转 app，v1 代理同一新服务，旧凭据需显式换新；本机文件不删除。请先读 [当前接入说明](../../../joyhouse-lifeos-cloud/docs/unified-library.md)。下文为历史部署文档。
+
 独立的 Node + SQLite 服务，默认仅监听 `127.0.0.1:4410`。桌面默认本地保存；只有用户为当前资料库导入连接文件后，才上传 Markdown 和图片。标签与链接保存在 Markdown 中，在各端重新建立索引，不同步缓存、模型凭据、隐藏文件、Agent 配置或工具权限。
 
 已于 2026-11-08 部署到 `https://cloud.joyhouse.chat`，当前生产服务版本 `51d2dc9`（2026-11-09 更新）。入口提供网页资料中心和同步 API，可浏览、搜索、预览图片与恢复历史副本。服务器与验证记录见 [部署记录](deploy/PRODUCTION.md)。已实现微信账号统一登录与旧库绑定；手机／网页编辑和端到端加密属于后续工作。
