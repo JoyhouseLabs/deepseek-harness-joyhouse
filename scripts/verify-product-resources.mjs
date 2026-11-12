@@ -35,6 +35,16 @@ assert.deepEqual(product.gateway, {
 })
 assert.match(product.plugin.sha256, /^[0-9a-f]{64}$/)
 
+// Run this in the normal JS check too: a valid archive must also be accepted by
+// the native startup gate, even when the full Rust test suite is not run.
+const nativeSource = await readFile(new URL('apps/desktop/src-tauri/src/config/product.rs', root), 'utf8')
+const nativeList = nativeSource.match(/const ALLOWED_PRODUCT_PLUGINS: &\[&str\] = &\[([\s\S]*?)\];/)
+assert.ok(nativeList, 'native product plugin allowlist must be inspectable')
+const nativePlugins = new Set([...nativeList[1].matchAll(/"([^"]+)"/g)].map(match => match[1]))
+for (const pin of [product.plugin, ...product.plugins]) {
+  assert.ok(nativePlugins.has(pin.package), `native startup rejects packaged plugin: ${pin.package}`)
+}
+
 const artifact = await readFile(
   new URL(`apps/desktop/src-tauri/resources/joyhouse/${product.plugin.artifact}`, root),
 )

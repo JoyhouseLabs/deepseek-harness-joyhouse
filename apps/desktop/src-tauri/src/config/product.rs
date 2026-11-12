@@ -18,6 +18,13 @@ pub const COMPATIBILITY_PROFILE_ID: &str = "web";
 const PRODUCT_RESOURCE_DIR: &str = "joyhouse";
 const PRODUCT_MANIFEST_FILE: &str = "product-manifest.json";
 
+const ALLOWED_PRODUCT_PLUGINS: &[&str] = &[
+    "@joyhouse/dsh-workbench",
+    "@joyhouse/dsh-knowledge",
+    "@joyhouse/dsh-creator",
+    "@joyhouse/dsh-workos",
+];
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProductManifest {
@@ -201,10 +208,8 @@ fn validate_manifest(manifest: &ProductManifest) -> Result<(), String> {
     let mut packages = std::collections::HashSet::new();
     let mut artifacts = std::collections::HashSet::new();
     for plugin in manifest.product_plugins() {
-        if !matches!(
-            plugin.package.as_str(),
-            "@joyhouse/dsh-workbench" | "@joyhouse/dsh-knowledge" | "@joyhouse/dsh-creator"
-        ) || !packages.insert(&plugin.package)
+        if !ALLOWED_PRODUCT_PLUGINS.contains(&plugin.package.as_str())
+            || !packages.insert(&plugin.package)
             || !artifacts.insert(&plugin.artifact)
             || plugin.version.trim().is_empty()
             || !is_safe_artifact_name(&plugin.artifact)
@@ -212,7 +217,10 @@ fn validate_manifest(manifest: &ProductManifest) -> Result<(), String> {
             || !plugin.sha256.bytes().all(|b| b.is_ascii_hexdigit())
             || !manifest.profile.bundles.contains(&plugin.package)
         {
-            return Err("PRODUCT_MANIFEST_PLUGIN: invalid JoyHouse plugin pin".to_string());
+            return Err(format!(
+                "PRODUCT_MANIFEST_PLUGIN: invalid JoyHouse plugin pin: {}",
+                plugin.package
+            ));
         }
     }
     if manifest.gateway.contract_version != 1
@@ -454,7 +462,8 @@ mod tests {
     #[test]
     fn extension_pins_reject_duplicates_and_unsafe_artifacts() {
         let manifest = load_manifest_from_dir(&source_product_dir()).unwrap();
-        assert_eq!(manifest.plugins.len(), 2);
+        assert_eq!(manifest.plugins.len(), 3);
+        assert_eq!(manifest.plugins[2].package, "@joyhouse/dsh-workos");
         assert_eq!(manifest.plugins[1].package, "@joyhouse/dsh-creator");
         assert_eq!(manifest.plugins[0].package, "@joyhouse/dsh-knowledge");
         let mut duplicate = manifest.clone();
@@ -469,6 +478,10 @@ mod tests {
             .bundles
             .retain(|name| name != "@joyhouse/dsh-knowledge");
         assert!(validate_manifest(&missing_bundle).is_err());
+        let mut unknown_plugin = manifest.clone();
+        unknown_plugin.plugins[2].package = "@joyhouse/unreviewed".to_string();
+        unknown_plugin.profile.bundles.push("@joyhouse/unreviewed".to_string());
+        assert!(validate_manifest(&unknown_plugin).is_err());
     }
 
     #[test]
