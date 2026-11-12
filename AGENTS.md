@@ -12,6 +12,14 @@ Active checkout: `/Users/joyhouse/workspace/train-child/joyhouse-desktop`. The u
 - Keep stable releases on an approved runtime pin. Upstream candidates enter through review and compatibility checks, never an unverified startup-time `latest` update.
 - Runtime packaging is now owned by Joyhouse under `runtime/`, intended for the standalone `JoyhouseLabs/joyhouse-harness-runtime` repository. Use exact official npm packages and our reviewed lock/build/smoke/release pipeline. Desktop runtime pins now accept only Joyhouse releases with all four verified asset digests. Check the installed build receipt as well as the version so a same-version third-party package cannot bypass migration. Preserve standalone packaging fixes in the runtime mirror.
 
+## Unified cloud migration plan (2026-11-12)
+
+- Read `docs/cloud-migration-plan.md` before cross-project migration work. It is the current migration plan, not evidence that the new cloud or four-module migration has shipped. The next implementation gate is M0: preserve the legacy working tree, inventory live routes/data/features, and prove restore capability.
+- Desktop stays here; a proposed sibling `joyhouse-cloud/` owns the future unified Web/API/task service. `app.joyhouse.chat` becomes the user entry and `cloud.joyhouse.chat` retains device/legacy API compatibility. Preserve existing Capture, OAuth callbacks, sync revisions and device scopes until their individual migration gates pass.
+- Health, library, creator and personal growth are the four target domains. Sync, model access, team sharing and tool execution are separate grants. Super-Agent is a pinned, optional planning adapter; Harness remains the execution runtime, and deterministic services own permissions, leases and retries.
+- The target Cloud owns cross-device task assignment; Island retains resident/world facts. During transition each legacy task has one authority and one dispatcher. Do not create duplicate Cloud execution for an existing Island task or retire the old writer while it still owns work.
+- Keep single-writer cutovers and data-preserving rollback. A source commit, imported snapshot or green unit test does not establish production migration. Do not delete the legacy Electron/Core implementation before feature and data parity or an explicit retirement decision.
+
 ## Current product direction (2026-11-08)
 
 - The user selected this repository as the canonical JoyHouse product. Implement the latest agreed Island integration plan here; previous standalone product plans are superseded.
