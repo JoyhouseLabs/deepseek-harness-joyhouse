@@ -2,6 +2,8 @@ fn main() {
     println!("cargo:rerun-if-env-changed=JOYHOUSE_RUNTIME_DOWNLOAD_BASE_URL");
     println!("cargo:rerun-if-env-changed=JOYHOUSE_RELEASE_REPO");
     println!("cargo:rerun-if-changed=../../../desktop.product.json");
+    println!("cargo:rerun-if-changed=Info.plist");
+    println!("cargo:rerun-if-changed=Entitlements.plist");
     let raw = std::fs::read_to_string("../../../desktop.product.json").expect("desktop product config");
     let p: serde_json::Value = serde_json::from_str(&raw).expect("valid product config");
     assert!(matches!(p["edition"].as_str(), Some("life" | "work")));

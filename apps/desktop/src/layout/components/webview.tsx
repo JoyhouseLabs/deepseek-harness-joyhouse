@@ -86,7 +86,7 @@ export function Webview() {
             ref={iframeRef}
             className="block h-full w-full border-none bg-load-bg"
             src={iframeSrc}
-            allow="clipboard-read; clipboard-write; fullscreen"
+            allow="clipboard-read; clipboard-write; fullscreen; microphone 'src'"
             sandbox="allow-same-origin allow-scripts allow-popups allow-forms allow-modals allow-downloads allow-storage-access-by-user-activation"
             onLoad={store.harness.markIframeLoaded}
             onError={store.harness.markIframeError}
