@@ -92,7 +92,7 @@ test('daily and free-writing templates render local dates, titles, tags and comp
       assert.ok(content.startsWith('# 我的记录\n'))
       assert.ok(content.includes('2026-11-12'))
       assert.ok(!content.includes('{{date}}'))
-      assert.ok(content.includes(kind === 'daily' ? '#work-log' : '#随笔'))
+      assert.ok(content.includes(kind === 'daily' ? '#work-log' : `#${locale.templateEssayTag}`))
       assert.ok((content.match(/^## /gm) || []).length >= (kind === 'daily' ? 8 : 6))
     }
   }

@@ -149,6 +149,8 @@ assert.deepEqual(librarySlots.map(slot => slot.options.name), ['main', 'sidebar.
 assert.equal(librarySlots[0].options.key, 'joyhouse-library')
 assert.equal(librarySlots[1].options.order, -9)
 assert.equal(librarySlots[2].options.id, 'joyhouse-library')
+assert.equal(librarySlots[1].options.locale, 'joyhouse.knowledge')
+assert.equal(librarySlots[2].options.locale, 'joyhouse.knowledge')
 assert.deepEqual(libraryExports.inject, ['slots', 'locale', 'layout', 'connection'])
 assert.doesNotMatch(clientSource, /joyhouse:\/\/vault\/request/, 'Workbench must not bundle the vault implementation')
 console.log('independent library plugin verified')

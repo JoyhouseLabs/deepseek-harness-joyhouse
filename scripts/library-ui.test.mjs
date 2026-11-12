@@ -5,6 +5,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { JSDOM } from 'jsdom'
+import { en, zh } from '../packages/joyhouse-dsh-knowledge/src/client/locales.ts'
 import { wireClient } from './fixtures/host-connection.mjs'
 import { HarnessVault } from '../packages/joyhouse-dsh-knowledge/src/host/vault.ts'
 
@@ -58,14 +59,17 @@ test('standalone packaged library formats selections, saves and retains editor a
     layout: { selectPanel, panelInfo: { getSnapshot, subscribe } },
     slots: { inject: (_name, install) => install(), register: (options, component) => { slots.push({ options, component }); return () => {} } },
   })
+  let language = null
+  const translate = key => language ? ({ en, zh }[language][key] ?? key) : key
+  const slotProps = slot => ({ ...slot.options.inject?.(), ...(slot.options.locale ? { t: key => translate(key) } : {}) })
   const native = slots.find(s => s.options.name === 'main'), overlay = slots.find(s => s.options.name === 'shell.overlay')
   const navigation = overlay.options.inject().navigation
   function Frame() {
     const current = useSyncExternalStore(subscribe, getSnapshot)
     return h(React.Fragment, null,
       h('aside', { 'data-slot': 'sidebar' }),
-      current.activePanelId === native.options.key ? h(native.component, native.options.inject()) : h('div', { id: 'chat' }),
-      h(overlay.component, overlay.options.inject()))
+      current.activePanelId === native.options.key ? h(native.component, slotProps(native)) : h('div', { id: 'chat' }),
+      h(overlay.component, slotProps(overlay)))
   }
   const root = createRoot(document.querySelector('#app'))
   cleanup = async () => { await act(async () => root.unmount()); for (const dispose of disposers) dispose?.() }
@@ -216,7 +220,7 @@ test('standalone packaged library formats selections, saves and retains editor a
     await submit(actionName())
     const content = vault.read(`notes/${title}.md`).content
     assert.match(content, new RegExp(`# ${title}`))
-    assert.ok(content.includes(template === 'daily' ? '#work-log' : '#随笔'))
+    assert.ok(content.includes(template === 'daily' ? '#work-log' : '#templateEssayTag'))
     assert.match(toast(), /actionCreated/)
     assert.equal(document.querySelector('textarea[aria-label="knowledgeEditor"]').value, content)
   }
@@ -230,6 +234,46 @@ test('standalone packaged library formats selections, saves and retains editor a
   assert.equal(vault.read('notes/模板草稿.md').content, '')
   failMethod = null
   await startRename(); await submit(actionName())
-  assert.match(vault.read('notes/模板草稿.md').content, /#随笔/)
+  assert.match(vault.read('notes/模板草稿.md').content, /#templateEssayTag/)
+
+  // Official locale slots provide a new translator on revision; preserve mounted editors and forms.
+  assert.equal(overlay.options.locale, 'joyhouse.knowledge')
+  assert.equal(slots.find(slot => slot.options.name === 'sidebar.footer.action').options.locale, 'joyhouse.knowledge')
+  const languageEditor = document.querySelector('textarea[aria-label="knowledgeEditor"]')
+  await change(languageEditor, '我的未保存草稿与图片链接 [[notes/示例.md]]')
+  languageEditor.focus(); languageEditor.setSelectionRange(2, 5)
+  const reads = calls.filter(method => method === 'list' || method === 'read').length
+  const writes = calls.filter(method => method === 'write').length
+  language = 'en'; await act(async () => root.render(h(Frame)))
+  assert.equal(document.querySelector(`textarea[aria-label="${en.knowledgeEditor}"]`), languageEditor)
+  assert.equal(languageEditor.value, '我的未保存草稿与图片链接 [[notes/示例.md]]')
+  assert.equal(languageEditor.selectionStart, 2); assert.equal(languageEditor.selectionEnd, 5)
+  assert.equal(document.activeElement, languageEditor)
+  assert.ok(button(en.knowledgePreview)); assert.ok(button(en.noteCreateChild))
+  assert.equal(calls.filter(method => method === 'list' || method === 'read').length, reads, 'language changes must not reload the vault')
+  assert.equal(calls.filter(method => method === 'write').length, writes, 'language changes must not rewrite notes')
+  await act(async () => button(en.knowledgeRename).click())
+  const renameField = dialog().querySelector('input')
+  await change(renameField, ':'); await submit(renameField)
+  assert.ok(toast().includes(en.actionInvalidName))
+  await change(renameField, '保留表单内容')
+  language = 'zh'; await act(async () => root.render(h(Frame)))
+  assert.equal(dialog().querySelector('input'), renameField)
+  assert.equal(renameField.value, '保留表单内容')
+  assert.ok(toast().includes(zh.actionInvalidName), 'existing error toasts follow the current language')
+  assert.ok(button(zh.knowledgeRename))
+  await act(async () => button(zh.editorCancel).click())
+  language = 'en'; await act(async () => root.render(h(Frame)))
+  assert.ok(toast().includes(en.actionCancelled), 'success/status toasts also translate at render time')
+  await act(async () => button(`+ ${en.knowledgeNewNote}`).click())
+  await change(dialog().querySelector('select'), 'essay')
+  const englishName = dialog().querySelector('input').value
+  assert.ok(englishName.endsWith(en.templateEssay))
+  await submit(dialog().querySelector('input'))
+  const englishContent = vault.read(`notes/${englishName}.md`).content
+  assert.match(englishContent, /## Free writing/)
+  assert.match(englishContent, /#journal/)
+  assert.doesNotMatch(englishContent, /[\u4e00-\u9fff]/)
+  assert.equal(vault.read('notes/模板草稿.md').content, '我的未保存草稿与图片链接 [[notes/示例.md]]')
 
 })

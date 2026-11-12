@@ -11,6 +11,12 @@
 - 图片支持 PNG、JPEG、GIF、WebP，每张最多 10 MB，存入 `attachments/`，不上传图片服务。编辑区可 Ctrl+V／⌘V 粘贴截图；工具栏添加图片插入光标位置，侧栏添加图片追加到笔记末尾。
 - 自动保存、顺序写入与内容冲突检查；保存失败保留草稿。切换模块与专注模式保持当前窗口内的编辑状态。退出进程前仍需确认「已保存」。
 
+## 中文与英文
+
+跟随 Harness「设置 → 通用设置 → 语言」，无需独立开关。资料中心入口、编辑工具栏、关系面板、表单、模板选项和操作提示使用同一套中英文词条。通过官方 slot 的 `locale` 声明接收语言修订，保持页面与表单实例，避免语言变更触发重新加载资料库。
+
+切换语言只更新界面，不翻译、重命名或覆盖用户的笔记、文件夹、标签及已输入的表单内容。新建日志与随笔按创建时的当前语言生成；已有日志仍打开原文。错误提示保留语言键，切换时即时更新说明；必要时附带稳定错误码供排查。
+
 ## 内置笔记模板
 
 点「新建笔记」，在「笔记模板」中选择空白笔记、**今日日志**或**随笔记录**，填写名称后创建。日期按本地日历自动填入，名称仍可自由修改。模板创建的是新的 Markdown 笔记，不套用到已写好的笔记；同名文件由宿主生成不冲突的文件名。
@@ -43,7 +49,7 @@ pnpm desktop:prepare
 已安装该版本原版 `dsh` 后，退出正在运行的 Harness，在本仓库根目录执行：
 
 ```sh
-dsh plugin --profile web add "$PWD/apps/desktop/src-tauri/resources/joyhouse/joyhouse-dsh-knowledge-0.4.7.tgz"
+dsh plugin --profile web add "$PWD/apps/desktop/src-tauri/resources/joyhouse/joyhouse-dsh-knowledge-0.4.8.tgz"
 dsh web
 ```
 

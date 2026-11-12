@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { useNavigation, type Navigation } from '@joyhouse/ui'
+import type { KnowledgeKey } from '../locales.ts'
 import { KnowledgeWorkspace } from './knowledge-workspace.tsx'
 
 export function createLibraryDock() {
@@ -18,7 +19,8 @@ export function LibraryMount({ dock }: { dock: Dock }): React.JSX.Element {
 }
 
 /** The keyed native main may unmount; a persistent portal preserves draft and cursor state. */
-export function LibraryPanel({ navigation, dock, t }: { navigation: Navigation; dock: Dock; t: (key: string) => string }): React.JSX.Element {
+export function LibraryPanel({ navigation, dock, t: translate }: { navigation: Navigation; dock: Dock; t: (key: KnowledgeKey) => string }): React.JSX.Element {
+  const t = translate as (key: string) => string
   const state = useNavigation(navigation)
   const target = useSyncExternalStore(dock.subscribe, dock.getSnapshot, dock.getSnapshot)
   const parking = useRef<HTMLDivElement>(null), root = useRef<HTMLElement>(null)

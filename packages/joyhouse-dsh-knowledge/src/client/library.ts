@@ -47,7 +47,7 @@ export async function getOrCreateWorkLog(
 
 export type NoteTemplate = 'blank' | 'daily' | 'essay'
 export function renderNoteTemplate(kind: Exclude<NoteTemplate, 'blank'>, title: string, date: Date, t: (key: string) => string): string {
-  const tag = kind === 'daily' ? 'work-log' : '随笔'
+  const tag = kind === 'daily' ? 'work-log' : t('templateEssayTag')
   const body = t(kind === 'daily' ? 'knowledgeLogTemplate' : 'knowledgeEssayTemplate').replaceAll('{{date}}', localDay(date))
   return `# ${title}\n\n#${tag}\n\n${body}`
 }

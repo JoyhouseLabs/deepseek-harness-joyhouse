@@ -1,4 +1,9 @@
 export const en = {
+  actionConflict: 'This note changed elsewhere. Your draft is retained; compare it with the saved version before retrying.',
+  actionMissing: 'The note could not be found or has changed. Refresh the library and try again.',
+  actionPermission: 'The file could not be written. Check the library folder permissions. Your draft is retained.',
+  actionDiskFull: 'There is not enough disk space. Your draft is retained; free some space before retrying.',
+  templateEssayTag: 'journal',
   actionDismiss: "Dismiss notification",
   actionName: "Note name",
   actionUpdateTitle: "Also update the note title",
@@ -157,6 +162,11 @@ export const en = {
 export type KnowledgeKey = keyof typeof en
 
 export const zh: Record<KnowledgeKey, string> = {
+  actionConflict: '这篇笔记已在其他地方修改。草稿已保留，请核对已保存版本后再重试。',
+  actionMissing: '笔记不存在或已发生变化，请刷新资料中心后重试。',
+  actionPermission: '无法写入文件，请检查资料目录的权限。草稿已保留。',
+  actionDiskFull: '磁盘空间不足。草稿已保留，请释放空间后重试。',
+  templateEssayTag: '随笔',
   actionDismiss: "关闭提示",
   actionName: "笔记名称",
   actionUpdateTitle: "同时更新笔记标题",

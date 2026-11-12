@@ -22,6 +22,7 @@ import type { SyncStatus } from '../vault-bridge.ts'
 import { clipboardImages, insertImage, type ImageSelection } from '../clipboard.ts'
 import type { ClipboardEvent } from 'react'
 import { createSaveQueue, imageAssetPath, getOrCreateWorkLog, renderNoteTemplate, type NoteTemplate } from '../library.ts'
+import { errorFeedback, feedbackText, type Feedback } from './feedback.ts'
 import { NoteActionDialog, Notice, useNotice, type NoteAction } from './action-feedback.tsx'
 import { ChildCreator, NotePicker, TagEditor, HELP } from './note-controls.tsx'
 import { updateTags, updateParent, canSetParent, insertNoteLink, normalizeNoteName, renameNoteTitle } from './note-metadata.ts'
@@ -45,7 +46,7 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
   const [noteAction, setNoteAction] = useState<NoteAction | null>(null)
   const [capabilities, setCapabilities] = useState({ folderPicker: false, sync: false })
   const [phase, setPhase] = useState<Phase>('loading')
-  const [bridgeError, setBridgeError] = useState<string | null>(null)
+  const [bridgeError, setBridgeError] = useState<Feedback | null>(null)
   const [status, setStatus] = useState<VaultStatus | null>(null)
   const [entries, setEntries] = useState<VaultEntry[]>([])
   const [index, setIndex] = useState<VaultIndex | null>(null)
@@ -67,8 +68,9 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
   const importing = useRef(false)
   const [syncStatus, setSyncStatus] = useState<SyncStatus | null>(null)
   const [syncOpen, setSyncOpen] = useState(false)
-  const [syncMessage, setSyncMessage] = useState('')
-  const [syncError, setSyncError] = useState('')
+  const [syncReport, setSyncReport] = useState<{ uploaded: number; downloaded: number; conflicts: number } | null>(null)
+  const syncMessage = syncReport ? `${t('knowledgeSyncDone')} · ${t('knowledgeSyncUploaded')} ${syncReport.uploaded} · ${t('knowledgeSyncDownloaded')} ${syncReport.downloaded} · ${t('knowledgeSyncConflicts')} ${syncReport.conflicts}` : ''
+  const [syncError, setSyncError] = useState<Feedback | null>(null)
   const syncTick = useRef<() => void>(() => {})
   const pendingSaves = useRef(0)
   const saveQueue = useRef(createSaveQueue((path, content) => requestJoyHouseVault('write', { path, content, ...(draftRef.current.activePath === path ? { expectedContent: draftRef.current.savedDraft } : {}) })))
@@ -148,7 +150,7 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
       if (error instanceof JoyHouseVaultBridgeError
         && error.code === 'DESKTOP_BRIDGE_UNAVAILABLE') {
         // 直接在浏览器打开 DSH 页面（而非桌面壳 iframe）时给出可理解的提示
-        reportError(t('knowledgeBridgeUnavailable'))
+        reportError({ key: 'knowledgeBridgeUnavailable' })
       }
       else {
         reportError(error)
@@ -157,10 +159,11 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
     }
   }, [t])
 
+  const refreshRef = useRef(refresh)
+  refreshRef.current = refresh
   useEffect(() => {
-    if (open)
-      void refresh(true)
-  }, [open, refresh])
+    if (open) void refreshRef.current(true)
+  }, [open]) // A locale revision must not reload or unmount a focused editor.
 
   // Dismiss only our own disclosure; do not consume the outside control's event.
   useEffect(() => {
@@ -226,7 +229,7 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
     if (busy || importing.current) return
     importing.current = true
     setBusy(true)
-    setSyncError('')
+    setSyncError(null)
     try {
       if (!(await flushSave())) return
       const result = await operation()
@@ -247,7 +250,7 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
       }
       return result
     } catch (error) {
-      setSyncError(`${t('knowledgeSyncFailure')} (${describeError(error)})`)
+      setSyncError({ key: 'knowledgeSyncFailure', detail: errorFeedback(error).detail })
       // A partial sync can already have applied a remote version. Reload before editing resumes.
       try {
         const current = draftRef.current.activePath
@@ -264,24 +267,23 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
     } finally { importing.current = false; setBusy(false) }
   }
   async function runSync(): Promise<void> {
-    setSyncMessage(t('knowledgeSyncBusy'))
+    setSyncReport(null)
     const report = await syncOperation(() => requestJoyHouseVault('sync-run'))
-    if (report) setSyncMessage(`${t('knowledgeSyncDone')} · ${t('knowledgeSyncUploaded')} ${report.uploaded} · ${t('knowledgeSyncDownloaded')} ${report.downloaded} · ${t('knowledgeSyncConflicts')} ${report.conflicts}`)
-    else setSyncMessage('')
+    setSyncReport(report ?? null)
   }
 
   async function handleClose(): Promise<void> {
-    if (busy || importing.current) { notify(t('actionBusy')); return }
+    if (busy || importing.current) { notify({ key: 'actionBusy' }); return }
     if (!(await flushSave())) return
     onClose()
   }
 
   async function openNote(path: string): Promise<boolean> {
-    if (busy || importing.current) { notify(t('actionBusy')); return false }
+    if (busy || importing.current) { notify({ key: 'actionBusy' }); return false }
     if (!(await flushSave())) return false
     try {
       if (!path.endsWith('.md')) {
-        if (!/\.(png|jpe?g|gif|webp|svg)$/i.test(path)) { notify(t('actionUnsupported')); return false }
+        if (!/\.(png|jpe?g|gif|webp|svg)$/i.test(path)) { notify({ key: 'actionUnsupported' }); return false }
         setAsset(await requestJoyHouseVault('read-asset', { path }))
         setActivePath(null)
         setFile(null)
@@ -315,7 +317,7 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
     try {
       const path = await getOrCreateWorkLog(requestJoyHouseVault, new Date(), t('knowledgeLogTitle'), t('knowledgeLogTemplate'))
       await refresh(true)
-      if (await openNote(path)) { setMode('edit'); notify(t('actionLogOpened')) }
+      if (await openNote(path)) { setMode('edit'); notify({ key: 'actionLogOpened' }) }
     } catch (error) { reportError(error) }
     finally { setBusy(false) }
   }
@@ -369,10 +371,9 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
       setEntries(list)
       setIndex(vaultIndex)
       if (targetNote === null && lastImage) setAsset(await requestJoyHouseVault('read-asset', { path: lastImage }))
-      notify(t('actionImages'))
+      notify({ key: 'actionImages' })
     } catch (error) {
-      const message = error instanceof Error ? error.message : ''
-      reportError(message === 'IMAGE_TYPE' ? t('knowledgeImageType') : message === 'IMAGE_SIZE' ? t('knowledgeImageSize') : describeError(error))
+      reportError(error)
       // Partial imports stay visible and never remove already saved files.
       try { setEntries(await requestJoyHouseVault('list')) } catch { /* Keep original error. */ }
     } finally {
@@ -389,22 +390,14 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
     }
   }
 
-  function noteEditError(error: unknown): string {
-    const code = error instanceof Error ? error.message : ''
-    return code === 'NOTE_METADATA_INVALID' ? t('noteMetadataError') : code === 'NOTE_TAG_INVALID' ? t('noteTagError')
-      : code === 'NOTE_PARENT_CYCLE' ? t('noteParentError') : code === 'NOTE_LINK_INVALID' ? t('noteLinkError') : describeError(error)
-  }
-
   function reportError(error: unknown): void {
-    const message = typeof error === 'string' ? error : noteEditError(error)
-    const friendly = /NOTE_NAME_INVALID/.test(message) ? t('actionInvalidName')
-      : /EEXIST|VAULT_NAME_TAKEN|VAULT_NAME_CONFLICT/.test(message) ? t('actionNameTaken') : message || t('actionFailed')
-    setBridgeError(friendly); notify(friendly, true)
+    const message = errorFeedback(error)
+    setBridgeError(message); notify(message, true)
   }
 
   function startNoteAction(kind: NoteAction['kind'], dir = '', name = ''): void {
-    if (busy || importing.current) { notify(t('actionBusy')); return }
-    if (kind !== 'create' && !activePath) { notify(t('knowledgeEmptyTitle')); return }
+    if (busy || importing.current) { notify({ key: 'actionBusy' }); return }
+    if (kind !== 'create' && !activePath) { notify({ key: 'knowledgeEmptyTitle' }); return }
     setBridgeError(null)
     setNoteAction({ kind, dir, path: activePath ?? '', name: kind === 'create' ? name : activePath!.split('/').at(-1)!.replace(/\.md$/i, '') })
   }
@@ -418,7 +411,7 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
   async function submitNoteAction(rawName: string, updateTitle: boolean, template: NoteTemplate): Promise<void> {
     const action = noteAction
     if (!action) return
-    if (busy || importing.current) { notify(t('actionBusy')); return }
+    if (busy || importing.current) { notify({ key: 'actionBusy' }); return }
     let name = ''
     try { if (action.kind !== 'delete') name = normalizeNoteName(rawName) }
     catch (error) { reportError(error); return }
@@ -438,12 +431,12 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
         // Keep the template as an editable draft if persistence fails after file creation.
         const saved = await flushSave()
         await refreshListing()
-        if (saved) notify(t('actionCreated'))
+        if (saved) notify({ key: 'actionCreated' })
       } else if (action.kind === 'rename') {
         const current = draftRef.current
         if (current.activePath !== action.path) throw new Error('NOTE_CHANGED')
         const content = updateTitle ? renameNoteTitle(current.draft, name) : current.draft
-        if (name === action.name && content === current.draft) { notify(t('actionNoChange')); setNoteAction(null); return }
+        if (name === action.name && content === current.draft) { notify({ key: 'actionNoChange' }); setNoteAction(null); return }
         const base = current.draft
         const path = name === action.name ? action.path : await requestJoyHouseVault('rename', { path: action.path, newName: name })
         completed = true; setNoteAction(null)
@@ -451,16 +444,16 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
         draftRef.current = { activePath: path, draft: content, savedDraft: base, saving: false }
         setActivePath(path); setDraft(content); setSavedDraft(base)
         setFile(currentFile => currentFile ? { ...currentFile, path, content: base } : currentFile)
-        if (!(await flushSave())) { notify(t('actionTitlePending'), true); return }
-        await refreshListing(); notify(t('actionRenamed'))
+        if (!(await flushSave())) { notify({ key: 'actionTitlePending' }, true); return }
+        await refreshListing(); notify({ key: 'actionRenamed' })
       } else {
         await requestJoyHouseVault('delete', { path: action.path })
         completed = true; setNoteAction(null)
         draftRef.current = { activePath: null, draft: '', savedDraft: '', saving: false }
         setActivePath(null); setFile(null); setDraft(''); setSavedDraft('')
-        await refreshListing(); notify(t('actionDeleted'))
+        await refreshListing(); notify({ key: 'actionDeleted' })
       }
-    } catch (error) { reportError(completed ? t('actionRefreshFailed') : error) }
+    } catch (error) { reportError(completed ? { key: 'actionRefreshFailed' } : error) }
     finally { importing.current = false; setBusy(false) }
   }
 
@@ -470,10 +463,10 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
     try {
       if (!(await flushSave())) return false
       const content = transform(draftRef.current.draft)
-      if (content === draftRef.current.draft) { notify(t('actionNoChange')); return true }
+      if (content === draftRef.current.draft) { notify({ key: 'actionNoChange' }); return true }
       draftRef.current.draft = content; setDraft(content)
       const saved = await flushSave()
-      if (saved) notify(t('actionSaved'))
+      if (saved) notify({ key: 'actionSaved' })
       return saved
     } catch (error) { reportError(error); return false }
     finally { importing.current = false; setBusy(false) }
@@ -499,7 +492,7 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
       setEntries(list); setIndex(nextIndex); setActiveTag(null)
       importing.current = false; setBusy(false)
       const opened = await openNote(created)
-      if (opened) { setMode('edit'); notify(t('actionCreated')) }
+      if (opened) { setMode('edit'); notify({ key: 'actionCreated' }) }
       return opened
     } catch (error) {
       reportError(error)
@@ -610,7 +603,7 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
       <style>{VAULT_MARKDOWN_CSS}</style>
       <Notice notice={notice} dismiss={dismiss} t={t} />
       {noteAction && <NoteActionDialog key={`${noteAction.kind}-${noteAction.path}`} action={noteAction} busy={busy} error={bridgeError} t={t} onSubmit={submitNoteAction}
-        onCancel={() => { setNoteAction(null); setBridgeError(null); notify(t('actionCancelled')) }} />}
+        onCancel={() => { setNoteAction(null); setBridgeError(null); notify({ key: 'actionCancelled' }) }} />}
 
       <header style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 14, padding: '12px 18px', borderBottom: '1px solid var(--dsw-alias-interactive-bg-active)', flex: '0 0 auto' }}>
         <span style={{ color: 'var(--dsw-alias-state-business-primary)', fontSize: 10.5, fontWeight: 750, letterSpacing: '.16em' }}>{t('knowledgeEyebrow')}</span>
@@ -623,12 +616,12 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
         {status?.configured && <span style={{ color: 'var(--dsw-alias-label-secondary)', fontSize: 11.5 }}>{status.noteCount} {t('knowledgeNotesSuffix')}</span>}
         <span style={{ flex: 1 }} />
         {status?.configured && capabilities.sync && <button type="button" onClick={() => setSyncOpen(!syncOpen)} style={ACTION_BUTTON}>{t('knowledgeSync')} · {t(syncStatus?.enabled ? 'knowledgeSyncActive' : syncStatus?.configured ? 'knowledgeSyncPaused' : 'knowledgeSyncLocal')}{syncError ? ' !' : ''}</button>}
-        {bridgeError && <span style={{ color: 'var(--dsw-alias-state-error-primary)', fontSize: 11.5, maxWidth: 360, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={bridgeError}>{bridgeError}</span>}
+        {bridgeError && <span style={{ color: 'var(--dsw-alias-state-error-primary)', fontSize: 11.5, maxWidth: 360, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={feedbackText(bridgeError, t)}>{feedbackText(bridgeError, t)}</span>}
         {controls}
         <button type="button" aria-label={t('knowledgeClose')} onClick={() => void handleClose()} style={HEADER_BUTTON}>×</button>
       </header>
 
-      {syncOpen && <SyncPanel t={t} status={syncStatus} busy={busy} message={syncMessage} error={syncError} run={syncOperation} onSync={runSync} onClose={() => setSyncOpen(false)} />}
+      {syncOpen && <SyncPanel t={t} status={syncStatus} busy={busy} message={syncMessage} error={feedbackText(syncError, t)} run={syncOperation} onSync={runSync} onClose={() => setSyncOpen(false)} />}
 
       {phase === 'loading'  && <div style={{ padding: 40, color: 'var(--dsw-alias-label-secondary)' }}>…</div>}
 
@@ -840,12 +833,6 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
 function scrollOutline(position: number): void {
   const heading = document.querySelector(`[data-vault-h="${position}"]`)
   heading?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-}
-
-function describeError(error: unknown): string {
-  if (error instanceof JoyHouseVaultBridgeError)
-    return `${error.code}: ${error.message}`
-  return error instanceof Error ? error.message : String(error)
 }
 
 function SetupScreen(props: { folderPicker: boolean, t: (key: string) => string, busy: boolean, onCreate: () => void, onPick: () => void }): React.JSX.Element {

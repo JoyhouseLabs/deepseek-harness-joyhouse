@@ -4,6 +4,7 @@
  * 保留 `joyhouse:knowledge:open` 事件供已有入口使用。
  */
 import { useEffect } from 'react'
+import type { KnowledgeKey } from '../locales.ts'
 import { useNavigation } from '@joyhouse/ui'
 import type { Navigation } from '@joyhouse/ui'
 import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
@@ -14,7 +15,7 @@ export const KNOWLEDGE_OPEN_EVENT = 'joyhouse:knowledge:open'
 
 export interface KnowledgeInjected {
   navigation: Navigation
-  t: (key: string) => string
+  t: (key: KnowledgeKey) => string
 }
 
 type KnowledgeActionProps = PropsRuntime<'sidebar.footer.action'> & KnowledgeInjected
