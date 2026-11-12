@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto'
 export interface Release {
   name: string
   version: string
+  publishedAt: string
   title: { en: string; 'zh-cn': string }
   description: { en: string; 'zh-cn': string }
   license: string
@@ -24,6 +25,7 @@ export interface PackageManifest {
 
 export const knowledgeRelease: Release = {
   name: '@joyhouse/dsh-knowledge', version: '0.5.0',
+  publishedAt: '2026-11-12T02:42:49Z',
   title: { en: 'Personal Library', 'zh-cn': '资料中心' },
   description: { en: 'Local notes, work logs and images for DeepSeek Harness.', 'zh-cn': '在 DeepSeek Harness 中记录笔记、工作日志和图片，本地保存。' },
   license: 'MIT',

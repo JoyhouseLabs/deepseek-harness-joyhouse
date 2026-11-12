@@ -6,6 +6,7 @@ import { createRequire } from 'node:module'
 import { buildCatalog, buildOfficialIndex, knowledgeRelease } from '../services/plugin-catalog/catalog.ts'
 import { createCatalogHandler } from '../services/plugin-catalog/handler.ts'
 import { parseMarketIndex } from '@deepseek-ai/dsh-plugin-market-index'
+import { createRegistry } from '../services/plugin-catalog/registry.ts'
 
 function fixture() {
   const bytes = Buffer.from('synthetic artifact; never installed')
@@ -59,4 +60,45 @@ test('public handler serves explicit metadata only; rejects private names, trave
     assert.equal(get(path).status, 404)
   assert.equal(get(`/api/v1/plugins/${encodeURIComponent(f.release.name)}`).status, 200)
   assert.deepEqual((await get('/plugins/index.json').json()).plugins, [])
+})
+
+test('registry publishes only reviewed bytes with matching npm integrity and a pinned official index source', async () => {
+  const f = fixture()
+  const service = createRegistry(f.release, f.bytes, f.manifest, f.files, { origin: 'https://plugins.example' })
+  const get = path => service.fetch(new Request(`https://plugins.example${path}`))
+  const pack = await get('/registry/@joyhouse%2fdsh-knowledge').json()
+  assert.deepEqual(Object.keys(pack.versions), ['0.5.0'])
+  const dist = pack.versions['0.5.0'].dist
+  assert.equal(dist.integrity, `sha512-${createHash('sha512').update(f.bytes).digest('base64')}`)
+  const download = service.fetch(new Request(dist.tarball))
+  assert.equal(download.status, 200)
+  assert.deepEqual(Buffer.from(await download.arrayBuffer()), f.bytes)
+  const index = parseMarketIndex(await get('/plugins/index.json').json(), 'https://plugins.example/plugins/index.json')
+  assert.deepEqual(index.plugins[0].versions[0].source, { type: 'npm', registry: 'https://plugins.example/registry/' })
+  assert.equal(index.plugins[0].versions[0].engines.dsh, '0.2.2-rc.1')
+  assert.equal((await get('/registry/@joyhouse/dsh-knowledge/0.5.0').json()).version, '0.5.0')
+})
+
+test('registry rejects unsafe origins, unknown packages, mutations, malformed and token-bearing paths', () => {
+  const f = fixture()
+  for (const origin of ['http://plugins.example', 'https://secret@plugins.example', 'https://plugins.example/?token=x', 'https://plugins.example/path'])
+    assert.throws(() => createRegistry(f.release, f.bytes, f.manifest, f.files, { origin }), /INVALID_ORIGIN/)
+  assert.throws(() => createRegistry(f.release, f.bytes, f.manifest, f.files, { origin: 'http://127.0.0.1:4444' }), /INVALID_ORIGIN/)
+  const service = createRegistry(f.release, f.bytes, f.manifest, f.files, { origin: 'http://127.0.0.1:4444', allowLoopback: true })
+  for (const path of ['/registry/@joyhouse%2fdsh-creator', '/registry/unknown-package', '/registry/%FF', '/registry/@joyhouse%2fdsh-knowledge?token=x'])
+    assert.equal(service.fetch(new Request(`http://127.0.0.1:4444${path}`)).status, 404)
+  assert.equal(service.fetch(new Request('http://127.0.0.1:4444/registry/@joyhouse%2fdsh-knowledge', { method: 'PUT', body: '{}' })).status, 405)
+  assert.equal(service.fetch(new Request('https://hostile.example/registry/@joyhouse%2fdsh-knowledge')).status, 404)
+})
+
+test('registry snapshot and responses cannot be mutated by callers after verification', async () => {
+  const f = fixture(); const original = Buffer.from(f.bytes)
+  const service = createRegistry(f.release, f.bytes, f.manifest, f.files, { origin: 'https://plugins.example' })
+  const path = `https://plugins.example/registry/artifacts/${f.release.artifact.sha256}.tgz`
+  f.bytes.fill(0); f.release.name = 'private-unreviewed'; f.manifest.private = true
+  const first = service.fetch(new Request(path)); const etag = first.headers.get('etag')
+  assert.deepEqual(Buffer.from(await first.arrayBuffer()), original)
+  assert.equal(await service.fetch(new Request(path, { method: 'HEAD' })).text(), '')
+  assert.equal(service.fetch(new Request(path, { headers: { 'if-none-match': etag } })).status, 304)
+  assert.deepEqual(Buffer.from(await service.fetch(new Request(path)).arrayBuffer()), original)
 })
