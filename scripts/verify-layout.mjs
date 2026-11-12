@@ -70,7 +70,6 @@ assert.deepEqual(profileManifest.dsh.profile.bundles, [
   pluginManifest.name,
   '@joyhouse/dsh-knowledge',
   '@joyhouse/dsh-creator',
-  '@joyhouse/dsh-workos',
 ])
 
 for (const patch of [packagePatch, integrationPatch]) {

@@ -1,15 +1,30 @@
-# 企业工作区接入
+# 个人 / 企业桌面分离
 
-Joyhouse Work OS 共用本仓库的 Harness 运行时、桌面壳和导航，不维护第二套 Harness UI。
-权威企业源码在相邻 `../joyhouse-workos`，先读其 AGENTS.md 与 docs/implementation.md。
+2026-11-12 最新决定：个人桌面在本仓库，企业桌面在 `../joyhouse-workos-desktop`。
+业务插件与 API 在 `../joyhouse-workos`，joyhousebot 仍是执行服务。
 
-`packages/joyhouse-dsh-workos` 是 `../joyhouse-workos/scripts/export-desktop.mjs` 生成的集成镜像。
-修改企业功能时编辑主源码、运行其检查与导出，再运行本仓库 `pnpm check`。
-来源清单可用主源码目录的 `node scripts/export-desktop.mjs --check` 校验。
+本仓库是共用桌面核心源码的唯一维护处。`desktop.product.json` 提供产品配置；
+`node scripts/export-desktop-core.mjs <目标 vendor 目录>` 导出版本化源码包与摘要。
+导出前提交并验证源码，更新核心版本后让企业桌面显式升级。不要让启动自动跟随本仓库 HEAD。
+公共源码包覆盖原生生命周期、安装/更新、React 外壳、共享导航、官方 Runtime 元数据；
+不包含个人笔记、凭据、编译缓存、node_modules 或个人业务插件。
 
-`pnpm desktop:dev` 启动现有桌面；新增左侧“企业工作区”。可编辑保存本地调研草稿。
-设置 Host 环境 JOYHOUSE_WORKOS_URL、JOYHOUSE_WORKOS_TOKEN 后重启，检查连接并明确确认才提交。
-企业服务地址不得使用个人 Life OS API；Runtime Service 凭据只属于企业产品服务器。
+企业仓库校验归档 SHA-256 和逐文件摘要，生成忽略的 `.build`；只覆盖声明式产品/品牌/清单配置。
+维护公共源代码在这里，企业产品配置在企业仓库，不维护第二份可编辑的 Tauri/React 外壳。
+初版归档本地保存，尚未发布公共核心包或企业安装包。
 
-当前是 E0 开发切片。原版 Harness 隔离安装与配置组合已通过，实际桌面和真实云端执行尚未验收。
-企业服务器尚未部署；详细配置及后续门槛在独立源码 docs/service-setup.md。
+个人默认 profile 移除了企业 bundle。现有托管 profile 会停用该入口但保留草稿数据库与已安装包；
+不自动复制数据或凭据到企业版。其他自定义 profile 不在迁移范围内。
+
+| 设置 | Life OS | Work OS |
+| --- | --- | --- |
+| 应用 ID | io.github.hairyf.deepseek-harness-desktop | chat.joyhouse.workos.desktop |
+| Harness 正式数据 | ~/.dsh | ~/.joyhouse-workos |
+| Harness 开发数据 | ~/.dsh.dev | ~/.joyhouse-workos.dev |
+| Harness 正式 / 开发端口 | 3080 / 3081 | 3180 / 3181 |
+| Vite / HMR | 1420 / 1421 | 1520 / 1521 |
+| 数据覆盖变量 | DSH_HOME | JOYHOUSE_WORKOS_DSH_HOME |
+
+企业 CLI shim 只写自己的 AppData，既不覆盖个人 ~/.local/bin，也不注册/注销用户 PATH。
+企业更新渠道只读其产品配置，默认关闭；不继承个人 JOYHOUSE_RELEASE_REPO。
+企业服务并未因此自动部署。实际验收记录见企业仓库 docs/validation.md。

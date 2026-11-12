@@ -30,6 +30,7 @@ fn lang() -> Lang {
 
 /// Look up a translation key. Keys are grouped by domain with `_` separators.
 pub fn t(key: &str) -> String {
+    if key == "menu.about" { return match lang() { Lang::Zh => format!("关于 {}", super::PRODUCT_NAME), Lang::En => format!("About {}", super::PRODUCT_NAME) }; }
     let (zh, en): (&str, &str) = match key {
         "runtime.unsupported_platform" => ("不支持当前平台/架构", "Unsupported platform/architecture"),
         "runtime.title" => ("Node.js 运行时", "Node.js runtime"),

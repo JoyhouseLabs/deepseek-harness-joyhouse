@@ -1,4 +1,6 @@
 import { defineConfig } from 'tsdown'
+import { readFileSync } from 'node:fs'
+const product = JSON.parse(readFileSync(new URL('../../desktop.product.json', import.meta.url), 'utf8'))
 
 const PACKAGE_NAME = '@joyhouse/dsh-workbench'
 const NODE_EXTERNALS = new Set([
@@ -39,6 +41,7 @@ export default defineConfig([
     outDir: 'lib',
     format: 'cjs',
     platform: 'browser',
+    define: { __JOYHOUSE_PRODUCT__: JSON.stringify({ name: product.name, edition: product.edition }) },
     target: 'es2022',
     fixedExtension: false,
     dts: false,

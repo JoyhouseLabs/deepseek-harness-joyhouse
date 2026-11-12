@@ -23,6 +23,7 @@ debug = 0
 incremental = false
 
 [build-dependencies]
+serde_json = "1"
 tauri-build = { version = "2", features = [] }
 
 [dependencies]

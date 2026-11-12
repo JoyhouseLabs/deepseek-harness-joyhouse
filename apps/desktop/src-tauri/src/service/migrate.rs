@@ -33,7 +33,7 @@ pub fn migrate(app_handle: &AppHandle) -> Result<(), String> {
     // 开发（debug）构建不执行旧数据迁移：旧版 AppData `data/dsh` 是生产的
     // 数据（release 尚未完成迁移时会把它整目录搬进开发版的 `.dsh.dev`，
     // 导致 release 丢失数据）。开发构建的数据目录从一开始就是独立的 `.dsh.dev`。
-    if cfg!(debug_assertions) {
+    if cfg!(debug_assertions) || crate::config::ENTERPRISE {
         log::debug!("skipping legacy data migration in debug build (data belongs to release)");
         return Ok(());
     }

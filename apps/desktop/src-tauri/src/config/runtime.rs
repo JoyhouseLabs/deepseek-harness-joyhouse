@@ -285,7 +285,7 @@ fn user_home_dir() -> Option<PathBuf> {
 ///   插件与主题等数据互不干扰，也不会互相污染对方的会话（核心目录
 ///   `dependencies/` 仍共用同一份安装）。
 pub fn get_dsh_data_path<R: Runtime>(_app_handle: &AppHandle<R>) -> PathBuf {
-    if let Some(home) = std::env::var_os("DSH_HOME") {
+    if let Some(home) = std::env::var_os(super::PRODUCT_HOME_ENV) {
         if !home.is_empty() {
             return PathBuf::from(home);
         }

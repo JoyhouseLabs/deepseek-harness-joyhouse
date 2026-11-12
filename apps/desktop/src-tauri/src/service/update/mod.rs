@@ -29,9 +29,10 @@ pub use install::{check, download, open_installer, DesktopDownloadProgress, Desk
 
 /// JoyHouse 发行仓库。正式构建必须显式设置，未设置时自更新保持关闭，避免从
 /// 导入历史里的旧桌面仓库下载安装包并覆盖当前产品。
-const REPO_URL: &str = match option_env!("JOYHOUSE_RELEASE_REPO") {
-    Some(value) => value,
-    None => "",
+const REPO_URL: &str = if crate::config::ENTERPRISE {
+    crate::config::PRODUCT_RELEASE_REPO
+} else {
+    match option_env!("JOYHOUSE_RELEASE_REPO") { Some(value) => value, None => crate::config::PRODUCT_RELEASE_REPO }
 };
 /// 版权信息（与 tauri.conf.json bundle.copyright 保持一致）
 const COPYRIGHT: &str = "Copyright © 2026 JoyHouse contributors";

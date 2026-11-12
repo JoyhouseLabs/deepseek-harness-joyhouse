@@ -7,6 +7,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
+import { product } from './product.ts'
 import { createNavigation } from '@joyhouse/ui'
 import { createWorkspaceDock } from './workspace-dock.ts'
 import type { MainPanelId } from '@deepseek-ai/dsh-client-ui-layout/client'
@@ -56,6 +57,7 @@ export function apply(ctx: ClientContext): void {
     children: { 'joyhouse.workspace': { kind: 'list', scope: 'root' } },
     inject: () => ({ t, navigation, dock }),
   }, WorkspaceHost))
+  if (product.edition === 'life') {
   ctx.slots.inject('joyhouse.workspace', () => ctx.slots.register({
     name: 'joyhouse.workspace', id: 'workbench', inject: () => ({ t }),
   }, WorkbenchPanel))
@@ -74,6 +76,8 @@ export function apply(ctx: ClientContext): void {
     order: -10,
     inject: () => ({ t, navigation }),
   }, JoyHouseSidebarActions))
+
+  }
 
   ctx.slots.inject('sidebar.brand.mark', () => ctx.slots.register({
     name: 'sidebar.brand.mark', priority: -100,

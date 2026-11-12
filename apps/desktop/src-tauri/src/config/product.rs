@@ -462,10 +462,8 @@ mod tests {
     #[test]
     fn extension_pins_reject_duplicates_and_unsafe_artifacts() {
         let manifest = load_manifest_from_dir(&source_product_dir()).unwrap();
-        assert_eq!(manifest.plugins.len(), 3);
-        assert_eq!(manifest.plugins[2].package, "@joyhouse/dsh-workos");
-        assert_eq!(manifest.plugins[1].package, "@joyhouse/dsh-creator");
-        assert_eq!(manifest.plugins[0].package, "@joyhouse/dsh-knowledge");
+        let expected = if super::super::ENTERPRISE { vec!["@joyhouse/dsh-workos"] } else { vec!["@joyhouse/dsh-knowledge", "@joyhouse/dsh-creator"] };
+        assert_eq!(manifest.plugins.iter().map(|p| p.package.as_str()).collect::<Vec<_>>(), expected);
         let mut duplicate = manifest.clone();
         duplicate.plugins.push(duplicate.plugins[0].clone());
         assert!(validate_manifest(&duplicate).is_err());
@@ -476,10 +474,10 @@ mod tests {
         missing_bundle
             .profile
             .bundles
-            .retain(|name| name != "@joyhouse/dsh-knowledge");
+            .retain(|name| name != &manifest.plugins[0].package);
         assert!(validate_manifest(&missing_bundle).is_err());
         let mut unknown_plugin = manifest.clone();
-        unknown_plugin.plugins[2].package = "@joyhouse/unreviewed".to_string();
+        unknown_plugin.plugins[0].package = "@joyhouse/unreviewed".to_string();
         unknown_plugin.profile.bundles.push("@joyhouse/unreviewed".to_string());
         assert!(validate_manifest(&unknown_plugin).is_err());
     }

@@ -31,19 +31,19 @@ pub const PNPM_MIRROR_BASE_URL: &str = "https://registry.npmmirror.com/pnpm/-/";
 /// Harness 服务地址与默认端口
 pub const DSH_HOST: &str = "http://127.0.0.1";
 /// 生产（release）默认端口
-pub const DSH_PORT: u16 = 3080;
+pub const DSH_PORT: u16 = super::PRODUCT_PORT;
 /// 开发（debug）默认端口：与生产隔离，避免 `pnpm tauri dev` 与已安装桌面端
 /// 争用同一个 3080 端口冲突。
-pub const DSH_DEV_PORT: u16 = 3081;
+pub const DSH_DEV_PORT: u16 = super::PRODUCT_DEV_PORT;
 
 /// 官方 Harness 用户数据目录名：release 构建的 `$DSH_HOME` 默认目录（`~/.dsh`，
 /// 与官方 node 安装保持一致）。
-pub const DSH_HOME_DIR_NAME: &str = ".dsh";
+pub const DSH_HOME_DIR_NAME: &str = super::PRODUCT_HOME;
 /// 开发（debug）构建的用户数据目录名（`~/.dsh.dev`）：与生产数据目录隔离。
 /// 核心（node/`dependencies/dsh`/`dependencies/pnpm`）仍共用同一份安装，但
 /// 会话、档案、插件与主题等数据各自独立——`pnpm tauri dev` 与已安装桌面端
 /// 同时运行时互不干扰，也不会互相污染对方的会话数据。
-pub const DSH_HOME_DEV_DIR_NAME: &str = ".dsh.dev";
+pub const DSH_HOME_DEV_DIR_NAME: &str = super::PRODUCT_DEV_HOME;
 
 /// 安装目录与 CLI 入口（相对安装目录）
 pub const DSH_CORE_DIR: &str = "dsh";

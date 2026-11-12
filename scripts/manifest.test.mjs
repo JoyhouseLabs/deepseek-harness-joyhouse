@@ -77,7 +77,6 @@ test('the managed desktop profile composes official features before JoyHouse UI'
     metadata.product.plugin,
     '@joyhouse/dsh-knowledge',
     '@joyhouse/dsh-creator',
-    '@joyhouse/dsh-workos',
-  ])
+    ])
   assert.equal(profile.dependencies[metadata.product.plugin], metadata.product.version)
 })

@@ -337,6 +337,8 @@ pub(crate) fn ensure_managed_scaffold(
         existing
             .iter()
             .filter(|bundle| !required_bundles.contains(bundle))
+            // Retire the previously bundled enterprise entry without deleting its data.
+            .filter(|bundle| config::ENTERPRISE || bundle.as_str() != "@joyhouse/dsh-workos")
             .cloned(),
     );
     if existing != normalized {

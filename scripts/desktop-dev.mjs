@@ -44,13 +44,16 @@ function run(command, args, options = {}) {
 function prepare(checkOnly, force = false) {
   const [major, minor] = process.versions.node.split('.').map(Number)
   assert.ok(major > 24 || (major === 24 && minor >= 9), 'Node >=24.9.0 is required')
-  const directory = join(root, 'runtime')
+  const sharedRuntime = process.env.JOYHOUSE_SHARED_RUNTIME_DIR
+  const directory = sharedRuntime ? resolve(sharedRuntime) : join(root, 'runtime')
   const pin = readJson(join(root, 'upstream.json'))
   try {
     if (force) throw new Error('Explicit dependency repair requested')
     inspectRuntime(directory, pin)
   }
   catch (error) {
+    // An explicitly shared runtime is read-only; never repair another product's installation.
+    if (sharedRuntime) throw new Error(`Shared runtime validation failed: ${error.message}`)
     if (checkOnly) throw error
     console.log(`Preparing the pinned official npm runtime: ${error.message}`)
     const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm'

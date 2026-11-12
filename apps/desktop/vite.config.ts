@@ -1,6 +1,8 @@
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
+import { readFileSync } from 'node:fs'
+const product = JSON.parse(readFileSync(new URL('../../desktop.product.json', import.meta.url), 'utf8'))
 
 // Harness 的 Strict Cookie 要求外壳与 iframe 同站点，不能混用 localhost。
 const host = '127.0.0.1'
@@ -27,10 +29,10 @@ export default defineConfig(async () => ({
   clearScreen: false,
   // 2. tauri expects a fixed port, fail if that port is not available
   server: {
-    port: 1420,
+    port: product.vitePort,
     strictPort: true,
     host,
-    hmr: { protocol: 'ws', host, port: 1421 },
+    hmr: { protocol: 'ws', host, port: product.hmrPort },
     watch: {
       // 3. tell vite to ignore watching `src-tauri`
       ignored: ['**/src-tauri/**'],

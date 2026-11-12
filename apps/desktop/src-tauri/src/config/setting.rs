@@ -65,7 +65,7 @@ fn default_active_profile() -> String {
 
 /// 命令行集成默认开启（开发者工具场景，安装完成即可用）
 fn default_cli_link_enabled() -> bool {
-    true
+    !super::ENTERPRISE
 }
 
 /// 默认服务端口：debug 构建与生产隔离，避免开发时与已运行的桌面端争用 3080。

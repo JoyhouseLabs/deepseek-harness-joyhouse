@@ -1,3 +1,4 @@
+import { product } from './product.ts'
 import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
 
@@ -8,7 +9,7 @@ export function LifeOSBrandMark({ size }: PropsRuntime<'sidebar.brand.mark'>): R
 }
 
 export function LifeOSBrandName(): React.JSX.Element {
-  return <span title="Joyhouse Life OS" style={{ display: 'block', flexShrink: 0, whiteSpace: 'nowrap', fontSize: 16, letterSpacing: 0, fontWeight: 650, lineHeight: 1.2, color: 'var(--dsw-alias-label-primary)' }}>
-    Joyhouse Life OS
+  return <span title={product.name} style={{ display: 'block', flexShrink: 0, whiteSpace: 'nowrap', fontSize: 16, letterSpacing: 0, fontWeight: 650, lineHeight: 1.2, color: 'var(--dsw-alias-label-primary)' }}>
+    {product.name}
   </span>
 }

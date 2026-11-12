@@ -36,6 +36,7 @@ const RC_FILES: [&str; 2] = [".zshrc", ".bashrc"];
 /// - Windows：`%LOCALAPPDATA%\deepseek-harness\bin`（用户级、不随应用数据目录变动）
 /// - Unix：`~/.local/bin`（XDG 约定，通常已在 PATH 中）
 pub fn get_bin_dir(app_handle: &AppHandle) -> PathBuf {
+    if crate::config::ENTERPRISE { return crate::config::get_base_dir(app_handle).join("cli/bin"); }
     #[cfg(windows)]
     {
         std::env::var_os("LOCALAPPDATA")
