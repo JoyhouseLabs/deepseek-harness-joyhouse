@@ -5,8 +5,8 @@
  */
 import { useEffect } from 'react'
 import type { KnowledgeKey } from '../locales.ts'
-import { useNavigation } from '@joyhouse/ui'
-import type { Navigation } from '@joyhouse/ui'
+import { useNavigation } from '../navigation.ts'
+import type { Navigation } from '../navigation.ts'
 import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
 

@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
-import { useNavigation, type Navigation } from '@joyhouse/ui'
+import { useNavigation, type Navigation } from '../navigation.ts'
 import type { KnowledgeKey } from '../locales.ts'
 import { KnowledgeWorkspace } from './knowledge-workspace.tsx'
 

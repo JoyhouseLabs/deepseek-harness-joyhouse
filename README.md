@@ -81,7 +81,7 @@ corepack pnpm desktop:dev
 
 工作台、资料中心和创作者默认在右侧内容区打开，保留左侧导航；页头「专注模式」可占满应用内容窗口，「退出专注」恢复侧栏。Esc 先退出专注，再返回对话；也可点击「返回对话」或选择其他会话。切换模块保留当前窗口内的表单、编辑与滚动状态，创作者仍需「保存」才写入数据库，重启不会保留未保存表单。
 
-资料中心通过左侧独立入口打开，支持带格式工具栏的 Markdown 编辑、预览、今日工作日志、图片粘贴与可选云同步。资料中心 0.4.9 也可作为独立插件安装到原版 Harness 0.2.2-rc.1；原版提供本地资料功能，原生选目录与云同步仍由 Joyhouse Desktop 增强。同步服务部署见 [服务说明](services/library-sync/README.md)。已有资料目录保持不变，详见 [资料中心说明](packages/joyhouse-dsh-knowledge/README.md)。
+资料中心通过左侧独立入口打开，支持带格式工具栏的 Markdown 编辑、预览、今日工作日志、图片粘贴与可选云同步。资料中心 0.5.0 也可作为独立插件安装到原版 Harness 0.2.2-rc.1；原版提供本地资料功能，原生选目录与云同步仍由 Joyhouse Desktop 增强。同步服务部署见 [服务说明](services/library-sync/README.md)。已有资料目录保持不变，详见 [资料中心说明](packages/joyhouse-dsh-knowledge/README.md)。
 
 自媒体功能通过侧栏「创作者」打开，支持多个身份、参考文本导入、风格分析、选题、小红书文案／文章／视频脚本生成、版本记录及 Markdown 导出。生成复用已配置的 Harness 模型，资料默认只保存在本机；详见 [创作者插件说明](packages/joyhouse-dsh-creator/README.md)。改动插件后先执行 `pnpm desktop:prepare`，再启动开发版加载新资源。
 
