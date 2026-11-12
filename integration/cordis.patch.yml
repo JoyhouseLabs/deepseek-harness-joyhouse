@@ -26,3 +26,9 @@
       name: '@joyhouse/dsh-workbench'
     - id: joyhouse-knowledge
       name: '@joyhouse/dsh-knowledge'
+
+# Product default only. User profile/settings patches can override the sources.
+- id: plugin-market
+  config:
+    indexes:
+      - https://app.joyhouse.chat/plugins/index.json

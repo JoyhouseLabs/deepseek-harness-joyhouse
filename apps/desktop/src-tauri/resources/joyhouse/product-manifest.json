@@ -7,6 +7,7 @@
     "bundles": [
       "@deepseek-ai/dsh-base",
       "@deepseek-ai/dsh-web-app",
+      "@deepseek-ai/dsh-experimental-plugin-market-bundle",
       "@joyhouse/dsh-workbench",
       "@joyhouse/dsh-knowledge",
       "@joyhouse/dsh-creator"
@@ -34,9 +35,9 @@
   },
   "plugin": {
     "package": "@joyhouse/dsh-workbench",
-    "version": "0.4.4",
-    "artifact": "joyhouse-dsh-workbench-0.4.4.tgz",
-    "sha256": "27619bdeb4e47d8691a38c8b58e6d92d0c86a6f19b9eeb3dffcf6b29a1ac1046"
+    "version": "0.4.5",
+    "artifact": "joyhouse-dsh-workbench-0.4.5.tgz",
+    "sha256": "1c749129e9d7f639880023e5a71c8497187ae04f0ec8d71595ac5e5061d8f995"
   },
   "plugins": [
     {

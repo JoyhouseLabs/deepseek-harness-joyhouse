@@ -67,6 +67,7 @@ assert.equal(profileManifest.dependencies[pluginManifest.name], pluginManifest.v
 assert.deepEqual(profileManifest.dsh.profile.bundles, [
   '@deepseek-ai/dsh-base',
   '@deepseek-ai/dsh-web-app',
+    '@deepseek-ai/dsh-experimental-plugin-market-bundle',
   pluginManifest.name,
   '@joyhouse/dsh-knowledge',
   '@joyhouse/dsh-creator',
