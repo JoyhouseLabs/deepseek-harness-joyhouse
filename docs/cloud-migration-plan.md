@@ -1,5 +1,7 @@
 # Joyhouse Life OS 桌面与云端统一迁移计划
 
+> **2026-11-12 最新决定与状态：**用户明确允许重置线上开发数据，旧 M0 数据迁移门禁不再阻挡新开发版上线。独立 `JoyhouseLabs/joyhouse-lifeos-cloud` 已建立，0.1.0 开发预览已部署到 app。当前路线以 [新云端 roadmap](../../joyhouse-lifeos-cloud/docs/roadmap.md) 为准，实际发布与功能边界见 [部署记录](../../joyhouse-lifeos-cloud/docs/deployment.md)。下文保留原完整迁移设计与历史状态，不能据其中“未创建/未上线”覆盖本条新决定。
+
 日期：2026-11-12。状态：M0 已实施部分盘点、备份与恢复验证，剩余门禁见 [实施记录](migration/README.md)；尚未切换生产。适用范围：旧 `joyhouse-lifeos`、当前 Joyhouse Desktop、资料同步服务与 Island 协同接口。
 
 目标是以健康、资料库、创作者、心理成长为四个核心模块，桌面统一到当前 Harness 产品，网页统一到 `app.joyhouse.chat`，云端统一账号、同步和任务协同。保留 `cloud.joyhouse.chat` 作为设备与兼容 API 入口；独立运行工具执行节点。Super-Agent 用作编排参考和可替换适配器，不作为身份、数据或权限的权威系统。
