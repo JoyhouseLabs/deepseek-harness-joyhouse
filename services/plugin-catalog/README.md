@@ -1,41 +1,60 @@
-# Joyhouse 插件目录原型
+# Joyhouse 插件目录与只读包服务
 
-M0 中用于验证现有插件、发布制品与官方索引协议的 TypeScript 原型。**未部署，不是已完成的云端插件市场**；没有服务器监听器、发布/安装写接口、私有插件存储或运行权限管理。M1 通过后再移入新云端仓库。
+M0 中用于验证插件发布制品、官方索引和实际安装的 TypeScript 原型。**尚未部署，不是已完成的云端插件市场**。没有发布写接口、私有插件授权或安装权限管理；正式控制面在迁移门禁通过后接入。
 
 ## 已实现
 
-- 读取经过审核的资料中心 v0.5.0 Release 描述，先验证 204,743 字节发布包的 SHA-256，再只读检查 manifest、入口与 Cordis patch。不会执行插件、安装依赖或运行 lifecycle scripts。
-- 检查包名/版本/许可、private、双语信息、HTTPS 地址、精确 runtime peer 要求及编译文件存在。
-- 生成 `catalog.json`：一个可下载、已校验的公开资料中心发布包；不包含工作台/创作者等 private 包，不暴露本地路径、账户或个人数据。
-- 生成官方格式 `index.json`，使用**已固定版本的官方 `@deepseek-ai/dsh-plugin-market-index`** 校验。
-- 提供 Fetch 风格只读 handler：GET/HEAD `/api/v1/plugins`、`/api/v1/plugins/%40joyhouse%2Fdsh-knowledge`、`/plugins/index.json`。支持 ETag/304；未知路径/查询返回 404，写方法返回 405。只在未来控制面挂载，不直接改变当前 Nginx。
+- 从公开资料中心 v0.5.0 Release 读取预构建包，先验证大小和 SHA-256，再只读检查 manifest、入口、Cordis patch、许可、双语信息及精确 runtime peers。加载制品不会执行插件或 lifecycle scripts。
+- `catalog.ts` / `handler.ts`：下载目录与 GET/HEAD API，公开元数据不包含个人数据或 private 产品包。支持 ETag/304，未知路径返回 404，写操作返回 405。
+- `registry.ts`：自有的只读 npm 协议服务，提供固定版本 metadata、内容摘要寻址的 `.tgz`、SHA-512 integrity 和官方 format-1 安装索引。**不向 npmjs 发布、不代理未知包、不复制官方安装器**。
+- 官方 Harness 读取索引后，仍通过原生插件管理器安装和加载。服务只分发审核过的资料中心制品，不授予资料、模型或工具使用权限。
+
+两个入口有不同用途：`catalog:build` 仍输出下载目录与空安装索引，因为尚无已部署的安装服务；`createRegistry` 则针对明确的服务 origin 生成一个可安装条目与包响应。不要把 CI 的临时 loopback 地址写入产品配置。
 
 ## 构建与检查
 
-先按现有仓库 frozen lock 安装开发依赖。目录检查只用合成数据，不需要启动端口、读取用户资料或访问生产数据库：
+按仓库 frozen lock 安装开发依赖后执行：
 
 ```sh
 pnpm catalog:check
 ```
 
-从已发布的 [v0.5.0 Release](https://github.com/JoyhouseLabs/joyhouse-dsh-knowledge/releases/tag/v0.5.0) 下载 `joyhouse-dsh-knowledge-0.5.0.tgz`，然后：
+包含严格 TS 类型检查与 7 项测试：制品篡改、private/未编译包、runtime 不匹配、索引格式、限定路径、只读请求、响应摘要和发布快照不可变性。
+
+从 [v0.5.0 Release](https://github.com/JoyhouseLabs/joyhouse-dsh-knowledge/releases/tag/v0.5.0) 下载 `joyhouse-dsh-knowledge-0.5.0.tgz`，然后：
 
 ```sh
 pnpm catalog:build /absolute/path/joyhouse-dsh-knowledge-0.5.0.tgz /absolute/path/catalog-preview
 ```
 
-SHA-256：`1446bf2917e25329cf8779625818539de025e085b42ff8b393a4c22dd4f1c3f8`。输出目录只含公开元数据，不复制下载包。校验摘要来自已核实的 Release 资产记录；这不是签名透明日志或可重复构建证明。未来发布者密钥、签名、存储不可变性由正式发布服务负责。
+审核制品：204,743 字节，SHA-256 `1446bf2917e25329cf8779625818539de025e085b42ff8b393a4c22dd4f1c3f8`。摘要校验不是签名透明日志或可重复构建证明；正式签名、发布审计和存储不可变性仍由后续发布服务负责。
 
-## 为什么官方 index 目前为空
+## 只读 npm 协议
 
-本仓库固定的 Harness `0.2.2-rc.1` 官方源码已确认：`pluginMarket` 可读取自定义索引；format 1 的安装源仅支持 npm 与固定 Git commit，安装交给 `pluginManager.installBundle`。
+`loadKnowledgeArtifact` 验证制品后，可把 `createRegistry(..., { origin: 'https://实际服务域名' }).fetch` 挂到可信 HTTP 控制面。这里是集成接口说明，尚无可公开使用的部署地址。
 
-资料中心目前有已测试的 `.tgz` 发布包，但 npm 查询返回 E404；源码仓库忽略 `lib/`，直接从 Git 安装不等于安装已编译包。因此原型保留**发布包下载**，不编造 npm 版本、Git 可安装性或一键安装成功。`index.json` 的空数组明确表示暂时没有已核实的官方索引安装源，不代表资料中心插件不存在。
+| 路径 | 用途 |
+| --- | --- |
+| `/plugins/index.json` | 官方 format-1 索引，固定 `@joyhouse/dsh-knowledge@0.5.0` 与 Harness `0.2.2-rc.1` |
+| `/registry/@joyhouse%2Fdsh-knowledge` | npm packument；也接受未编码的包名路径 |
+| `/registry/@joyhouse%2Fdsh-knowledge/0.5.0` | 固定版本 manifest |
+| `/registry/artifacts/<SHA-256>.tgz` | 同源、不可变的已验证制品 |
 
-首次上架门禁：为公开插件准备可重复安装的 npm 或固定 Git 来源 → 对该确切来源执行官方 Harness 独立安装、启用、回滚与数据保留检查 → 将来源纳入目录 → 再开放官方发现页安装条目。官方安装器可接受 tarball 不代表官方索引格式支持 tarball。
+生产 origin 必须为 HTTPS 根地址，不能含凭据、查询或片段。仅测试可显式允许 `127.0.0.1` HTTP。所有其他包返回 404，服务不是通用 npm 镜像。官方基础依赖仍来自原有来源。
 
-## 已验证与未覆盖
+官方 format-1 不接受 tarball source；本实现将同一预构建包通过 npm 协议提供，索引声明 `source.type: npm` 和自有 registry。Git 源不含编译目录，因此没有把它伪装成可直接安装的来源。
 
-2026-11-12：`pnpm catalog:check`（TS 类型检查 + 4 项测试）与真实发布包构建通过；官方 parser 版本为 0.2.2-rc.1。可复现的构建输出：`verifiedDownloads=1`、`officialInstallEntries=0`。
+## 原版 Harness 集成资格验证
 
-未验证/未实现：公网部署、Web 页面、真实网络 handler 集成、签名发行、OSS 镜像、私有团队授权、在线安装/更新/卸载和原版 Harness 发现页 UI。已有插件的 CI 报告只覆盖它实际测试的平台与版本，不能代表这些新增路径通过。
+GitHub Actions：`.github/workflows/plugin-registry.yml`。脚本 `scripts/qualify-plugin-registry.mjs` 使用精确官方 CLI `0.2.2-rc.1`、全新临时 `DSH_HOME` 和合成资料库，依次验证：
+
+1. 官方索引解析并生成安装目标；实际请求自有 metadata 与 tarball。
+2. 安装固定版本，确认 profile composition；启动原版 Web，通过官方认证交换访问插件 RPC，匿名请求被拒绝。
+3. 写入合成笔记；卸载后确认包和 profile 注册均已移除，笔记摘要不变。
+4. 重装同一版本并再次启动、访问插件，确认笔记保留。
+
+安装和卸载都禁用 lifecycle scripts；生成的报告不包含用户资料、认证 URL 或 Cookie。本机监听端口受环境限制，真实 HTTP 集成以 CI 报告为准。
+
+同版本重装不是跨版本回滚证明。尚未覆盖：公网部署、发现页 UI 点击、macOS/Windows 桌面安装、版本升级/降级、私有团队权限、签名、国内 OSS/CDN、离线设备回执与云节点执行。不得根据这项验证宣称完整市场或迁移已经上线。
+
+实际通过的代码 SHA、CI 地址与检查结果记录在 [资格报告](../../docs/migration/evidence/plugin-registry-qualification.json)。7 项本地检查及审核发布包构建也已通过；静态输出仍为 `verifiedDownloads=1`、`officialInstallEntries=0`。

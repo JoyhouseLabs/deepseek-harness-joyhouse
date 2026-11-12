@@ -1,0 +1,50 @@
+{
+  "recordedOn": "2026-11-12",
+  "repository": "JoyhouseLabs/deepseek-harness-joyhouse",
+  "testedCommit": "e005c56e626d0a6fc056f286248cb05f9b9193a3",
+  "workflow": "Plugin registry qualification",
+  "runUrl": "https://github.com/JoyhouseLabs/deepseek-harness-joyhouse/actions/runs/43156310140",
+  "report": {
+    "runtime": "0.2.2-rc.1",
+    "package": "@joyhouse/dsh-knowledge",
+    "version": "0.5.0",
+    "artifactSha256": "1446bf2917e25329cf8779625818539de025e085b42ff8b393a4c22dd4f1c3f8",
+    "platform": "linux-x64",
+    "node": "v24.21.0",
+    "checks": {
+      "officialVersion": "passed",
+      "indexToRegistryInstall": "passed",
+      "authenticatedPlugin": "passed",
+      "uninstallReinstallPreservesVault": "passed"
+    },
+    "requests": {
+      "metadata": 2,
+      "tarball": 1
+    },
+    "status": "passed"
+  },
+  "isolation": {
+    "freshHarnessHome": true,
+    "freshPnpmStoreAndMetadataCache": true,
+    "syntheticVaultOnly": true,
+    "lifecycleScriptsDisabled": true
+  },
+  "scope": [
+    "official index target resolution",
+    "actual owned registry metadata and tarball download",
+    "official CLI install and composition",
+    "official Web authentication and owner RPC",
+    "uninstall removes profile package and composition",
+    "same-version reinstall preserves synthetic note hash"
+  ],
+  "notCovered": [
+    "public HTTPS deployment",
+    "market discovery UI",
+    "macOS and Windows desktop acceptance",
+    "cross-version upgrade or downgrade",
+    "private tenant authorization",
+    "OSS/CDN distribution",
+    "release signing",
+    "legacy service migration"
+  ]
+}

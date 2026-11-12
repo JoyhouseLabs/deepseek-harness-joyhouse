@@ -1,6 +1,6 @@
 # Joyhouse Life OS 云端插件库
 
-日期：2026-11-12。用户确认的产品方向。已完成 [只读目录原型](../services/plugin-catalog/README.md) 与官方格式校验，尚未部署插件库 API 或安装集成；不等于 M1 完成。
+日期：2026-11-12。用户确认的产品方向。已实现 [只读目录与 npm 协议包服务](../services/plugin-catalog/README.md)，官方安装资格验证由独立 CI 执行；尚未部署插件库 API 或产品安装入口，不等于 M1 完成。
 
 ## 定位和入口
 
@@ -35,9 +35,9 @@ flowchart LR
 
 ## 数据和协议
 
-采用薄目录层，保留官方 `package.json` 的 `dsh`、peerDependencies、Cordis patch 等格式。Joyhouse 增加产品元数据，**不另造一个替代 Harness 的插件包格式**。已从固定官方源码确认 `pluginMarket` 支持自定义 indexes，format 1 安装源只接受 npm 或固定 Git 提交；官方解析器已用于原型检查。发现页 UI/实际来源安装尚需验证，不能补丁上游源码实现安装。
+采用薄目录层，保留官方 `package.json` 的 `dsh`、peerDependencies、Cordis patch 等格式。Joyhouse 增加产品元数据，**不另造一个替代 Harness 的插件包格式**。已从固定官方源码确认 `pluginMarket` 支持自定义 indexes，format 1 安装源只接受 npm 或固定 Git 提交；官方解析器已用于原型检查。实际来源通过原版 CLI 安装测试，发现页 UI 仍需单独验收，不能补丁上游源码实现安装。
 
-资料中心发布包摘要已实物校验，但 npm 目前未找到该版本，Git 源未包含编译目录。原型提供已验证下载，官方可安装索引先为空，直到精确安装源通过独立安装验收。不要把 release tarball URL 填进不支持它的 source 类型。
+资料中心发布包摘要已实物校验，公共 npm 未发布该版本，Git 源未包含编译目录。现在通过自有只读 npm 协议服务提供同一预构建包，不要求发布到 npmjs，也不提交编译目录到源码仓库。该服务只返回固定审核包、版本 metadata 和内容摘要寻址制品，未知包返回 404；安装源指向自有 registry，由官方安装器处理。下载目录构建仍保持空安装索引，直到真实服务部署、HTTPS 地址验证后才供产品配置使用。不要把 release tarball URL 填进不支持它的 source 类型。
 
 | 实体 | 必需字段/约束 |
 | --- | --- |
