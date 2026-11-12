@@ -138,3 +138,9 @@ Active checkout: `/Users/joyhouse/workspace/train-child/joyhouse-desktop`. The u
 - Web login uses the registered Joyhouse OAuth client and a trusted server-side token exchange. An unbound identity has no library access. Persist library ownership separately from legacy account labels; preserve existing device permissions. Use HttpOnly secure sessions and do not store device tokens in browser persistence or URLs. Advanced device-file sessions re-check revocation and cannot manage account ownership.
 - Browser recovery only copies an existing version into a new path. Keep arbitrary desktop commit APIs bearer-only; require Origin and CSRF validation for web mutations.
 - Render note content as text/known DOM nodes, never raw HTML. Load only authenticated vault images, not remote tracking images. Keep public static pages separate from private content.
+
+## Product account menu (2026-11-12)
+
+- Workbench owns a desktop-only `settings.launcher` contribution at priority -100. Use the documented slot, not upstream source patches or DOM replacement. Native settings, DeepSeek model credentials and onboarding remain available separately.
+- Product login/feedback use canonical app.joyhouse.chat. A narrow origin/source checked bridge invokes native fixed operations. The native host stores an isolated per-app/development credential in its private account directory, never in iframe state or DSH model credentials. Device login is an explicit browser/code approval, expires, and can be revoked; it grants no library/model/enterprise access by itself.
+- Feedback opens the product website and never uploads logs, chat or screenshots implicitly. Maintain bilingual menu copy, semantic theme tokens, sidebar geometry, outside/focus/Escape dismissal and actionable failure states. Core changes must be exported and pinned by Work OS; do not edit `.build`.

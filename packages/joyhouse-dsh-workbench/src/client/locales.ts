@@ -1,5 +1,7 @@
 /** English copy is the key-set source of truth for the JoyHouse client UI. */
 export const en = {
+  accountMenu:'Joyhouse account menu',accountMore:'More',accountSettings:'Settings',accountFeedback:'Feedback',accountLogin:'Sign in to Joyhouse',accountManage:'Manage Joyhouse account',accountLogout:'Sign out of Joyhouse',accountPending:'Waiting for browser authorization',accountInstructions:'Enter this code in the browser within 10 minutes. Signing in does not enable library sync or grant model access.',accountReopen:'Reopen browser',accountCancel:'Cancel sign-in',accountBusy:'Working…',accountError:'Could not connect. Check your network and try again.',
+
   workspaceFocus: 'Focus mode', workspaceExitFocus: 'Exit focus', workspaceChat: 'Back to chat', workspaceLabel: 'Life OS workspace',
   workbenchEntry: 'Workbench',
   workbenchOpen: 'Open Joyhouse Life OS workbench',
@@ -35,7 +37,10 @@ export const en = {
 export type JoyHouseKey = keyof typeof en
 
 /** Simplified Chinese copy with the exact same keys as {@link en}. */
-export const zh: { [Key in JoyHouseKey]: string } = {
+export const zh: {
+
+ [Key in JoyHouseKey]: string } = {
+  accountMenu:'Joyhouse 账号菜单',accountMore:'更多',accountSettings:'设置',accountFeedback:'意见反馈',accountLogin:'登录 Joyhouse',accountManage:'管理 Joyhouse 账号',accountLogout:'退出 Joyhouse 登录',accountPending:'等待浏览器授权',accountInstructions:'请在 10 分钟内将此验证码填入浏览器。登录不会自动开启资料同步或授予模型访问权限。',accountReopen:'重新打开浏览器',accountCancel:'取消登录',accountBusy:'正在处理…',accountError:'暂时无法连接，请检查网络后重试。',
   workspaceFocus: '专注模式', workspaceExitFocus: '退出专注', workspaceChat: '返回对话', workspaceLabel: 'Life OS 工作区',
   workbenchEntry: '工作台',
   workbenchOpen: '打开 Joyhouse Life OS 工作台',

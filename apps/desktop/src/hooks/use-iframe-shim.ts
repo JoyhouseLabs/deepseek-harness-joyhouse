@@ -306,6 +306,22 @@ export function useIframeShim(iframeRef: RefObject<HTMLIFrameElement | null>) {
   useEvent('message', handleMessage)
   useEvent('message', handlePluginError)
   useEvent('message', handleClipboardImage)
+  function handleJoyHouseAccount(event: MessageEvent) {
+    const data = event.data, frame = iframeRef.current?.contentWindow, origin = getIframeOrigin(iframeRef)
+    if (!frame || event.source !== frame || !origin || event.origin !== origin || !data || typeof data !== 'object'
+      || data.source !== 'joyhouse-account-client' || data.type !== 'joyhouse://account/request'
+      || typeof data.id !== 'string' || data.id.length > 128
+      || !['status', 'start', 'reopen', 'logout', 'feedback', 'account'].includes(data.method)) return
+    const accountFrame = frame, accountOrigin = origin
+    function reply(payload: object) {
+      if (iframeRef.current?.contentWindow === accountFrame && getIframeOrigin(iframeRef) === accountOrigin)
+        accountFrame.postMessage({ source: 'joyhouse-desktop-account', type: 'joyhouse://account/response', id: data.id, ...payload }, accountOrigin)
+    }
+    void invoke('joyhouse_account', { method: data.method })
+      .then(value => reply({ ok: true, value }))
+      .catch(() => reply({ ok: false, error: 'JOYHOUSE_ACCOUNT_FAILED' }))
+  }
+  useEvent('message', handleJoyHouseAccount)
   useEvent('message', handleJoyHouseGateway)
   useEvent('message', handleJoyHouseVault)
 

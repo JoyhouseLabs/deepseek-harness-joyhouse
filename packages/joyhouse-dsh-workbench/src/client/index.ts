@@ -7,6 +7,8 @@ import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
+import {JoyhouseAccountMenu} from './account-menu.tsx'
+import {hasJoyHouseDesktopHost} from './gateway-bridge.ts'
 import { product } from './product.ts'
 import { createNavigation } from '@joyhouse/ui'
 import { createWorkspaceDock } from './workspace-dock.ts'
@@ -38,6 +40,10 @@ export const inject = ['slots', 'locale', 'layout']
 export function apply(ctx: ClientContext): void {
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'joyhouse-workbench: copy dictionaries')
   const t = ctx.locale.bind(NS) as JoyHouseGatewayInjected['t']
+
+  if (hasJoyHouseDesktopHost()) ctx.slots.inject('settings.launcher', () => ctx.slots.register({
+    name: 'settings.launcher', priority: -100, locale: NS, inject: () => ({t}),
+  }, JoyhouseAccountMenu))
 
   const panelId = 'joyhouse-workspaces' as MainPanelId
   const dock = createWorkspaceDock()
