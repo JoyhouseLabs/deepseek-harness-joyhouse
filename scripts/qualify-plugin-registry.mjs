@@ -19,7 +19,7 @@ const home = mkdtempSync(join(tmpdir(), 'joyhouse-registry-qualification-'))
 const vault = join(home, 'vault')
 const env = { ...process.env }
 for (const key of Object.keys(env)) if (/^(JOYHOUSE|OPENAI|ANTHROPIC|DEEPSEEK)_/.test(key)) delete env[key]
-Object.assign(env, { DSH_HOME: home, JOYHOUSE_KNOWLEDGE_ROOT: vault, NPM_CONFIG_USERCONFIG: join(home, '.npmrc') })
+Object.assign(env, { DSH_HOME: home, JOYHOUSE_KNOWLEDGE_ROOT: vault, NPM_CONFIG_USERCONFIG: join(home, '.npmrc'), NPM_CONFIG_IGNORE_SCRIPTS: 'true' })
 writeFileSync(env.NPM_CONFIG_USERCONFIG, '')
 const report = { runtime: knowledgeRelease.compatibility.runtime, package: knowledgeRelease.name,
   version: knowledgeRelease.version, artifactSha256: knowledgeRelease.artifact.sha256,
@@ -121,7 +121,7 @@ try {
   writeFileSync(fixturePath, fixture)
   const hash = createHash('sha256').update(fixture).digest('hex')
   await stop(web); children.delete(web)
-  await run(['plugin', '--profile', 'web', 'remove', knowledgeRelease.name, ...flags])
+  await run(['plugin', '--profile', 'web', 'remove', knowledgeRelease.name])
   assert.equal(createHash('sha256').update(readFileSync(fixturePath)).digest('hex'), hash)
   await run(['plugin', '--profile', 'web', 'add', target.spec, ...flags])
   auth = await startWeb(); await rpc(auth, 'index')
