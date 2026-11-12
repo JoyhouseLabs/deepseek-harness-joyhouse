@@ -3,7 +3,7 @@
   "private": true,
   "dependencies": {
     "@joyhouse/dsh-workbench": "0.4.0",
-    "@joyhouse/dsh-knowledge": "0.4.4",
+    "@joyhouse/dsh-knowledge": "0.4.5",
     "@joyhouse/dsh-creator": "0.2.3"
   },
   "dsh": {

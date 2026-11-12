@@ -13,6 +13,7 @@ test('standalone packaged library formats selections, saves and retains editor a
   const vault = new HarnessVault(dir); vault.setup()
   const note = vault.create('notes', '示例'); vault.write(note, '正文')
   const dom = new JSDOM('<!doctype html><div id="app"></div>', { url: 'http://127.0.0.1/', pretendToBeVisual: true })
+  dom.window.prompt = dom.window.confirm = () => { throw new Error("Native dialogs must not be used") }
   const previous = new Map()
   for (const [key, value] of Object.entries({ window: dom.window, document: dom.window.document, HTMLElement: dom.window.HTMLElement,
     requestAnimationFrame: dom.window.requestAnimationFrame.bind(dom.window), IS_REACT_ACT_ENVIRONMENT: true })) {
@@ -38,11 +39,13 @@ test('standalone packaged library formats selections, saves and retains editor a
   const getSnapshot = () => panel
   const selectPanel = activePanelId => { panel = { activePanelId }; for (const fn of listeners) fn() }
   const calls = []
+  let failMethod = null
   const rpc = await wireClient(t, async (input, init) => {
     assert.equal(input, 'api/joyhouse-vault/call')
     const envelope = JSON.parse(init.body)
     assert.equal(envelope.method, 'joyhouse-vault/call')
     const { method, params } = envelope.payload; calls.push(method)
+    if (method === failMethod) throw new Error('VAULT_PERMISSION_DENIED')
     return Response.json({ type: 'server-response', rpcId: envelope.rpcId, result: { ok: true, value: method === 'capabilities' ? { desktopBridge: false } : vault.call(method, params) } })
   })
   plugin.apply({
@@ -124,5 +127,66 @@ test('standalone packaged library formats selections, saves and retains editor a
   await submit(picker)
   assert.deepEqual(vault.index().notes.find(n => n.path === note).backlinks, [child.path])
   assert.equal(vault.index().notes.find(n => n.path === note).children.length, 0, 'ordinary links do not make children')
+
+  const toast = () => document.querySelector('[data-library-toast]')?.textContent
+  const dialog = () => document.querySelector('[role="dialog"]')
+  const actionName = () => dialog().querySelector('input[aria-label="actionName"]')
+  const startRename = async () => act(async () => button('knowledgeRename').click())
+  await startRename()
+  assert.equal(actionName().value, '子笔记')
+  assert.equal(document.activeElement, actionName(), 'dialog focuses its name input')
+  await change(actionName(), '新名字.md')
+  await submit(actionName())
+  const renamed = 'notes/新名字.md'
+  assert.equal(dialog(), null)
+  assert.ok(!vault.index().notes.some(n => n.path === child.path))
+  assert.equal(vault.index().notes.find(n => n.path === renamed).title, '新名字')
+  assert.ok(vault.read(renamed).content.includes(`[[${note}]]`), 'rename preserves the rest of the writing')
+  assert.match(toast(), /actionRenamed/)
+  assert.ok([...document.querySelectorAll('button')].some(b => b.textContent.includes('新名字')), 'tree title updates too')
+  await startRename(); await submit(actionName())
+  assert.match(toast(), /actionNoChange/)
+  await startRename(); await change(actionName(), '示例'); await submit(actionName())
+  assert.ok(dialog(), 'collision leaves dialog available for correction')
+  assert.match(toast(), /actionNameTaken/)
+  assert.ok(vault.read(renamed).content.includes('# 新名字'))
+  assert.ok(vault.read(note).content.includes('正文'), 'existing destination is not overwritten')
+  await change(actionName(), ''); await submit(actionName())
+  assert.match(toast(), /actionInvalidName/)
+  await change(actionName(), '失败的名字'); failMethod = 'rename'
+  await submit(actionName()); failMethod = null
+  assert.match(toast(), /VAULT_PERMISSION_DENIED/)
+  assert.ok(vault.read(renamed).content.includes('# 新名字'))
+  await act(async () => button('editorCancel').click())
+  assert.equal(dialog(), null); assert.match(toast(), /actionCancelled/)
+  // Filename-only is explicit and keeps the existing title and prose byte-for-byte.
+  const priorContent = vault.read(renamed).content
+  await startRename(); await change(actionName(), '只改文件名')
+  await act(async () => Simulate.change(dialog().querySelector('input[type="checkbox"]'), { target: { checked: false } }))
+  await submit(actionName())
+  assert.equal(vault.read('notes/只改文件名.md').content, priorContent)
+  // A post-rename title-write failure keeps the new save target and unsaved title.
+  await startRename(); await change(actionName(), '待保存标题'); failMethod = 'write'
+  await submit(actionName())
+  assert.match(toast(), /actionTitlePending/)
+  assert.ok(!vault.index().notes.some(n => n.path === 'notes/只改文件名.md'))
+  assert.equal(vault.read('notes/待保存标题.md').content, priorContent)
+  assert.match(document.querySelector('textarea[aria-label="knowledgeEditor"]').value, /# 待保存标题/)
+  failMethod = null
+  await startRename(); await submit(actionName()) // flush retries the retained draft
+  assert.equal(vault.index().notes.find(n => n.path === 'notes/待保存标题.md').title, '待保存标题')
+  // Create and delete use the same accessible application dialog, never prompt/confirm.
+  await act(async () => [...document.querySelectorAll('button')].find(b => b.textContent.includes('+ knowledgeNewNote')).click())
+  await change(actionName(), '新建测试'); await submit(actionName())
+  assert.match(toast(), /actionCreated/)
+  assert.equal(vault.read('notes/新建测试.md').content, '')
+  await act(async () => button('knowledgeDelete').click())
+  await act(async () => button('editorCancel').click())
+  assert.equal(vault.read('notes/新建测试.md').content, '')
+  await act(async () => button('knowledgeDelete').click())
+  await submit(dialog().querySelector('button[type="submit"]'))
+  assert.match(toast(), /actionDeleted/)
+  assert.ok(!vault.index().notes.some(n => n.path === 'notes/新建测试.md'))
+  assert.ok(vault.list().every(n => n.path !== 'notes/新建测试.md'))
 
 })

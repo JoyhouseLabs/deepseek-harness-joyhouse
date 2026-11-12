@@ -57,3 +57,24 @@ export function insertNoteLink(content: string, target: string, selection?: { st
   const separator = !selection && content && !content.endsWith('\n') ? '\n\n' : ''
   return content.slice(0, start) + separator + `[[${target}]]` + content.slice(end)
 }
+
+export function normalizeNoteName(input: string): string {
+  const name = input.trim().replace(/\.md$/i, '')
+  if (!name || name.length > 240 || name.startsWith('.') || /[. ]$/.test(name) || /[\\/:\x00-\x1f<>"|?*]/.test(name)
+    || /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(name)) throw new Error('NOTE_NAME_INVALID')
+  return name
+}
+/** Update the visible title without changing other headings, prose or fenced examples. */
+export function renameNoteTitle(content: string, title: string): string {
+  const { doc, body, eol } = split(content)
+  let fence = '', changed = false
+  const next = body.split(/(\r?\n)/).map(line => {
+    const code = /^\s*(`{3,}|~{3,})/.exec(line)?.[1]
+    if (code) { if (!fence) fence = code; else if (code[0] === fence[0] && code.length >= fence.length) fence = ''; return line }
+    if (!fence && !changed && /^#\s+/.test(line)) { changed = true; return `# ${title}` }
+    return line
+  }).join('')
+  if (doc.has('title')) doc.set('title', title)
+  if (FRONT.test(content)) return join(doc, changed ? next : `# ${title}${eol}${eol}${body}`, eol)
+  return changed ? next : `# ${title}${eol}${eol}${body}`
+}

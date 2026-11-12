@@ -22,8 +22,9 @@ import type { SyncStatus } from '../vault-bridge.ts'
 import { clipboardImages, insertImage, type ImageSelection } from '../clipboard.ts'
 import type { ClipboardEvent } from 'react'
 import { createSaveQueue, imageAssetPath, getOrCreateWorkLog } from '../library.ts'
+import { NoteActionDialog, Notice, useNotice, type NoteAction } from './action-feedback.tsx'
 import { ChildCreator, NotePicker, TagEditor, HELP } from './note-controls.tsx'
-import { updateTags, updateParent, canSetParent, insertNoteLink } from './note-metadata.ts'
+import { updateTags, updateParent, canSetParent, insertNoteLink, normalizeNoteName, renameNoteTitle } from './note-metadata.ts'
 import { EditorToolbar, applyEditorCommand } from './editor-toolbar.tsx'
 import { FileTree, SearchResults, buildTree } from './file-tree.tsx'
 import { MarkdownView, dirOf, parseOutline } from './markdown.tsx'
@@ -40,6 +41,8 @@ export interface KnowledgeWorkspaceProps {
 
 export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.Element | null {
   const { t, open, onClose, controls } = props
+  const { notice, notify, dismiss } = useNotice()
+  const [noteAction, setNoteAction] = useState<NoteAction | null>(null)
   const [capabilities, setCapabilities] = useState({ folderPicker: false, sync: false })
   const [phase, setPhase] = useState<Phase>('loading')
   const [bridgeError, setBridgeError] = useState<string | null>(null)
@@ -107,7 +110,7 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
       return true
     }
     catch (error) {
-      setBridgeError(describeError(error))
+      reportError(error)
       return false
     }
     finally {
@@ -144,10 +147,10 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
       if (error instanceof JoyHouseVaultBridgeError
         && error.code === 'DESKTOP_BRIDGE_UNAVAILABLE') {
         // 直接在浏览器打开 DSH 页面（而非桌面壳 iframe）时给出可理解的提示
-        setBridgeError(t('knowledgeBridgeUnavailable'))
+        reportError(t('knowledgeBridgeUnavailable'))
       }
       else {
-        setBridgeError(describeError(error))
+        reportError(error)
       }
       setPhase('error')
     }
@@ -185,7 +188,7 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
     searchTimer.current = window.setTimeout(() => {
       void requestJoyHouseVault('search', { query: trimmed })
         .then(setSearchHits)
-        .catch(() => setSearchHits([]))
+        .catch(error => { setSearchHits([]); reportError(error) })
     }, 400)
     return () => {
       if (searchTimer.current !== null)
@@ -250,23 +253,23 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
   }
 
   async function handleClose(): Promise<void> {
-    if (busy || importing.current) return
+    if (busy || importing.current) { notify(t('actionBusy')); return }
     if (!(await flushSave())) return
     onClose()
   }
 
-  async function openNote(path: string): Promise<void> {
-    if (busy || importing.current) return
-    if (!(await flushSave())) return
+  async function openNote(path: string): Promise<boolean> {
+    if (busy || importing.current) { notify(t('actionBusy')); return false }
+    if (!(await flushSave())) return false
     try {
       if (!path.endsWith('.md')) {
-        if (!/\.(png|jpe?g|gif|webp|svg)$/i.test(path)) return
+        if (!/\.(png|jpe?g|gif|webp|svg)$/i.test(path)) { notify(t('actionUnsupported')); return false }
         setAsset(await requestJoyHouseVault('read-asset', { path }))
         setActivePath(null)
         setFile(null)
         setDraft('')
         setSavedDraft('')
-        return
+        return true
       }
       setAsset(null)
       const next = await requestJoyHouseVault('read', { path })
@@ -276,28 +279,16 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
       setSavedDraft(next.content)
       setMode('preview')
       setQuery('')
+      return true
     }
     catch (error) {
-      setBridgeError(describeError(error))
+      reportError(error)
+      return false
     }
   }
 
-  async function createNote(dir: string, rawName?: string): Promise<void> {
-    if (busy || importing.current) return
-    if (!(await flushSave())) return
-    if (dir === 'notes' && !entries.some(entry => entry.kind === 'dir' && entry.path === dir)) dir = ''
-    const name = (rawName ?? window.prompt(t('knowledgeNewNotePrompt') ?? '', '') ?? '').trim()
-    if (name === '')
-      return
-    try {
-      const created = await requestJoyHouseVault('create', { dir, name })
-      await refresh(true)
-      await openNote(created)
-      setMode('edit')
-    }
-    catch (error) {
-      setBridgeError(describeError(error))
-    }
+  async function createNote(dir: string, rawName = ''): Promise<void> {
+    startNoteAction('create', dir, rawName)
   }
 
   async function openWorkLog(): Promise<void> {
@@ -306,9 +297,8 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
     try {
       const path = await getOrCreateWorkLog(requestJoyHouseVault, new Date(), t('knowledgeLogTitle'), t('knowledgeLogTemplate'))
       await refresh(true)
-      await openNote(path)
-      setMode('edit')
-    } catch (error) { setBridgeError(describeError(error)) }
+      if (await openNote(path)) { setMode('edit'); notify(t('actionLogOpened')) }
+    } catch (error) { reportError(error) }
     finally { setBusy(false) }
   }
 
@@ -361,9 +351,10 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
       setEntries(list)
       setIndex(vaultIndex)
       if (targetNote === null && lastImage) setAsset(await requestJoyHouseVault('read-asset', { path: lastImage }))
+      notify(t('actionImages'))
     } catch (error) {
       const message = error instanceof Error ? error.message : ''
-      setBridgeError(message === 'IMAGE_TYPE' ? t('knowledgeImageType') : message === 'IMAGE_SIZE' ? t('knowledgeImageSize') : describeError(error))
+      reportError(message === 'IMAGE_TYPE' ? t('knowledgeImageType') : message === 'IMAGE_SIZE' ? t('knowledgeImageSize') : describeError(error))
       // Partial imports stay visible and never remove already saved files.
       try { setEntries(await requestJoyHouseVault('list')) } catch { /* Keep original error. */ }
     } finally {
@@ -386,15 +377,81 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
       : code === 'NOTE_PARENT_CYCLE' ? t('noteParentError') : code === 'NOTE_LINK_INVALID' ? t('noteLinkError') : describeError(error)
   }
 
+  function reportError(error: unknown): void {
+    const message = typeof error === 'string' ? error : noteEditError(error)
+    const friendly = /NOTE_NAME_INVALID/.test(message) ? t('actionInvalidName')
+      : /EEXIST|VAULT_NAME_TAKEN|VAULT_NAME_CONFLICT/.test(message) ? t('actionNameTaken') : message || t('actionFailed')
+    setBridgeError(friendly); notify(friendly, true)
+  }
+
+  function startNoteAction(kind: NoteAction['kind'], dir = '', name = ''): void {
+    if (busy || importing.current) { notify(t('actionBusy')); return }
+    if (kind !== 'create' && !activePath) { notify(t('knowledgeEmptyTitle')); return }
+    setBridgeError(null)
+    setNoteAction({ kind, dir, path: activePath ?? '', name: kind === 'create' ? name : activePath!.split('/').at(-1)!.replace(/\.md$/i, '') })
+  }
+
+  async function refreshListing(): Promise<void> {
+    const [list, nextIndex] = await Promise.all([requestJoyHouseVault('list'), requestJoyHouseVault('index')])
+    setEntries(list); setIndex(nextIndex)
+    setStatus(current => current ? { ...current, noteCount: nextIndex.notes.length } : current)
+  }
+
+  async function submitNoteAction(rawName: string, updateTitle: boolean): Promise<void> {
+    const action = noteAction
+    if (!action) return
+    if (busy || importing.current) { notify(t('actionBusy')); return }
+    let name = ''
+    try { if (action.kind !== 'delete') name = normalizeNoteName(rawName) }
+    catch (error) { reportError(error); return }
+    importing.current = true; setBusy(true); setBridgeError(null)
+    let completed = false
+    try {
+      if (!(await flushSave())) return
+      if (action.kind === 'create') {
+        const dir = action.dir === 'notes' && !entries.some(entry => entry.kind === 'dir' && entry.path === 'notes') ? '' : action.dir
+        const path = await requestJoyHouseVault('create', { dir, name })
+        completed = true; setNoteAction(null); setActiveTag(null)
+        await refreshListing()
+        importing.current = false; setBusy(false)
+        if (await openNote(path)) { setMode('edit'); notify(t('actionCreated')) }
+      } else if (action.kind === 'rename') {
+        const current = draftRef.current
+        if (current.activePath !== action.path) throw new Error('NOTE_CHANGED')
+        const content = updateTitle ? renameNoteTitle(current.draft, name) : current.draft
+        if (name === action.name && content === current.draft) { notify(t('actionNoChange')); setNoteAction(null); return }
+        const base = current.draft
+        const path = name === action.name ? action.path : await requestJoyHouseVault('rename', { path: action.path, newName: name })
+        completed = true; setNoteAction(null)
+        // Switch the save target immediately; never recreate the old file if the title write fails.
+        draftRef.current = { activePath: path, draft: content, savedDraft: base, saving: false }
+        setActivePath(path); setDraft(content); setSavedDraft(base)
+        setFile(currentFile => currentFile ? { ...currentFile, path, content: base } : currentFile)
+        if (!(await flushSave())) { notify(t('actionTitlePending'), true); return }
+        await refreshListing(); notify(t('actionRenamed'))
+      } else {
+        await requestJoyHouseVault('delete', { path: action.path })
+        completed = true; setNoteAction(null)
+        draftRef.current = { activePath: null, draft: '', savedDraft: '', saving: false }
+        setActivePath(null); setFile(null); setDraft(''); setSavedDraft('')
+        await refreshListing(); notify(t('actionDeleted'))
+      }
+    } catch (error) { reportError(completed ? t('actionRefreshFailed') : error) }
+    finally { importing.current = false; setBusy(false) }
+  }
+
   async function changeNote(transform: (content: string) => string): Promise<boolean> {
     if (busy || importing.current || !draftRef.current.activePath) return false
     importing.current = true; setBusy(true)
     try {
       if (!(await flushSave())) return false
       const content = transform(draftRef.current.draft)
+      if (content === draftRef.current.draft) { notify(t('actionNoChange')); return true }
       draftRef.current.draft = content; setDraft(content)
-      return await flushSave()
-    } catch (error) { setBridgeError(noteEditError(error)); return false }
+      const saved = await flushSave()
+      if (saved) notify(t('actionSaved'))
+      return saved
+    } catch (error) { reportError(error); return false }
     finally { importing.current = false; setBusy(false) }
   }
 
@@ -410,60 +467,21 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
     importing.current = true; setBusy(true)
     try {
       if (!(await flushSave())) return false
+      name = normalizeNoteName(name)
       const created = await requestJoyHouseVault('create', { dir: dirOf(activePath), name })
       const initial = await requestJoyHouseVault('read', { path: created })
       await requestJoyHouseVault('write', { path: created, content: updateParent(initial.content || `# ${name}\n\n`, activePath), expectedContent: initial.content })
       const [list, nextIndex] = await Promise.all([requestJoyHouseVault('list'), requestJoyHouseVault('index')])
       setEntries(list); setIndex(nextIndex); setActiveTag(null)
       importing.current = false; setBusy(false)
-      await openNote(created); setMode('edit')
-      return true
+      const opened = await openNote(created)
+      if (opened) { setMode('edit'); notify(t('actionCreated')) }
+      return opened
     } catch (error) {
-      setBridgeError(noteEditError(error))
+      reportError(error)
       try { setEntries(await requestJoyHouseVault('list')) } catch { /* Keep the original error visible. */ }
       return false
     } finally { importing.current = false; setBusy(false) }
-  }
-
-  async function renameActive(): Promise<void> {
-    if (busy || importing.current) return
-    if (activePath === null || file === null)
-      return
-    const currentName = activePath.includes('/') ? activePath.slice(activePath.lastIndexOf('/') + 1) : activePath
-    const next = (window.prompt(t('knowledgeRenamePrompt') ?? '', currentName.replace(/\.md$/, '')) ?? '').trim()
-    if (next === '' || next === currentName.replace(/\.md$/, ''))
-      return
-    if (!(await flushSave())) return
-    try {
-      const renamed = await requestJoyHouseVault('rename', { path: activePath, newName: next })
-      await refresh(true)
-      await openNote(renamed)
-    }
-    catch (error) {
-      setBridgeError(describeError(error))
-    }
-  }
-
-  async function deleteActive(): Promise<void> {
-    if (busy || importing.current) return
-    if (activePath === null)
-      return
-    if (!window.confirm(t('knowledgeConfirmDelete') ?? ''))
-      return
-    if (!(await flushSave())) return
-    if (saveTimer.current !== null) {
-      window.clearTimeout(saveTimer.current)
-      saveTimer.current = null
-    }
-    importing.current = true; setBusy(true)
-    try {
-      await requestJoyHouseVault('delete', { path: activePath })
-      draftRef.current = { activePath: null, draft: '', savedDraft: '', saving: false }
-      setActivePath(null); setFile(null); setDraft(''); setSavedDraft('')
-      await refresh(false)
-    }
-    catch (error) { setBridgeError(describeError(error)) }
-    finally { importing.current = false; setBusy(false) }
   }
 
   async function setupVault(path?: string): Promise<void> {
@@ -478,7 +496,7 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
       await refresh(false)
     }
     catch (error) {
-      setBridgeError(describeError(error))
+      reportError(error)
     }
     finally {
       setBusy(false)
@@ -492,7 +510,7 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
         await setupVault(picked)
     }
     catch (error) {
-      setBridgeError(describeError(error))
+      reportError(error)
     }
   }
 
@@ -560,12 +578,15 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
       role="region"
       aria-label={t('knowledgeTitle')}
       style={{
-        height: '100%', flex: 1, width: '100%', minHeight: 0, minWidth: 0, containerType: 'inline-size', display: 'flex', flexDirection: 'column', overflow: 'hidden',
+        position: 'relative', height: '100%', flex: 1, width: '100%', minHeight: 0, minWidth: 0, containerType: 'inline-size', display: 'flex', flexDirection: 'column', overflow: 'hidden',
         color: 'var(--dsw-alias-label-primary)', background: 'var(--dsw-alias-bg-layer-1)',
         font: '14px/1.6 system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif',
       }}
     >
       <style>{VAULT_MARKDOWN_CSS}</style>
+      <Notice notice={notice} dismiss={dismiss} t={t} />
+      {noteAction && <NoteActionDialog key={`${noteAction.kind}-${noteAction.path}`} action={noteAction} busy={busy} error={bridgeError} t={t} onSubmit={submitNoteAction}
+        onCancel={() => { setNoteAction(null); setBridgeError(null); notify(t('actionCancelled')) }} />}
 
       <header style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 14, padding: '12px 18px', borderBottom: '1px solid var(--dsw-alias-interactive-bg-active)', flex: '0 0 auto' }}>
         <span style={{ color: 'var(--dsw-alias-state-business-primary)', fontSize: 10.5, fontWeight: 750, letterSpacing: '.16em' }}>{t('knowledgeEyebrow')}</span>
@@ -610,7 +631,7 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
             />
             <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', display: 'grid', gap: 4, alignContent: 'start' }}>
               {query.trim() !== ''
-                ? <SearchResults hits={searchHits} onSelect={path => { if (!busy && !importing.current) void openNote(path) }} />
+                ? <SearchResults hits={searchHits} onSelect={path => { void openNote(path) }} />
                 : (
                   <>
                     {(index?.tags.length ?? 0) > 0 && (
@@ -622,7 +643,7 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
                       </div>
                     )}
                     <details style={{ fontSize: 11, color: 'var(--dsw-alias-label-secondary)', margin: '6px 0' }}><summary style={{ cursor: 'pointer' }}>{t('noteTagsGuide')}</summary><p style={HELP}>{t('noteTagsOverview')}</p></details>
-                  <FileTree nodes={treeNodes} activePath={activePath} fileLabel={entry => noteTitle(entry.path)} onSelect={path => { if (!busy && !importing.current) void openNote(path) }} />
+                  <FileTree nodes={treeNodes} activePath={activePath} fileLabel={entry => noteTitle(entry.path)} onSelect={path => { void openNote(path) }} />
                   </>
                 )}
             </div>
@@ -651,8 +672,8 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
                   <details key={activePath} style={{ position: 'relative' }} onKeyDown={event => { if (event.key === 'Escape') { event.currentTarget.open = false; event.stopPropagation() } }}>
                     <summary style={{ ...ACTION_BUTTON, listStyle: 'none' }}>{t('noteMore')} ···</summary>
                     <div style={{ position: 'absolute', right: 0, top: '100%', zIndex: 5, display: 'grid', gap: 5, padding: 8, minWidth: 130, borderRadius: 8, border: '1px solid var(--dsw-alias-border-l2)', background: 'var(--dsw-alias-bg-base)' }}>
-                      <button type="button" disabled={busy} onClick={event => { event.currentTarget.closest('details')?.removeAttribute('open'); void renameActive() }} style={ACTION_BUTTON}>{t('knowledgeRename')}</button>
-                      <button type="button" disabled={busy} onClick={event => { event.currentTarget.closest('details')?.removeAttribute('open'); void deleteActive() }} style={{ ...ACTION_BUTTON, background: 'transparent', color: 'var(--dsw-alias-label-secondary)' }}>{t('knowledgeDelete')}</button>
+                      <button type="button" disabled={busy} onClick={event => { event.currentTarget.closest('details')?.removeAttribute('open'); startNoteAction('rename') }} style={ACTION_BUTTON}>{t('knowledgeRename')}</button>
+                      <button type="button" disabled={busy} onClick={event => { event.currentTarget.closest('details')?.removeAttribute('open'); startNoteAction('delete') }} style={{ ...ACTION_BUTTON, background: 'transparent', color: 'var(--dsw-alias-label-secondary)' }}>{t('knowledgeDelete')}</button>
                     </div>
                   </details>
                   <div role="group" aria-label={t('editorView')} style={{ display: 'flex', gap: 4 }}>
