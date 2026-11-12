@@ -4,6 +4,8 @@ This repository owns the JoyHouse desktop product and its DSH Host, Client, and 
 
 Active checkout: `/Users/joyhouse/workspace/train-child/joyhouse-desktop`. The user requested a writable copy in the current workspace; the previous checkout under `/Users/joyhouse/workspace/deepseek/` is preserved. Continue product work and commits here, using the latest agreed plan rather than the retired standalone Harness fork.
 
+- Work OS (2026-11-12): enterprise UI shares this Harness shell. Canonical enterprise source is sibling `../joyhouse-workos`; `packages/joyhouse-dsh-workos` is its exported integration mirror, checked by the source manifest. Edit the canonical source and export, not two divergent copies. Enterprise research API and joyhousebot adapter belong there, not in the personal cloud or Harness core. User/product grants stay separate from Runtime Service credentials. Current delivery/qualification limits are recorded in its docs/implementation.md; a packaged plugin is not a deployed enterprise service.
+
 - `upstream/deepseek-harness/` is a pinned, read-only Git submodule. Never implement JoyHouse features or commit patches inside it.
 - Record the exact upstream source commit and runtime artifact version independently in `upstream.json`.
 - Product UI belongs in `packages/`; extend documented DSH slots and services instead of copying upstream UI files.

@@ -2,9 +2,10 @@
   "name": "dsh-profile-joyhouse",
   "private": true,
   "dependencies": {
-    "@joyhouse/dsh-workbench": "0.4.1",
+    "@joyhouse/dsh-workbench": "0.4.2",
     "@joyhouse/dsh-knowledge": "0.5.0",
-    "@joyhouse/dsh-creator": "0.2.3"
+    "@joyhouse/dsh-creator": "0.2.3",
+    "@joyhouse/dsh-workos": "0.1.0"
   },
   "dsh": {
     "profile": {
@@ -13,7 +14,8 @@
         "@deepseek-ai/dsh-web-app",
         "@joyhouse/dsh-workbench",
         "@joyhouse/dsh-knowledge",
-        "@joyhouse/dsh-creator"
+        "@joyhouse/dsh-creator",
+        "@joyhouse/dsh-workos"
       ]
     }
   }

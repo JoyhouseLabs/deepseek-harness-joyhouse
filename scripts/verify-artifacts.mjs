@@ -181,3 +181,29 @@ assert.equal(creatorSlots[0].options.name,'sidebar.footer.action')
 assert.equal(creatorSlots[0].options.order,-8)
 assert.equal(typeof creatorSlots[0].component,'function')
 console.log('creator plugin verified: independent loader factory and sidebar slot')
+
+// Enterprise remains an independently loaded plugin; shared navigation owns the pane.
+let workosRegistration
+globalThis.window = { __ModuleLoader__: { load(value) { workosRegistration = value } } }
+try { await import(new URL(`packages/joyhouse-dsh-workos/lib/client.js?smoke=${Date.now()}`, root)) }
+finally { delete globalThis.window }
+assert.equal(workosRegistration.id, '@joyhouse/dsh-workos')
+const workosExports = workosRegistration.factory(id => {
+  if (id === 'react') return { useEffect() {}, useState: value => [value, () => {}], useSyncExternalStore: (_subscribe, snapshot) => snapshot() }
+  if (id === 'react/jsx-runtime') return { Fragment: Symbol('Fragment'), jsx: () => null, jsxs: () => null }
+  throw new Error(`unexpected Work OS client dependency: ${id}`)
+})
+const workosSlots = []
+workosExports.apply({
+  effect: fn => fn(),
+  locale: { register: () => () => {}, bind: () => key => key },
+  get: name => name === 'joyhouseNavigation' ? navigation : { rpc: { call: async () => ({ ok: true, value: {} }) } },
+  slots: { inject: (_name, install) => install(), register: (options, component) => { workosSlots.push({options, component}); return () => {} } },
+})
+assert.deepEqual(workosSlots.map(x => x.options.name), ['sidebar.footer.action', 'joyhouse.workspace'])
+navigation.open('workos')
+assert.equal(navigation.getSnapshot().active, 'workos')
+navigation.open('knowledge')
+assert.ok(navigation.getSnapshot().visited.includes('workos'))
+navigation.chat()
+console.log('Work OS plugin verified: loader, documented slots and shared navigation')

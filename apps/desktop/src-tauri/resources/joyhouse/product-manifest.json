@@ -9,7 +9,8 @@
       "@deepseek-ai/dsh-web-app",
       "@joyhouse/dsh-workbench",
       "@joyhouse/dsh-knowledge",
-      "@joyhouse/dsh-creator"
+      "@joyhouse/dsh-creator",
+      "@joyhouse/dsh-workos"
     ]
   },
   "source": {
@@ -34,9 +35,9 @@
   },
   "plugin": {
     "package": "@joyhouse/dsh-workbench",
-    "version": "0.4.1",
-    "artifact": "joyhouse-dsh-workbench-0.4.1.tgz",
-    "sha256": "03ee8d9ffb3e45efebd537ab48622f61f09ce7dda5027964fe052406e0449527"
+    "version": "0.4.2",
+    "artifact": "joyhouse-dsh-workbench-0.4.2.tgz",
+    "sha256": "1cdcb9be95fadf3bdeeab49967755ccc488ff2361518c07ae445c4d4148d5957"
   },
   "plugins": [
     {
@@ -50,6 +51,12 @@
       "version": "0.2.3",
       "artifact": "joyhouse-dsh-creator-0.2.3.tgz",
       "sha256": "46623bd131d66061b49cb4131a8ce80db23000edcb358c3ed7180e674a64ef71"
+    },
+    {
+      "package": "@joyhouse/dsh-workos",
+      "version": "0.1.0",
+      "artifact": "joyhouse-dsh-workos-0.1.0.tgz",
+      "sha256": "83965f898ec5f8bcbbcbe4654358514fd8f6418a97b03ebae8513a87889caad6"
     }
   ],
   "gateway": {

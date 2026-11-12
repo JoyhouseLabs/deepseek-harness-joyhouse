@@ -1,0 +1,3 @@
+- insert:
+    - id: joyhouse-workos
+      name: '@joyhouse/dsh-workos'

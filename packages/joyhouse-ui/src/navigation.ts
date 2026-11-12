@@ -1,4 +1,4 @@
-export type ModuleId = 'workbench' | 'knowledge' | 'creator';
+export type ModuleId = 'workbench' | 'knowledge' | 'creator' | 'workos';
 export interface NavigationState {
   active: ModuleId | null;
   focused: boolean;
@@ -21,7 +21,7 @@ export function createNavigation(selectPanel?: (active: ModuleId | null) => void
     getSnapshot: () => state,
     subscribe(listener) { listeners.add(listener); return () => { listeners.delete(listener); }; },
     open(id) {
-      if (!['workbench', 'knowledge', 'creator'].includes(id)) throw new Error('UNKNOWN_MODULE');
+      if (!['workbench', 'knowledge', 'creator', 'workos'].includes(id)) throw new Error('UNKNOWN_MODULE');
       if (state.active === id) return;
       selectPanel?.(id);
       publish({ active: id, focused: false, visited: state.visited.includes(id) ? state.visited : [...state.visited, id] });
