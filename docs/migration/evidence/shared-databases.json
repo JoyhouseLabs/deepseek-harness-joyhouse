@@ -1,0 +1,50 @@
+{
+  "joyhouse": {
+    "bytes": 24042519,
+    "table_count": 216,
+    "market_cloud_tables": {
+      "cloud_device_cursors": 0,
+      "cloud_devices": 0,
+      "cloud_installation_events": 0,
+      "cloud_installation_receipts": 0,
+      "cloud_installations": 0,
+      "cloud_profiles": 1,
+      "cloud_sync_changes": 0,
+      "cloud_sync_objects": 0,
+      "cloud_sync_operations": 0,
+      "market_access_tokens": 33,
+      "market_apps": 0,
+      "market_checkout_sessions": 0,
+      "market_device_authorizations": 15,
+      "market_email_verifications": 0,
+      "market_entitlement_events": 0,
+      "market_entitlements": 0,
+      "market_external_identities": 2,
+      "market_governance_decisions": 0,
+      "market_idempotency": 0,
+      "market_ledger_events": 0,
+      "market_oauth_authorizations": 168,
+      "market_offers": 0,
+      "market_publisher_keys": 0,
+      "market_publisher_memberships": 0,
+      "market_publishers": 0,
+      "market_releases": 0,
+      "market_review_revisions": 0,
+      "market_reviews": 0,
+      "market_schema_migrations": 2,
+      "market_settlement_statements": 0,
+      "market_signing_keys": 10,
+      "market_tuf_metadata": 5,
+      "market_usage_receipts": 0,
+      "market_users": 2
+    }
+  },
+  "smartstudy": {
+    "bytes": 43129879,
+    "table_count": 183,
+    "market_cloud_tables": {
+      "market_entitlements": 10,
+      "market_items": 18
+    }
+  }
+}

@@ -17,6 +17,17 @@
 
 四站 HTTP 的 ACME 校验路径需保留，其余 HTTP 跳 HTTPS；auth 还包含微信验证静态文件。迁移不能整份覆盖已有 TLS/Nginx 配置。
 
+进程/服务与数据依赖已补查，见 [去敏依赖记录](evidence/dependencies.json)：
+
+| 端口 | systemd 服务 / 工作目录 | 实际数据依赖 |
+| --- | --- | --- |
+| 8000 | joyhouselabs-backend / `/deploy/joyhouselabs/backend` | PostgreSQL `joyhouse`；Redis DB 0 |
+| 8100 | smart-study-api / `/opt/smart-study/apps/api` | PostgreSQL `smartstudy`；Redis DB 3 |
+| 18810 | joyhouse-cloud / `/opt/joyhouse-cloud/releases/oauth-20260815T000140Z` | PostgreSQL `joyhouse`，与中央 auth 共库 |
+| 18812 | joyhouse-cloud-capture / `/opt/joyhouse-cloud/staging/releases/2efe568d60b6` | PostgreSQL `joyhouse_cloud_capture` |
+
+两项 Redis DB 属于已有共享服务；迁移不能 FLUSHDB、整体更换凭据或误撤销其他产品授权。完整内部端点/登录事务恢复仍需独立验收。
+
 ## 旧 app API
 
 | 方法 | 路径族 | 认证/责任 |

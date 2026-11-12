@@ -33,6 +33,6 @@ node --test scripts/library-sync.test.mjs scripts/library-web.test.mjs scripts/l
 | Capture 密文、设备 scope、key package、游标、幂等与跨用户隔离 | 旧 Cloud `tests/test_capture_inbox.py` | 已审阅隔离要求，未执行 |
 | Capture 浏览器到桌面真实流程 | 旧 Cloud `scripts/capture-inbox-staging-gate.mjs` | 未执行，需隔离环境及合成授权 |
 
-旧 Web runner 已复制到私有临时目录尝试，退出码 13，未完成 loopback 监听，报 unsettled top-level await；没有测试用例执行。未改旧源码或清空其数据库。后续提供允许监听端口的隔离测试环境后再跑，不将跳过/未执行记作成功。
+旧 Web runner 已复制到私有临时目录尝试，退出码 13，未完成 loopback 监听，报 unsettled top-level await；没有测试用例执行。补充最小 Node TCP 检查明确返回 `EPERM`。未改旧源码或清空其数据库。后续提供允许监听端口的隔离测试环境后再跑，不将跳过/未执行记作成功。
 
 Capture `tests/support.py` 会 TRUNCATE 所有 public 业务表。只能指向专门新建的合成测试数据库；**不能指向生产、开发或备份恢复库**。pytest 数据库不可用时会 skip，CI 必须把 skip 视为门禁未通过。

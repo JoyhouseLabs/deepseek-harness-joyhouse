@@ -1,6 +1,6 @@
 # Joyhouse Life OS 云端插件库
 
-日期：2026-11-12。用户确认的产品方向，当前为设计，尚未部署插件库 API 或安装集成。
+日期：2026-11-12。用户确认的产品方向。已完成 [只读目录原型](../services/plugin-catalog/README.md) 与官方格式校验，尚未部署插件库 API 或安装集成；不等于 M1 完成。
 
 ## 定位和入口
 
@@ -35,7 +35,9 @@ flowchart LR
 
 ## 数据和协议
 
-采用薄目录层，保留官方 `package.json` 的 `dsh`、peerDependencies、Cordis patch 等格式。Joyhouse 增加产品元数据，**不另造一个替代 Harness 的插件包格式**。是否能注册自定义市场源必须针对当前官方接口验证；未验证时先提供目录和官方安装指引，不能补丁上游源码实现安装。
+采用薄目录层，保留官方 `package.json` 的 `dsh`、peerDependencies、Cordis patch 等格式。Joyhouse 增加产品元数据，**不另造一个替代 Harness 的插件包格式**。已从固定官方源码确认 `pluginMarket` 支持自定义 indexes，format 1 安装源只接受 npm 或固定 Git 提交；官方解析器已用于原型检查。发现页 UI/实际来源安装尚需验证，不能补丁上游源码实现安装。
+
+资料中心发布包摘要已实物校验，但 npm 目前未找到该版本，Git 源未包含编译目录。原型提供已验证下载，官方可安装索引先为空，直到精确安装源通过独立安装验收。不要把 release tarball URL 填进不支持它的 source 类型。
 
 | 实体 | 必需字段/约束 |
 | --- | --- |
@@ -67,7 +69,7 @@ flowchart LR
 已发现旧 Python 项目 `/Users/joyhouse/workspace/joyhouse-cloud` 的 `market_router.py`、`cloud_router.py` 及发布/签名/授权/安装回执相关实现。先盘点并复用可用契约和状态机，再以适配器或显式数据迁移接入新 TS 云端。
 
 - 旧 Market App、安装凭据和 Harness 插件的 ID、manifest、签名语义需要映射，不能简单更名表就宣称兼容。
-- 本轮 Capture 数据库中的 `market_apps`、`market_releases` 为 0；**尚未验证旧 Market 主库，不能据此宣布全系统没有插件/商品或删除账本。**
+- 已补查主 Market 使用的共享 `joyhouse` 库，`market_apps`/`market_releases` 也为 0，但它含 OAuth/身份数据。微信依赖 `smartstudy` 库另有 18 个 `market_items`、10 项 `market_entitlements`；不同系统同名前缀不能混成一个插件市场，更不能据一处空表删除共享数据。详见 [依赖证据](migration/evidence/shared-databases.json)。
 - 旧市场已有 OAuth/设备/权益概念也不代表与新空间身份已统一；issuer+subject、发布者命名空间和 key ownership 必须验证。
 - 免费自有插件先行。支付、抽成、第三方投稿、结算及市场商业化不阻塞插件目录 MVP。
 

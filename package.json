@@ -14,7 +14,7 @@
     "desktop:prepare": "pnpm build:workbench && pnpm verify:artifacts && pnpm stage:desktop",
     "build:desktop": "pnpm --filter @joyhouse/desktop build",
     "build": "pnpm desktop:prepare && pnpm build:desktop",
-    "typecheck": "pnpm --filter @joyhouse/ui typecheck && pnpm --filter @joyhouse/dsh-workbench typecheck && pnpm --filter @joyhouse/dsh-knowledge typecheck && pnpm --filter @joyhouse/desktop typecheck && pnpm --filter @joyhouse/dsh-creator typecheck",
+    "typecheck": "pnpm --filter @joyhouse/ui typecheck && pnpm --filter @joyhouse/dsh-workbench typecheck && pnpm --filter @joyhouse/dsh-knowledge typecheck && pnpm --filter @joyhouse/desktop typecheck && pnpm --filter @joyhouse/dsh-creator typecheck && tsc -p services/plugin-catalog/tsconfig.json",
     "test": "node --test scripts/*.test.mjs && pnpm --filter @joyhouse/desktop test",
     "check:layout": "node scripts/verify-layout.mjs",
     "check:upstream": "node scripts/verify-upstream.mjs",
@@ -31,7 +31,9 @@
     "sync:serve": "node services/library-sync/cli.mjs serve",
     "desktop:dev:packaged": "pnpm --filter @joyhouse/desktop tauri dev",
     "runtime:prepare": "node scripts/desktop-dev.mjs --prepare",
-    "runtime:check": "node scripts/desktop-dev.mjs --check"
+    "runtime:check": "node scripts/desktop-dev.mjs --check",
+    "catalog:check": "tsc -p services/plugin-catalog/tsconfig.json && node --test scripts/plugin-catalog.test.mjs",
+    "catalog:build": "node services/plugin-catalog/build.ts"
   },
   "devDependencies": {
     "@deepseek-ai/dsh-api-remotes": "0.2.2-rc.1",
@@ -63,6 +65,9 @@
     "@deepseek-ai/dsh-settings": "0.2.2-rc.1",
     "@deepseek-ai/dsh-subagent": "0.2.2-rc.1",
     "@deepseek-ai/dsh-jobs": "0.2.2-rc.1",
-    "jsdom": "29.1.1"
+    "jsdom": "29.1.1",
+    "@deepseek-ai/dsh-plugin-market-index": "0.2.2-rc.1",
+    "typescript": "catalog:",
+    "@types/node": "22.20.1"
   }
 }

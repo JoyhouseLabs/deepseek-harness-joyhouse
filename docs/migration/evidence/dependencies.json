@@ -1,0 +1,126 @@
+{
+  "services": [
+    {
+      "port": 8000,
+      "units": [
+        "joyhouselabs-backend.service"
+      ],
+      "cwd": "/deploy/joyhouselabs/backend",
+      "executable": "/usr/bin/python3.12",
+      "environment_files": [
+        "/deploy/joyhouselabs/backend/.env (ignore_errors=no)"
+      ],
+      "databases": [
+        {
+          "source": "process",
+          "variable": "DATABASE_URL",
+          "scheme": "postgresql+asyncpg",
+          "database": "joyhouse",
+          "host_kind": "local"
+        },
+        {
+          "source": "process",
+          "variable": "REDIS_URL",
+          "scheme": "redis",
+          "database": "0",
+          "host_kind": "local"
+        },
+        {
+          "source": "/deploy/joyhouselabs/backend/.env",
+          "variable": "DATABASE_URL",
+          "scheme": "postgresql+asyncpg",
+          "database": "joyhouse",
+          "host_kind": "local"
+        },
+        {
+          "source": "/deploy/joyhouselabs/backend/.env",
+          "variable": "REDIS_URL",
+          "scheme": "redis",
+          "database": "0",
+          "host_kind": "local"
+        }
+      ]
+    },
+    {
+      "port": 8100,
+      "units": [
+        "smart-study-api.service"
+      ],
+      "cwd": "/opt/smart-study/apps/api",
+      "executable": "/usr/bin/python3.12",
+      "environment_files": [
+        ""
+      ],
+      "databases": [
+        {
+          "source": "process",
+          "variable": "DATABASE_URL",
+          "scheme": "postgresql+psycopg",
+          "database": "smartstudy",
+          "host_kind": "local"
+        },
+        {
+          "source": "process",
+          "variable": "REDIS_URL",
+          "scheme": "redis",
+          "database": "3",
+          "host_kind": "local"
+        },
+        {
+          "source": "/opt/smart-study/apps/api/.env",
+          "variable": "DATABASE_URL",
+          "scheme": "postgresql+psycopg",
+          "database": "smartstudy",
+          "host_kind": "local"
+        },
+        {
+          "source": "/opt/smart-study/apps/api/.env",
+          "variable": "REDIS_URL",
+          "scheme": "redis",
+          "database": "3",
+          "host_kind": "local"
+        }
+      ]
+    },
+    {
+      "port": 18810,
+      "units": [
+        "joyhouse-cloud.service"
+      ],
+      "cwd": "/opt/joyhouse-cloud/releases/oauth-20260815T000140Z",
+      "executable": "/usr/bin/python3.12",
+      "environment_files": [
+        "/etc/joyhouse-cloud.env (ignore_errors=no)"
+      ],
+      "databases": [
+        {
+          "source": "process",
+          "variable": "JOYHOUSE_DATABASE_URL",
+          "scheme": "postgresql",
+          "database": "joyhouse",
+          "host_kind": "local"
+        }
+      ]
+    },
+    {
+      "port": 18812,
+      "units": [
+        "joyhouse-cloud-capture.service"
+      ],
+      "cwd": "/opt/joyhouse-cloud/staging/releases/2efe568d60b6",
+      "executable": "/usr/bin/python3.12",
+      "environment_files": [
+        "/etc/joyhouse-cloud-capture.env (ignore_errors=no)"
+      ],
+      "databases": [
+        {
+          "source": "process",
+          "variable": "JOYHOUSE_DATABASE_URL",
+          "scheme": "postgresql",
+          "database": "joyhouse_cloud_capture",
+          "host_kind": "local"
+        }
+      ]
+    }
+  ]
+}

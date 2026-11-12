@@ -1,0 +1,29 @@
+{
+  "directory": "/var/backups/joyhouse-migration/m0-shared-20261112T040626Z-02895ae0",
+  "scope": "shared-database-restore-only; no identity/WeChat service boot or Redis recovery",
+  "databases": {
+    "joyhouse": {
+      "sha256": "a368954e99b7dd2a7c2dcba130dab6c9c98deecf346de849b8198735d4a311c3",
+      "bytes": 1466018,
+      "public_tables": 216,
+      "unvalidated_constraints": 0,
+      "restore": "passed",
+      "row_level_comparison": "not-performed"
+    },
+    "smartstudy": {
+      "sha256": "3e8e0bbb497750c59768c7ed82afee804d590781b1254b3867991f21bcf57e31",
+      "bytes": 6086381,
+      "public_tables": 183,
+      "unvalidated_constraints": 0,
+      "restore": "passed",
+      "row_level_comparison": "not-performed"
+    }
+  },
+  "configuration": {
+    "files": 7,
+    "sha256": "cb966059723dd2e47a03d517e71a885789682041bf508761b8e82ed39579e1ae",
+    "bytes": 4372
+  },
+  "status": "passed-with-stated-scope",
+  "seconds": 7.53
+}

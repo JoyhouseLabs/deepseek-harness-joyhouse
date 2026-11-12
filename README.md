@@ -4,7 +4,7 @@ Joyhouse Life OS 的桌面产品仓库。它把 DeepSeek Harness（DSH）作为�
 
 本仓库是最新 Island 集成的唯一产品主线，见 [集成计划](docs/island-integration.md)。当前开发副本的迁移、验证结果和未完成检查见 [工作副本记录](docs/workspace-migration.md)；开发提交不等于已发布安装包。
 
-桌面与云端整合以 [完整迁移计划](docs/cloud-migration-plan.md) 为入口：健康、资料库、创作者、心理成长四核心，统一 app/cloud 后端，保留旧接口兼容，分阶段接入本地与云端执行。计划已制定，迁移尚未实施；下一阶段为 M0 基线盘点与恢复演练。
+桌面与云端整合以 [完整迁移计划](docs/cloud-migration-plan.md) 为入口：健康、资料库、创作者、心理成长四核心，统一 app/cloud 后端，保留旧接口兼容，分阶段接入本地与云端执行。[M0](docs/migration/README.md) 已开始并完成部分备份/恢复与依赖盘点，尚未切流。[插件目录原型](services/plugin-catalog/README.md) 已提供发布包校验、双语元数据与只读 handler，未部署插件市场或安装入口。
 
 核心原则是“组合，不 fork”：官方会话、工具、审批、设置与工作区继续随 DSH 演进；JoyHouse UI 通过标准 Client slot 进入同一个 React 应用，不复制上游 Web UI，也不维护第二份会话状态。
 
