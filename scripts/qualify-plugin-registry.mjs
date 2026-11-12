@@ -103,7 +103,7 @@ try {
   report.checks.officialVersion = 'passed'
   // Bootstrap official profile from the ordinary public registry before choosing our plugin source.
   await run(['--profile', 'web', '--dump-config'])
-  const flags = ['--ignore-scripts', '--config.auto-install-peers=false', '--registry', target.registry]
+  const flags = ['--ignore-scripts', '--config.auto-install-peers=false', `--registry=${target.registry}`]
   await run(['plugin', '--profile', 'web', 'add', target.spec, ...flags])
   const installedPath = join(home, 'profiles/web/node_modules', knowledgeRelease.name, 'package.json')
   assert.equal(JSON.parse(readFileSync(installedPath)).version, report.version)

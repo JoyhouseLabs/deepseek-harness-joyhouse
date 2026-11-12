@@ -69,6 +69,8 @@ test('registry publishes only reviewed bytes with matching npm integrity and a p
   const pack = await get('/registry/@joyhouse%2fdsh-knowledge').json()
   assert.deepEqual(Object.keys(pack.versions), ['0.5.0'])
   const dist = pack.versions['0.5.0'].dist
+  assert.deepEqual(pack.versions['0.5.0'].peerDependencies, f.manifest.peerDependencies)
+  assert.equal(pack.versions['0.5.0'].engines.dsh, '0.2.2-rc.1')
   assert.equal(dist.integrity, `sha512-${createHash('sha512').update(f.bytes).digest('base64')}`)
   const download = service.fetch(new Request(dist.tarball))
   assert.equal(download.status, 200)

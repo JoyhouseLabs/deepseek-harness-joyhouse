@@ -18,6 +18,9 @@ export function createRegistry(release: Release, bytes: Uint8Array, manifest: Pa
   const integrity = `sha512-${createHash('sha512').update(artifact).digest('base64')}`
   const version = {
     name: snapshot.name, version: snapshot.version, license: snapshot.license,
+    main: manifest.main, dsh: structuredClone(manifest.dsh),
+    peerDependencies: structuredClone(manifest.peerDependencies ?? {}),
+    engines: { dsh: snapshot.compatibility.runtime },
     dist: { tarball: `${base.origin}${artifactPath}`, integrity,
       shasum: createHash('sha1').update(artifact).digest('hex') },
   }
