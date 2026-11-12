@@ -6,6 +6,8 @@ Joyhouse Life OS 的桌面产品仓库。它把 DeepSeek Harness（DSH）作为�
 
 桌面与云端整合以 [完整迁移计划](docs/cloud-migration-plan.md) 为入口：健康、资料库、创作者、心理成长四核心，统一 app/cloud 后端，保留旧接口兼容，分阶段接入本地与云端执行。[M0](docs/migration/README.md) 已开始并完成部分备份/恢复与依赖盘点，尚未切流。[插件目录与只读包服务](services/plugin-catalog/README.md) 已提供发布包校验、双语元数据及官方 Harness 安装所用的 npm 协议；原版安装、鉴权及卸载重装保留笔记已通过 Linux CI，未部署公网插件市场或产品安装入口。
 
+迁移协议验证已补齐旧 Web 14 项与 Capture 2 项合成测试，全部通过且无跳过，含双账号隔离与设备撤销；[证据和剩余验收](docs/migration/protocol-fixtures.md)。这不代表真实微信/Capture 浏览器流程、共享服务灾备或整个迁移已完成。
+
 核心原则是“组合，不 fork”：官方会话、工具、审批、设置与工作区继续随 DSH 演进；JoyHouse UI 通过标准 Client slot 进入同一个 React 应用，不复制上游 Web UI，也不维护第二份会话状态。
 
 ## 已实现

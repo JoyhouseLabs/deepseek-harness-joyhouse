@@ -11,11 +11,11 @@
 | [数据清单](data-inventory.md) | Web/Capture PostgreSQL、业务 SQLite、云资料及训练素材已盘点；未覆盖用户各台电脑本地数据 |
 | [功能去留](feature-disposition.md) | 明确迁移/兼容/延期边界；新增云插件库是产品要求，尚未发布 |
 | [恢复演练](restore-drill.md) | 原数据恢复 11.71 秒，Web/资料启动 1.31 秒；新增共享数据库恢复 7.53 秒；均不等于全站 RTO |
-| [协议基线](protocol-fixtures.md) | 资料服务 11 项测试通过；线上 7 项只读探针通过；旧设备/Capture 完整合成回归仍待执行 |
+| [协议基线](protocol-fixtures.md) | 资料服务 11 项测试通过；线上 7 项只读探针通过；新增旧 Web 14 + Capture 2 项独立集群测试通过，含双账号隔离与撤销 |
 
 下一批按以下顺序补齐 M0 门禁：
 
-1. 为旧设备配对、训练/内容同步和 Capture 执行隔离 PostgreSQL 合成测试；固定依赖与构建产物来源。本机旧测试 runner 未成功启动监听端口，本次未把它计为通过。
+1. 旧 Web/设备配对/同步与 Capture 的合成协议回归已转到独立集群执行，来源摘要、测试工具 lock 和结果已保存。余下真实微信、浏览器扩展到桌面的流程与跨服务令牌协议仍需单独验收，不能由合成结果替代。
 2. auth（8000）= joyhouselabs-backend、微信（8100）= smart-study-api、旧 Market（18810）= joyhouse-cloud，依赖和数据库恢复已补齐；Redis 恢复、Python 依赖重建与服务启动仍未验证。
 3. 建立 `(issuer, subject)` 与旧账户/设备/资料库的迁移映射验证。5 个资料库没有 `library_owners` 绑定，不能按名称自动认领；M2 仍需真实微信和双账号验收。
 4. 盘点旧客户端与本地独有资料，确认按领域迁移的数据来源，不把线上空表认定为功能无人使用。

@@ -1,0 +1,71 @@
+{
+  "status": "passed",
+  "checks": {
+    "web": {
+      "passed": 14,
+      "failed": 0,
+      "skipped": 0
+    },
+    "capture": {
+      "tests": 2,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    }
+  },
+  "archiveSha256": "acb836281570e5000804d32a2bc855cb7603587a307c25405314f6f2c6c9046a",
+  "pytestToolsSha256": "7517e91d3c891cc0c495fc73da47dc9ff5cb4622b117983476084cb8aa529002",
+  "isolation": "new PostgreSQL cluster, private Unix socket, nobody uid, synthetic data only",
+  "evidenceDirectory": "/var/backups/joyhouse-migration/protocol-9da716ef15f3",
+  "webSource": {
+    "sourceHead": "3490858b64ddcc524a7f2f88050f28e68f295b4e",
+    "sourceDirty": true,
+    "sourceManifestSha256": "89a0a994abcc04c45157030f98290fd5a80cc3faa926fb58d6a9052520dd6232",
+    "lockSha256": "f16011e9f715d12dbaedbc64047a263d8f06cd2fe56d63abe2e4c38e3a225f34",
+    "esbuild": "0.28.2",
+    "shellSha256": "05bb3af71c481b44a400b9133dbc2c3590c79726b163e730d5fb3cfe897e2f14",
+    "scope": "current local legacy source; existing built HTML shell; no browser UI qualification",
+    "expectedTests": 14
+  },
+  "additionalFixtureSha256": "11dd7ab2ad392ae67add843f7c97dc7d9229cbddf6897a1b10bdbe001567037c",
+  "captureSource": {
+    "release": "2efe568d60b6",
+    "files": 25,
+    "sourceManifestSha256": "1e9a27f577f457156c836fd98e4fc50aaf4ecbe0d5c9370bf5b86759d2cb4f39",
+    "testSha256": "d84e9a102e7678b31dba467fb7521eb21d9bed8f1bc99bc75b1877499d3fcff5"
+  },
+  "testDependencyLockSha256": "9749697dadfebc24da911bf83ee6cf3cfb953e7cf588bb068e0909d31a74369f",
+  "captureRuntime": {
+    "fastapi": "0.141.1",
+    "httpx": "0.28.1",
+    "psycopg": "3.3.4",
+    "joyhousebot": "0.1.2"
+  },
+  "cleanup": "passed",
+  "seconds": 25.46,
+  "recordedOn": "2026-11-12",
+  "runnerSha256": "e1087c39696c208a8b9360b19e104a48c2d35da7003e5d27b71c1f6b36bcda60",
+  "testToolVersions": {
+    "pytest": "9.1.1",
+    "pluggy": "1.6.0",
+    "iniconfig": "2.3.0",
+    "packaging": "26.3",
+    "pygments": "2.20.0",
+    "vitest": "3.2.7"
+  },
+  "sourceRecheck": "all 69 Web source files unchanged after qualification",
+  "postconditions": {
+    "productionServicesActive": 4,
+    "readOnlyProbesPassed": 7,
+    "remainingTemporaryClusterDirectories": 0
+  },
+  "preservedInputs": "/var/backups/joyhouse-migration/protocol-9da716ef15f3/inputs",
+  "notCovered": [
+    "real browser WeChat login",
+    "Chrome-to-desktop Capture workflow",
+    "cross-service token migration",
+    "fresh Python dependency rebuild",
+    "Redis and shared-service recovery",
+    "local-only client data inventory"
+  ]
+}
