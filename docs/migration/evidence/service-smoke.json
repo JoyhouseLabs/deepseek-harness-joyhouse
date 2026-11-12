@@ -1,0 +1,22 @@
+{
+  "checks": [
+    {
+      "service": "legacy-web",
+      "health": 200,
+      "anonymous_private_read": 401
+    },
+    {
+      "service": "library",
+      "health": 200,
+      "anonymous_private_read": 401
+    }
+  ],
+  "scope": "restored legacy Web and library only; Capture boot excluded",
+  "identity_workspace_check": {
+    "accounts": 2,
+    "workspaces": 2,
+    "orphan_workspaces": 0
+  },
+  "status": "passed",
+  "seconds": 1.31
+}

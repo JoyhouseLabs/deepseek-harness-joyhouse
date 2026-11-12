@@ -1,10 +1,12 @@
 # Joyhouse Life OS 桌面与云端统一迁移计划
 
-日期：2026-11-12。状态：实施计划已制定，迁移尚未执行。适用范围：旧 `joyhouse-lifeos`、当前 Joyhouse Desktop、资料同步服务与 Island 协同接口。
+日期：2026-11-12。状态：M0 已实施部分盘点、备份与恢复验证，剩余门禁见 [实施记录](migration/README.md)；尚未切换生产。适用范围：旧 `joyhouse-lifeos`、当前 Joyhouse Desktop、资料同步服务与 Island 协同接口。
 
 目标是以健康、资料库、创作者、心理成长为四个核心模块，桌面统一到当前 Harness 产品，网页统一到 `app.joyhouse.chat`，云端统一账号、同步和任务协同。保留 `cloud.joyhouse.chat` 作为设备与兼容 API 入口；独立运行工具执行节点。Super-Agent 用作编排参考和可替换适配器，不作为身份、数据或权限的权威系统。
 
 本计划是跨项目迁移的总入口。当前线上实现、历史验收与目标设计分别标注；完成一个阶段必须附测试和发布证据。本文不授权清空用户数据、删除未归档代码或省略上线门禁。
+
+用户补充：云端需要自己的插件库。详见 [插件库方案](plugin-registry-plan.md)：M0 盘点旧 Market 与现有插件，M1 建目录/发布契约与制品存储，M2–M3 交付用户目录，M4 接官方 Harness 安装与设备回执，M8 支持团队私有插件和隔离云执行。安装、同步、模型及工具权限独立，公开插件本地使用不强制云登录。该范围纳入迁移计划，但未上线；总工期需随 M0 重新估算。
 
 ## 1 当前基线与待核实事项
 
@@ -53,15 +55,15 @@ flowchart TD
     Worker -->|结果和回执| API
 ```
 
-计划新增 `/Users/joyhouse/workspace/train-child/joyhouse-cloud/`，拟用独立私有仓库 `JoyhouseLabs/joyhouse-cloud`。本轮不创建仓库或部署；创建前检查组织内同名项目，避免覆盖历史服务仓库。
+M0 已发现旧 Python `/Users/joyhouse/workspace/joyhouse-cloud` 项目仍有 Capture/Market 职责。新 TS 云端拟用 `/Users/joyhouse/workspace/train-child/joyhouse-lifeos-cloud/`、独立私有仓库 `JoyhouseLabs/joyhouse-lifeos-cloud`，创建前检查组织内同名项目。当前尚未创建，不覆盖旧目录或服务。
 
 ```text
-joyhouse-cloud/
+joyhouse-lifeos-cloud/
   apps/web/                  React + TypeScript 网页产品
   apps/api/                  Node + TypeScript HTTP API
   apps/worker/               无模型的队列、定时和同步后台任务
   packages/contracts/        API、同步和执行事件契约
-  packages/domains/          identity/library/creator/health/growth/tasks
+  packages/domains/          identity/library/creator/health/growth/tasks/plugins
   integrations/legacy/       旧 Web、Capture、资料同步兼容层
   integrations/harness/      执行协议与 Harness 适配
   integrations/superagent/   固定版本的可选编排适配
@@ -246,12 +248,12 @@ Harness 官方源码、运行时包装、Super-Agent 参考和 Joyhouse 插件�
 
 ## 13 后续 agent 的执行入口
 
-下一项是 M0，不是直接删除旧仓库或改 Nginx。第一批交付：
+M0 已开始，现场证据与剩余门禁见 [实施记录](migration/README.md)，未进入生产切流。第一批交付：
 
-- [ ] `migration-baseline`：旧未提交/未跟踪文件归档摘要、源码与生产 release 差异。
+- [x] `migration-baseline`：旧未提交/未跟踪文件归档摘要、源码与生产 release 差异，见 [基线](migration/migration-baseline.md)。被忽略的配置/用户数据不属于此次源码归档。
 - [ ] `route-inventory`：两域名所有路由、真实上游、客户端及身份契约。
 - [ ] `data-inventory`：按 owner 和领域的规模、schema、附件、缺失/冲突情况；公开文档只放汇总，不放真实内容。
-- [ ] `feature-disposition`：每项旧能力的迁移/保留/延期/退役决定与替代入口。
+- [x] `feature-disposition`：旧能力的迁移/保留/延期决定与替代入口，见 [矩阵](migration/feature-disposition.md)；没有立即退役生产数据的项目。
 - [ ] `restore-drill`：数据库、附件、身份映射的一致性恢复证据和耗时。
 - [ ] `protocol-fixtures`：合成账号的旧设备/Capture/同步契约测试，回归覆盖受影响客户端。
 

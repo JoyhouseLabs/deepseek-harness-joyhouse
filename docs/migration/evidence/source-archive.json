@@ -1,0 +1,11 @@
+{
+  "directory": "/Users/joyhouse/workspace/train-child/.migration-private/m0-20261112T112147",
+  "head": "3490858b64ddcc524a7f2f88050f28e68f295b4e",
+  "selected": 381,
+  "archived": 380,
+  "deleted": 1,
+  "restored_hashes_and_modes": "passed",
+  "source_status_unchanged": true,
+  "ignored_files": "not archived: dependencies, builds, ignored configuration/data; not a personal-data backup",
+  "archive_sha256": "45f4b3be6a223a98906f205bbd0f7f27793d2baaaf5bcfc112b1a0580cb0a14a"
+}
