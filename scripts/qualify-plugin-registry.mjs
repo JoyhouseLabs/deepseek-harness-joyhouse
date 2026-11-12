@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
-import { mkdtempSync, readFileSync, writeFileSync, mkdirSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, writeFileSync, mkdirSync, rmSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { randomUUID, createHash } from 'node:crypto'
@@ -122,6 +122,9 @@ try {
   const hash = createHash('sha256').update(fixture).digest('hex')
   await stop(web); children.delete(web)
   await run(['plugin', '--profile', 'web', 'remove', knowledgeRelease.name])
+  assert.equal(existsSync(installedPath), false, 'uninstall must remove the profile package')
+  assert.equal((await run(['--profile', 'web', '--dump-config'])).includes('joyhouse-knowledge'), false,
+    'uninstall must remove the plugin from profile composition')
   assert.equal(createHash('sha256').update(readFileSync(fixturePath)).digest('hex'), hash)
   await run(['plugin', '--profile', 'web', 'add', target.spec, ...flags])
   auth = await startWeb(); await rpc(auth, 'index')
