@@ -17,4 +17,6 @@ SQLite integrity_check、foreign_key_check 全部通过。PostgreSQL 两个库�
 
 补充核实：中央 auth 与旧 Market 主服务共用 PostgreSQL `joyhouse`（约 24 MB，216 张 public 表），微信网关使用 `smartstudy`（约 43 MB，183 张表）。两库均补做 host-local dump 与新建隔离库恢复，未改变生产 schema；没有逐行业务对比。`joyhouse` 的 Market apps/releases 为 0，但包含 2 个 Market 用户和既有 OAuth 状态；`smartstudy` 的 market_items/entitlements 属于另一个系统，不自动纳入本插件库。[汇总](evidence/shared-databases.json)。
 
-未覆盖：各台电脑 Electron/Core、当前 Desktop 本地资料和创作者 SQLite、离线未上传附件、用户设备密钥、Redis 恢复及共享服务领域级一致性。库表名称相似不能直接合并；先建立来源 ID 到新空间 ID 的显式映射。含个人资料的实际行、设备令牌和映射明细只进私有迁移存储。
+Redis 与共享服务补充：auth/微信已在隔离网络中恢复启动；Redis 快照校验和、11,877 个键重启前后值/类型/绝对过期时间比较通过，含 827 个无消费者组的 Stream。详见 [恢复报告](evidence/shared-runtime-recovery.json)，计数仅代表演练采样时点。快照可能含会话与队列状态，只在服务器受限目录保存。
+
+未覆盖：各台电脑 Electron/Core、当前 Desktop 本地资料和创作者 SQLite、离线未上传附件、用户设备密钥、共享服务领域级一致性、旧 Market 恢复启动、全新依赖重建及真实凭据验证。库表名称相似不能直接合并；先建立来源 ID 到新空间 ID 的显式映射。含个人资料的实际行、设备令牌和映射明细只进私有迁移存储。

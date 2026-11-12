@@ -1,0 +1,214 @@
+{
+  "status": "passed-with-stated-scope",
+  "evidenceDirectory": "/var/backups/joyhouse-migration/shared-runtime-93d8a532cddf",
+  "scope": "restored auth/WeChat boot, anonymous denial, app DB/cache probes and Redis restart integrity",
+  "limitations": [
+    "copied deployed dependencies, not a clean-machine rebuild",
+    "no real OAuth, messaging, LLM, device reconnect or Market service recovery",
+    "sequential PG/Redis snapshots, not a cross-service atomic backup",
+    "synthetic configuration and temporary superuser DB role; production role/key parity not tested"
+  ],
+  "productionBefore": {
+    "joyhouselabs-backend.service": "active",
+    "smart-study-api.service": "active",
+    "joyhouse-cloud.service": "active",
+    "joyhouse-cloud-capture.service": "active"
+  },
+  "sources": {
+    "auth": {
+      "files": 260,
+      "manifestSha256": "57b64db2ab0cca35d2c40dac4074f2ee92049871fe68a3c078c25b5316970006",
+      "sourceArchiveSha256": "953809d3699ec85816fb52ddb65da6284295fb912173e80123f330387aae8ecc",
+      "dependencyManifestSha256": "c751d4847313e8598aa4e8cd42554bd6b16510d884d4808e79840df8ba9a1d7e"
+    },
+    "wechat": {
+      "files": 301,
+      "manifestSha256": "8c622e018dfd1e4c16208afd4fcb741de20e8d684e771a470a345a54a44ee700",
+      "sourceArchiveSha256": "c38a5c78c49b0cb24ca7386e209095bf146a06a9f3565964175c5203e2995a99",
+      "dependencyManifestSha256": "2736b5ba56aaf2458a71164283b90ca859950b1f3205efa5386a03813e4f80a4"
+    }
+  },
+  "redisSnapshot": {
+    "bytes": 86000150,
+    "sha256": "e39df4c003f69d7cbde69ee3d1f5888628d94821521ce98387a30a3c83a80c19",
+    "checksum": "passed"
+  },
+  "recovery": {
+    "status": "passed",
+    "isolation": "private network/mount/PID namespaces; loopback only; /run masked; unused numeric uid; no production env",
+    "postgres": {
+      "joyhouse": {
+        "tables": 216,
+        "unvalidatedConstraints": 0,
+        "dumpSha256": "a368954e99b7dd2a7c2dcba130dab6c9c98deecf346de849b8198735d4a311c3"
+      },
+      "smartstudy": {
+        "tables": 183,
+        "unvalidatedConstraints": 0,
+        "dumpSha256": "3e8e0bbb497750c59768c7ed82afee804d590781b1254b3867991f21bcf57e31"
+      }
+    },
+    "services": {
+      "auth": {
+        "status": "passed",
+        "healthStatus": 200,
+        "anonymousIdentityStatus": 401,
+        "appDependencyProbe": {
+          "tables": 216,
+          "cachePing": true
+        },
+        "runtime": {
+          "fastapi": "0.135.1",
+          "uvicorn": "0.42.0",
+          "sqlalchemy": "2.0.48",
+          "redis": "7.3.0"
+        }
+      },
+      "wechat": {
+        "status": "passed",
+        "healthStatus": 200,
+        "anonymousIdentityStatus": 401,
+        "appDependencyProbe": {
+          "tables": 183,
+          "cachePing": true
+        },
+        "runtime": {
+          "fastapi": "0.136.3",
+          "uvicorn": "0.49.0",
+          "sqlalchemy": "2.0.50",
+          "redis": "5.3.1"
+        }
+      }
+    },
+    "redis": {
+      "version": "7.0.15",
+      "loadedKeys": 11877,
+      "keysAfterRestart": 11877,
+      "expiredDuringCheck": 0,
+      "keysByDatabaseAfterRestart": {
+        "0": 11874,
+        "3": 3
+      },
+      "types": {
+        "set": 4498,
+        "hash": 6547,
+        "stream": 827,
+        "zset": 2,
+        "string": 3
+      },
+      "valueTypeAbsoluteExpiryComparison": "passed",
+      "streamConsumerGroups": "verified zero; nonempty groups require a separate verifier",
+      "beforeSha256": "dc895fc71cf561299d1cb747233988515c1b6758dfedf3507320191bc97c4bf1",
+      "afterSha256": "dc895fc71cf561299d1cb747233988515c1b6758dfedf3507320191bc97c4bf1"
+    }
+  },
+  "cleanup": "namespace processes terminated; temporary restored databases/files removed",
+  "productionAfter": {
+    "joyhouselabs-backend.service": "active",
+    "smart-study-api.service": "active",
+    "joyhouse-cloud.service": "active",
+    "joyhouse-cloud-capture.service": "active"
+  },
+  "seconds": 299.77,
+  "runnerSha256": "e848002f67be6bf4c7f42674697e4a3c11fcfe53858248c9d43421db11b54a8c",
+  "postconditions": {
+    "readOnlyProbes": {
+      "checks": [
+        {
+          "url": "https://app.joyhouse.chat/api/health",
+          "status": 200,
+          "expected": 200,
+          "passed": true,
+          "json_keys": [
+            "application",
+            "identityStorage",
+            "status",
+            "version",
+            "workspaceStorage"
+          ],
+          "milliseconds": 35
+        },
+        {
+          "url": "https://cloud.joyhouse.chat/healthz",
+          "status": 200,
+          "expected": 200,
+          "passed": true,
+          "json_keys": [
+            "ok",
+            "protocol"
+          ],
+          "milliseconds": 28
+        },
+        {
+          "url": "https://app.joyhouse.chat/api/lifeos/devices",
+          "status": 401,
+          "expected": 401,
+          "passed": true,
+          "json_keys": [
+            "error",
+            "ok"
+          ],
+          "milliseconds": 21
+        },
+        {
+          "url": "https://app.joyhouse.chat/api/lifeos/device/status",
+          "status": 401,
+          "expected": 401,
+          "passed": true,
+          "json_keys": [
+            "error",
+            "ok"
+          ],
+          "milliseconds": 19
+        },
+        {
+          "url": "https://app.joyhouse.chat/api/cloud/v1/devices",
+          "status": 401,
+          "expected": 401,
+          "passed": true,
+          "json_keys": [
+            "detail"
+          ],
+          "milliseconds": 25
+        },
+        {
+          "url": "https://cloud.joyhouse.chat/web/api/session",
+          "status": 401,
+          "expected": 401,
+          "passed": true,
+          "json_keys": [
+            "error"
+          ],
+          "milliseconds": 18
+        },
+        {
+          "url": "https://cloud.joyhouse.chat/v1/vaults/m0-synthetic-vault/manifest",
+          "status": 401,
+          "expected": 401,
+          "passed": true,
+          "json_keys": [
+            "error"
+          ],
+          "milliseconds": 21
+        }
+      ],
+      "passed": true
+    },
+    "remainingTemporaryDirectories": 0,
+    "remainingTemporaryUidProcesses": 0
+  },
+  "previousAttempts": [
+    {
+      "directory": "/var/backups/joyhouse-migration/shared-runtime-45c7f97457d1",
+      "result": "failed at initdb: temporary uid required namespace-local NSS entry",
+      "cleanup": "passed",
+      "productionServicesActive": 4
+    },
+    {
+      "directory": "/var/backups/joyhouse-migration/shared-runtime-bbcdae62ab58",
+      "result": "failed closed on unsupported Redis stream; verifier extended for streams without consumer groups",
+      "cleanup": "passed",
+      "productionServicesActive": 4
+    }
+  ]
+}
