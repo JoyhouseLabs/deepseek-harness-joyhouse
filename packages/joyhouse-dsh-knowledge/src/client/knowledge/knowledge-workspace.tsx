@@ -687,7 +687,7 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
               {file !== null && (
                 <>
                   <details ref={moreMenu} key={activePath} style={{ position: 'relative' }} onKeyDown={event => { if (event.key === 'Escape') { event.currentTarget.open = false; event.currentTarget.querySelector('summary')?.focus(); event.stopPropagation() } }}>
-                    <summary style={{ ...ACTION_BUTTON, listStyle: 'none' }}>{t('noteMore')} ···</summary>
+                    <summary className="library-more-trigger">{t('noteMore')} ···</summary>
                     <div style={{ position: 'absolute', right: 0, top: '100%', zIndex: 5, display: 'grid', gap: 5, padding: 8, minWidth: 130, borderRadius: 8, border: '1px solid var(--dsw-alias-border-l2)', background: 'var(--dsw-alias-bg-base)' }}>
                       <button type="button" disabled={busy} onClick={event => { event.currentTarget.closest('details')?.removeAttribute('open'); startNoteAction('rename') }} style={ACTION_BUTTON}>{t('knowledgeRename')}</button>
                       <button type="button" disabled={busy} onClick={event => { event.currentTarget.closest('details')?.removeAttribute('open'); startNoteAction('delete') }} style={{ ...ACTION_BUTTON, background: 'transparent', color: 'var(--dsw-alias-label-secondary)' }}>{t('knowledgeDelete')}</button>
@@ -953,6 +953,17 @@ const LINK_BUTTON: React.CSSProperties = {
 }
 
 const VAULT_MARKDOWN_CSS = `
+.library-more-trigger {
+  border: 1px solid var(--dsw-alias-border-l2); border-radius: 8px; padding: 4px 11px;
+  background: transparent; color: var(--dsw-alias-label-secondary); cursor: pointer;
+  font: inherit; font-size: 12px; font-weight: 400; list-style: none;
+}
+.library-more-trigger::-webkit-details-marker { display: none; }
+.library-more-trigger:hover, details[open] > .library-more-trigger {
+  background: var(--dsw-alias-interactive-bg-active); color: var(--dsw-alias-label-primary);
+}
+.library-more-trigger:focus-visible { outline: 2px solid var(--dsw-alias-state-business-primary); outline-offset: 2px; }
+
 .library-columns { grid-template-columns: 230px minmax(240px, 1fr) 240px; overflow-x: auto; }
 @container (max-width: 1050px) { .library-columns { grid-template-columns: 170px minmax(240px, 1fr) 220px; } }
 @container (max-width: 650px) { .library-columns { grid-template-columns: 150px minmax(260px, 1fr) 220px; } }
