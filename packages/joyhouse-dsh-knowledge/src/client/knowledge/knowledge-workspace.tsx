@@ -21,7 +21,7 @@ import { SyncPanel } from './sync-panel.tsx'
 import type { SyncStatus } from '../vault-bridge.ts'
 import { clipboardImages, insertImage, type ImageSelection } from '../clipboard.ts'
 import type { ClipboardEvent } from 'react'
-import { createSaveQueue, imageAssetPath, getOrCreateWorkLog } from '../library.ts'
+import { createSaveQueue, imageAssetPath, getOrCreateWorkLog, renderNoteTemplate, type NoteTemplate } from '../library.ts'
 import { NoteActionDialog, Notice, useNotice, type NoteAction } from './action-feedback.tsx'
 import { ChildCreator, NotePicker, TagEditor, HELP } from './note-controls.tsx'
 import { updateTags, updateParent, canSetParent, insertNoteLink, normalizeNoteName, renameNoteTitle } from './note-metadata.ts'
@@ -397,7 +397,7 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
     setStatus(current => current ? { ...current, noteCount: nextIndex.notes.length } : current)
   }
 
-  async function submitNoteAction(rawName: string, updateTitle: boolean): Promise<void> {
+  async function submitNoteAction(rawName: string, updateTitle: boolean, template: NoteTemplate): Promise<void> {
     const action = noteAction
     if (!action) return
     if (busy || importing.current) { notify(t('actionBusy')); return }
@@ -411,10 +411,16 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
       if (action.kind === 'create') {
         const dir = action.dir === 'notes' && !entries.some(entry => entry.kind === 'dir' && entry.path === 'notes') ? '' : action.dir
         const path = await requestJoyHouseVault('create', { dir, name })
-        completed = true; setNoteAction(null); setActiveTag(null)
+        completed = true
+        const initial = await requestJoyHouseVault('read', { path })
+        const content = template === 'blank' ? initial.content : renderNoteTemplate(template, name, new Date(), t)
+        draftRef.current = { activePath: path, draft: content, savedDraft: initial.content, saving: false }
+        setActivePath(path); setDraft(content); setSavedDraft(initial.content); setFile(initial)
+        setAsset(null); setMode('edit'); setQuery(''); setNoteAction(null); setActiveTag(null)
+        // Keep the template as an editable draft if persistence fails after file creation.
+        const saved = await flushSave()
         await refreshListing()
-        importing.current = false; setBusy(false)
-        if (await openNote(path)) { setMode('edit'); notify(t('actionCreated')) }
+        if (saved) notify(t('actionCreated'))
       } else if (action.kind === 'rename') {
         const current = draftRef.current
         if (current.activePath !== action.path) throw new Error('NOTE_CHANGED')

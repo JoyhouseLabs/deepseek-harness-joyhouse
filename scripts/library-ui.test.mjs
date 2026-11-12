@@ -189,4 +189,28 @@ test('standalone packaged library formats selections, saves and retains editor a
   assert.ok(!vault.index().notes.some(n => n.path === 'notes/新建测试.md'))
   assert.ok(vault.list().every(n => n.path !== 'notes/新建测试.md'))
 
+  for (const [template, title] of [['daily', '完整日志'], ['essay', '一篇随笔']]) {
+    await act(async () => [...document.querySelectorAll('button')].find(b => b.textContent.includes('+ knowledgeNewNote')).click())
+    await change(dialog().querySelector('select[aria-label="templateLabel"]'), template)
+    assert.match(actionName().value, /^\d{4}-\d{2}-\d{2} /)
+    await change(actionName(), title)
+    await submit(actionName())
+    const content = vault.read(`notes/${title}.md`).content
+    assert.match(content, new RegExp(`# ${title}`))
+    assert.ok(content.includes(template === 'daily' ? '#work-log' : '#随笔'))
+    assert.match(toast(), /actionCreated/)
+    assert.equal(document.querySelector('textarea[aria-label="knowledgeEditor"]').value, content)
+  }
+  // Creating from a template does not discard the body if the first write fails.
+  await act(async () => [...document.querySelectorAll('button')].find(b => b.textContent.includes('+ knowledgeNewNote')).click())
+  await change(dialog().querySelector('select[aria-label="templateLabel"]'), 'essay')
+  await change(actionName(), '模板草稿'); failMethod = 'write'
+  await submit(actionName())
+  assert.match(toast(), /VAULT_PERMISSION_DENIED/)
+  assert.match(document.querySelector('textarea[aria-label="knowledgeEditor"]').value, /# 模板草稿/)
+  assert.equal(vault.read('notes/模板草稿.md').content, '')
+  failMethod = null
+  await startRename(); await submit(actionName())
+  assert.match(vault.read('notes/模板草稿.md').content, /#随笔/)
+
 })

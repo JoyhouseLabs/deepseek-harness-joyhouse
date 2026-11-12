@@ -1,7 +1,8 @@
 import test from 'node:test'
+import { en, zh } from '../packages/joyhouse-dsh-knowledge/src/client/locales.ts'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
-import { createSaveQueue, getOrCreateWorkLog, imageAssetPath, MAX_IMAGE_BYTES } from '../packages/joyhouse-dsh-knowledge/src/client/library.ts'
+import { createSaveQueue, getOrCreateWorkLog, imageAssetPath, MAX_IMAGE_BYTES, renderNoteTemplate } from '../packages/joyhouse-dsh-knowledge/src/client/library.ts'
 
 test('daily log reopens existing writing, including a vault without a notes folder', async () => {
   for (const withNotes of [true, false]) {
@@ -17,9 +18,10 @@ test('daily log reopens existing writing, including a vault without a notes fold
       if (method === 'write') files.set(params.path, params.content)
     }
     const date = new Date(2026, 10, 8, 0, 5)
-    const path = await getOrCreateWorkLog(request, date, '工作日志', '## 今日计划\n')
+    const path = await getOrCreateWorkLog(request, date, '工作日志', '## 今日计划\n日期：{{date}}\n')
     assert.ok(path.endsWith('work-log-2026-11-08.md'))
     assert.match(files.get(path), /今日计划/)
+    assert.match(files.get(path), /日期：2026-11-08/)
     files.set(path, 'My existing work and image references')
     assert.equal(await getOrCreateWorkLog(request, date, '工作日志', 'template'), path)
     assert.equal(files.get(path), 'My existing work and image references')
@@ -78,4 +80,22 @@ test('library is independently versioned and no longer bundled as a workbench de
   assert.equal(workbench.dependencies?.marked, undefined)
   assert.equal(library.dependencies?.['@joyhouse/dsh-workbench'], undefined)
   assert.ok(!library.dsh.client.inject.includes('@joyhouse/dsh-workbench'))
+})
+
+
+test('daily and free-writing templates render local dates, titles, tags and complete sections in both locales', () => {
+  const date = new Date(2026, 10, 12, 0, 5)
+  for (const locale of [zh, en]) {
+    const t = key => locale[key]
+    for (const kind of ['daily', 'essay']) {
+      const content = renderNoteTemplate(kind, '我的记录', date, t)
+      assert.ok(content.startsWith('# 我的记录\n'))
+      assert.ok(content.includes('2026-11-12'))
+      assert.ok(!content.includes('{{date}}'))
+      assert.ok(content.includes(kind === 'daily' ? '#work-log' : '#随笔'))
+      assert.ok((content.match(/^## /gm) || []).length >= (kind === 'daily' ? 8 : 6))
+    }
+  }
+  const body = renderNoteTemplate('daily', '今日日志', date, key => zh[key])
+  for (const section of ['今日重点', '时间与安排', '工作与学习进展', '生活与照顾自己', '今日复盘', '明日与后续行动']) assert.ok(body.includes(section))
 })

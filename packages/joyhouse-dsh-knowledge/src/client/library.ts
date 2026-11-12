@@ -40,6 +40,14 @@ export async function getOrCreateWorkLog(
   const log = workLogLocation(entries, date)
   if (entries.some(entry => entry.path === log.path && entry.kind === 'file')) return log.path
   const path = await request('create', { dir: log.dir, name: log.name })
-  await request('write', { path, content: `# ${localDay(date)} ${title}\n\n#work-log\n\n${template}` })
+  await request('write', { path, content: `# ${localDay(date)} ${title}\n\n#work-log\n\n${template.replaceAll('{{date}}', localDay(date))}` })
   return path
+}
+
+
+export type NoteTemplate = 'blank' | 'daily' | 'essay'
+export function renderNoteTemplate(kind: Exclude<NoteTemplate, 'blank'>, title: string, date: Date, t: (key: string) => string): string {
+  const tag = kind === 'daily' ? 'work-log' : '随笔'
+  const body = t(kind === 'daily' ? 'knowledgeLogTemplate' : 'knowledgeEssayTemplate').replaceAll('{{date}}', localDay(date))
+  return `# ${title}\n\n#${tag}\n\n${body}`
 }
