@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'tsdown'
 
 const PACKAGE_NAME = '@joyhouse/dsh-knowledge'
@@ -41,6 +42,8 @@ export default defineConfig([
     outDir: 'lib',
     format: 'cjs',
     platform: 'browser',
+    // Metadata editing must bundle YAML's browser entry, never its Node process dependency.
+    alias: { yaml: fileURLToPath(new URL('./node_modules/yaml/browser/index.js', import.meta.url)) },
     target: 'es2022',
     fixedExtension: false,
     dts: false,

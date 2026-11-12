@@ -41,9 +41,9 @@
   "plugins": [
     {
       "package": "@joyhouse/dsh-knowledge",
-      "version": "0.4.2",
-      "artifact": "joyhouse-dsh-knowledge-0.4.2.tgz",
-      "sha256": "8999dabc082bbc528f16e112904487da0e28492bb5e5134c058de332ec17df89"
+      "version": "0.4.4",
+      "artifact": "joyhouse-dsh-knowledge-0.4.4.tgz",
+      "sha256": "201c9d5f18405cc7e484827821e0fd341a6d7e06e3c2e73f00f0425e00baae9f"
     },
     {
       "package": "@joyhouse/dsh-creator",

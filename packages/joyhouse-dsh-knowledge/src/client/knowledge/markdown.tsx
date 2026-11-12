@@ -8,6 +8,7 @@
  * - 标题渲染后按出现顺序编号（`data-vault-h`），供大纲跳转。
  */
 import { useEffect, useMemo, useRef } from 'react'
+import { visibleNoteBody } from './note-metadata.ts'
 import DOMPurify from 'dompurify'
 import { marked } from 'marked'
 import { requestJoyHouseVault, vaultAssetUrl } from '../vault-bridge.ts'
@@ -82,7 +83,7 @@ export function parseOutline(content: string): OutlineEntry[] {
 }
 
 function preprocess(markdown: string, noteDir: string, resolveAsset: (src: string) => string | undefined): string {
-  let out = markdown.replace(
+  let out = visibleNoteBody(markdown).replace(
     WIKILINK,
     (_all, embed: string, rawTarget: string, _anchor: string | undefined, alias: string | undefined) => {
       const target = rawTarget.trim()

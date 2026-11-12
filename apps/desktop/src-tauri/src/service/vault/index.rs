@@ -348,6 +348,10 @@ type StemIndex = (BTreeMap<String, String>, BTreeMap<String, Vec<String>>);
 /// 唯一匹配；均失败则保持未解析。
 fn resolve_target(target: &str, index: &StemIndex) -> Option<String> {
     let (by_rel, by_stem) = index;
+    // 根目录的完整文件名也应先按路径解析。
+    if let Some(rel) = by_rel.get(target) {
+        return Some(rel.clone());
+    }
     if target.contains('/') {
         for candidate in [target.to_string(), format!("{target}.md")] {
             if let Some(rel) = by_rel.get(&candidate) {
@@ -430,12 +434,14 @@ fn resolve_index(facts: &HashMap<String, NoteFacts>) -> VaultIndex {
             .unwrap_or_default()
             .into_iter()
             .collect();
-        // 独占引用 = 子笔记：入链恰好只有当前这篇笔记的笔记是它的子笔记
-        let children: Vec<String> = incoming
+        // 父子关系由显式 parent 决定，普通引用只影响链接与反向链接。
+        let children: Vec<String> = facts
             .iter()
-            .filter(|(child, sources)| child.as_str() != rel && sources.len() == 1 && sources.contains(rel))
+            .filter(|(child, facts)| child.as_str() != rel && facts.parent_raw.as_ref()
+                .and_then(|raw| resolve_target(raw, &stem_index)).as_deref() == Some(rel.as_str()))
             .map(|(child, _)| child.clone())
-            .collect();
+            .collect::<BTreeSet<_>>()
+            .into_iter().collect();
         let parent = note
             .parent_raw
             .as_ref()
@@ -579,7 +585,7 @@ parent: \"[[2026 Q3]]\"
         facts.insert("项目.md".to_string(), parse_note("链接 [[子笔记]] 与 [[计划]]", "项目"));
         facts.insert("子笔记.md".to_string(), parse_note("被两篇引用", "子笔记"));
         facts.insert("旁观者.md".to_string(), parse_note("也链接 [[子笔记]]", "旁观者"));
-        facts.insert("计划.md".to_string(), parse_note("只被项目引用", "计划"));
+        facts.insert("计划.md".to_string(), parse_note("---\nparent: 项目.md\n---\n项目的子笔记", "计划"));
         facts.insert("孤立.md".to_string(), parse_note("链接 [[不存在]]", "孤立"));
         let index = resolve_index(&facts);
         let get = |path: &str| index.notes.iter().find(|n| n.path == path).unwrap();
@@ -588,7 +594,7 @@ parent: \"[[2026 Q3]]\"
         let child = get("子笔记.md");
         assert_eq!(child.backlinks.len(), 2);
 
-        // 计划只被项目引用 → 是项目的子笔记
+        // 明确设置 parent，普通链接不会建立父子关系
         let project = get("项目.md");
         assert_eq!(project.children, vec!["计划.md".to_string()]);
         assert_eq!(get("计划.md").backlinks, vec!["项目.md".to_string()]);
@@ -634,7 +640,7 @@ parent: \"[[2026 Q3]]\"
         let a = index.notes.iter().find(|n| n.path == "notes/a.md").unwrap();
         assert_eq!(a.title, "A");
         assert_eq!(a.links[0].target, "notes/b.md");
-        assert_eq!(a.children, vec!["notes/b.md".to_string()]);
+        assert!(a.children.is_empty());
         // 缓存命中路径：再次构建结果一致
         let again = build_index(&base).unwrap();
         assert_eq!(again.notes.len(), 2);

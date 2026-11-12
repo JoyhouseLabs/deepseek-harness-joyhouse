@@ -11,7 +11,7 @@
   "scripts": {
     "build:workbench": "pnpm --filter @joyhouse/ui build && pnpm --filter @joyhouse/dsh-workbench build && pnpm --filter @joyhouse/dsh-knowledge build && pnpm --filter @joyhouse/dsh-creator build",
     "stage:desktop": "node scripts/stage-desktop-resources.mjs",
-    "desktop:prepare": "pnpm build:workbench && pnpm stage:desktop",
+    "desktop:prepare": "pnpm build:workbench && pnpm verify:artifacts && pnpm stage:desktop",
     "build:desktop": "pnpm --filter @joyhouse/desktop build",
     "build": "pnpm desktop:prepare && pnpm build:desktop",
     "typecheck": "pnpm --filter @joyhouse/ui typecheck && pnpm --filter @joyhouse/dsh-workbench typecheck && pnpm --filter @joyhouse/dsh-knowledge typecheck && pnpm --filter @joyhouse/desktop typecheck && pnpm --filter @joyhouse/dsh-creator typecheck",

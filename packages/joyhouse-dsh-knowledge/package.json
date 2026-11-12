@@ -1,6 +1,6 @@
 {
   "name": "@joyhouse/dsh-knowledge",
-  "version": "0.4.2",
+  "version": "0.4.4",
   "private": true,
   "description": "JoyHouse personal library: notes, work logs and local images",
   "type": "module",

@@ -49,7 +49,7 @@ export function buildVaultIndex(files: { path: string; content: string }[]): Vau
   }
   for (const note of notes) {
     note.backlinks = notes.filter(other => other.path !== note.path && other.links.some(link => link.resolved && link.target === note.path)).map(other => other.path)
-    note.children = notes.filter(other => other.path !== note.path && (other.parent?.resolved && other.parent.target === note.path || other.backlinks.length === 1 && other.backlinks[0] === note.path)).map(other => other.path)
+    note.children = notes.filter(other => other.path !== note.path && (other.parent?.resolved && other.parent.target === note.path)).map(other => other.path)
   }
   const tags = new Map<string, number>()
   for (const note of notes) for (const tag of note.tags) tags.set(tag, (tags.get(tag) ?? 0) + 1)

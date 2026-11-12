@@ -22,6 +22,8 @@ import type { SyncStatus } from '../vault-bridge.ts'
 import { clipboardImages, insertImage, type ImageSelection } from '../clipboard.ts'
 import type { ClipboardEvent } from 'react'
 import { createSaveQueue, imageAssetPath, getOrCreateWorkLog } from '../library.ts'
+import { ChildCreator, NotePicker, TagEditor, HELP } from './note-controls.tsx'
+import { updateTags, updateParent, canSetParent, insertNoteLink } from './note-metadata.ts'
 import { EditorToolbar, applyEditorCommand } from './editor-toolbar.tsx'
 import { FileTree, SearchResults, buildTree } from './file-tree.tsx'
 import { MarkdownView, dirOf, parseOutline } from './markdown.tsx'
@@ -70,8 +72,11 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
   // 最新值引用：关闭/卸载时冲刷未保存内容
   const draftRef = useRef({ activePath, draft, savedDraft, saving })
   draftRef.current = { activePath, draft, savedDraft, saving }
+  const indexRequest = useRef(0)
   const saveTimer = useRef<number | null>(null)
   const searchTimer = useRef<number | null>(null)
+
+  useEffect(() => { if (activeTag && index && !index.tags.some(tag => tag.tag === activeTag)) setActiveTag(null) }, [index, activeTag])
 
   const noteByPath = useMemo(() => {
     const map = new Map<string, VaultNoteInfo>()
@@ -97,6 +102,8 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
         setSavedDraft(current.draft)
       }
       setBridgeError(null)
+      const request = ++indexRequest.current
+      try { const nextIndex = await requestJoyHouseVault('index'); if (request === indexRequest.current) setIndex(nextIndex) } catch { /* Saved content remains authoritative; a later refresh retries indexing. */ }
       return true
     }
     catch (error) {
@@ -373,6 +380,51 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
     }
   }
 
+  function noteEditError(error: unknown): string {
+    const code = error instanceof Error ? error.message : ''
+    return code === 'NOTE_METADATA_INVALID' ? t('noteMetadataError') : code === 'NOTE_TAG_INVALID' ? t('noteTagError')
+      : code === 'NOTE_PARENT_CYCLE' ? t('noteParentError') : code === 'NOTE_LINK_INVALID' ? t('noteLinkError') : describeError(error)
+  }
+
+  async function changeNote(transform: (content: string) => string): Promise<boolean> {
+    if (busy || importing.current || !draftRef.current.activePath) return false
+    importing.current = true; setBusy(true)
+    try {
+      if (!(await flushSave())) return false
+      const content = transform(draftRef.current.draft)
+      draftRef.current.draft = content; setDraft(content)
+      return await flushSave()
+    } catch (error) { setBridgeError(noteEditError(error)); return false }
+    finally { importing.current = false; setBusy(false) }
+  }
+
+  async function setParent(parent: string | null): Promise<boolean> {
+    return changeNote(content => {
+      if (parent && (!activePath || !canSetParent(index?.notes ?? [], activePath, parent))) throw new Error('NOTE_PARENT_CYCLE')
+      return updateParent(content, parent)
+    })
+  }
+
+  async function createChild(name: string): Promise<boolean> {
+    if (!name || !activePath || busy || importing.current) return false
+    importing.current = true; setBusy(true)
+    try {
+      if (!(await flushSave())) return false
+      const created = await requestJoyHouseVault('create', { dir: dirOf(activePath), name })
+      const initial = await requestJoyHouseVault('read', { path: created })
+      await requestJoyHouseVault('write', { path: created, content: updateParent(initial.content || `# ${name}\n\n`, activePath), expectedContent: initial.content })
+      const [list, nextIndex] = await Promise.all([requestJoyHouseVault('list'), requestJoyHouseVault('index')])
+      setEntries(list); setIndex(nextIndex); setActiveTag(null)
+      importing.current = false; setBusy(false)
+      await openNote(created); setMode('edit')
+      return true
+    } catch (error) {
+      setBridgeError(noteEditError(error))
+      try { setEntries(await requestJoyHouseVault('list')) } catch { /* Keep the original error visible. */ }
+      return false
+    } finally { importing.current = false; setBusy(false) }
+  }
+
   async function renameActive(): Promise<void> {
     if (busy || importing.current) return
     if (activePath === null || file === null)
@@ -403,17 +455,15 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
       window.clearTimeout(saveTimer.current)
       saveTimer.current = null
     }
-    setActivePath(null)
-    setFile(null)
-    setDraft('')
-    setSavedDraft('')
+    importing.current = true; setBusy(true)
     try {
       await requestJoyHouseVault('delete', { path: activePath })
+      draftRef.current = { activePath: null, draft: '', savedDraft: '', saving: false }
+      setActivePath(null); setFile(null); setDraft(''); setSavedDraft('')
       await refresh(false)
     }
-    catch (error) {
-      setBridgeError(describeError(error))
-    }
+    catch (error) { setBridgeError(describeError(error)) }
+    finally { importing.current = false; setBusy(false) }
   }
 
   async function setupVault(path?: string): Promise<void> {
@@ -566,12 +616,13 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
                     {(index?.tags.length ?? 0) > 0 && (
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, padding: '2px 2px 8px', borderBottom: '1px solid var(--dsw-alias-border-l2)', marginBottom: 4 }}>
                         <TagChip label={t('knowledgeAllTags')} active={activeTag === null} onClick={() => setActiveTag(null)} />
-                        {index?.tags.slice(0, 24).map(tag => (
+                        {index?.tags.map(tag => (
                           <TagChip key={tag.tag} label={`${tag.tag} ${tag.count}`} active={activeTag === tag.tag} onClick={() => setActiveTag(activeTag === tag.tag ? null : tag.tag)} />
                         ))}
                       </div>
                     )}
-                    <FileTree nodes={treeNodes} activePath={activePath} fileLabel={entry => noteTitle(entry.path)} onSelect={path => { if (!busy && !importing.current) void openNote(path) }} />
+                    <details style={{ fontSize: 11, color: 'var(--dsw-alias-label-secondary)', margin: '6px 0' }}><summary style={{ cursor: 'pointer' }}>{t('noteTagsGuide')}</summary><p style={HELP}>{t('noteTagsOverview')}</p></details>
+                  <FileTree nodes={treeNodes} activePath={activePath} fileLabel={entry => noteTitle(entry.path)} onSelect={path => { if (!busy && !importing.current) void openNote(path) }} />
                   </>
                 )}
             </div>
@@ -597,8 +648,13 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
               {activeNote?.parent && <span style={{ color: 'var(--dsw-alias-label-secondary)', fontSize: 11 }}>↑ <button type="button" style={LINK_BUTTON} onClick={() => void openNote(activeNote.parent?.target ?? '')}>{noteTitle(activeNote.parent.target)}</button></span>}
               {file !== null && (
                 <>
-                  <button type="button" disabled={busy} onClick={() => void renameActive()} style={ACTION_BUTTON}>{t('knowledgeRename')}</button>
-                  <button type="button" disabled={busy} onClick={() => void deleteActive()} style={DANGER_BUTTON}>{t('knowledgeDelete')}</button>
+                  <details key={activePath} style={{ position: 'relative' }} onKeyDown={event => { if (event.key === 'Escape') { event.currentTarget.open = false; event.stopPropagation() } }}>
+                    <summary style={{ ...ACTION_BUTTON, listStyle: 'none' }}>{t('noteMore')} ···</summary>
+                    <div style={{ position: 'absolute', right: 0, top: '100%', zIndex: 5, display: 'grid', gap: 5, padding: 8, minWidth: 130, borderRadius: 8, border: '1px solid var(--dsw-alias-border-l2)', background: 'var(--dsw-alias-bg-base)' }}>
+                      <button type="button" disabled={busy} onClick={event => { event.currentTarget.closest('details')?.removeAttribute('open'); void renameActive() }} style={ACTION_BUTTON}>{t('knowledgeRename')}</button>
+                      <button type="button" disabled={busy} onClick={event => { event.currentTarget.closest('details')?.removeAttribute('open'); void deleteActive() }} style={{ ...ACTION_BUTTON, background: 'transparent', color: 'var(--dsw-alias-label-secondary)' }}>{t('knowledgeDelete')}</button>
+                    </div>
+                  </details>
                   <div role="group" aria-label={t('editorView')} style={{ display: 'flex', gap: 4 }}>
                     <button type="button" disabled={busy} aria-pressed={mode === 'edit'} onClick={() => setMode('edit')} style={ACTION_BUTTON}>{t('knowledgeEdit')}</button>
                     <button type="button" disabled={busy} aria-pressed={mode === 'preview'} onClick={() => setMode('preview')} style={ACTION_BUTTON}>{t('knowledgePreview')}</button>
@@ -666,16 +722,29 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
               : (
                 <>
                   <SideSection title={t('knowledgeBacklinks')}>
+                    <p style={HELP}>{t('noteBacklinksHelp')}</p>
                     {activeNote.backlinks.length === 0 ? null : activeNote.backlinks.map(path => (
                       <SideLink key={path} onClick={() => void openNote(path)} label={noteTitle(path)} hint={path} />
                     ))}
                   </SideSection>
+                  <SideSection title={t('noteParent')}>
+                    {activeNote.parent && <SideLink onClick={() => void openLink(activeNote.parent!.target)} label={noteTitle(activeNote.parent.target)} hint={activeNote.parent.target} />}
+                    <NotePicker key={`parent-${activePath}`} t={t} disabled={busy} label={t('noteSetParent')}
+                      notes={(index?.notes ?? []).filter(note => canSetParent(index?.notes ?? [], activeNote.path, note.path))}
+                      onSelect={setParent} onClear={activeNote.parent ? () => setParent(null) : undefined} />
+                  </SideSection>
                   <SideSection title={t('knowledgeChildren')}>
+                    <p style={HELP}>{t('noteChildrenHelp')}</p>
+                    <ChildCreator key={`child-${activePath}`} t={t} disabled={busy} onCreate={createChild} />
                     {activeNote.children.length === 0 ? null : activeNote.children.map(path => (
                       <SideLink key={path} onClick={() => void openNote(path)} label={noteTitle(path)} hint={path} />
                     ))}
                   </SideSection>
                   <SideSection title={t('knowledgeLinks')}>
+                    <p style={HELP}>{t('noteLinksHelp')}</p>
+                    <NotePicker key={`links-${activePath}`} t={t} disabled={busy} label={t('noteInsertLink')}
+                      notes={(index?.notes ?? []).filter(note => note.path !== activePath)}
+                      onSelect={target => changeNote(content => insertNoteLink(content, target, mode === 'edit' && editor.current ? { start: editor.current.selectionStart, end: editor.current.selectionEnd } : undefined))} />
                     {activeNote.links.length === 0 ? null : activeNote.links.map(link => (
                       <SideLink
                         key={link.target}
@@ -704,6 +773,8 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
                     ))}
                   </SideSection>
                   <SideSection title={t('knowledgeTags')}>
+                    <TagEditor key={`tags-${activePath}`} t={t} disabled={busy} tags={activeNote.tags} suggestions={index?.tags.map(tag => tag.tag) ?? []}
+                      onSave={input => changeNote(content => updateTags(content, input, activeNote.tags))} />
                     {activeNote.tags.length === 0 ? null : (
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
                         {activeNote.tags.map(tag => (
@@ -840,9 +911,9 @@ const LINK_BUTTON: React.CSSProperties = {
 }
 
 const VAULT_MARKDOWN_CSS = `
-.library-columns { grid-template-columns: 230px minmax(0, 1fr) 240px; }
-@container (max-width: 1050px) { .library-columns { grid-template-columns: 200px minmax(0, 1fr); } .library-details { display: none; } }
-@container (max-width: 650px) { .library-columns { grid-template-columns: 150px minmax(0, 1fr); } }
+.library-columns { grid-template-columns: 230px minmax(240px, 1fr) 240px; overflow-x: auto; }
+@container (max-width: 1050px) { .library-columns { grid-template-columns: 170px minmax(240px, 1fr) 220px; } }
+@container (max-width: 650px) { .library-columns { grid-template-columns: 150px minmax(260px, 1fr) 220px; } }
 
 .vault-markdown { font-size: 14px; line-height: 1.8; color: var(--dsw-alias-label-primary); max-width: 780px; }
 .vault-markdown h1, .vault-markdown h2, .vault-markdown h3,
