@@ -19,7 +19,12 @@ const home = mkdtempSync(join(tmpdir(), 'joyhouse-registry-qualification-'))
 const vault = join(home, 'vault')
 const env = { ...process.env }
 for (const key of Object.keys(env)) if (/^(JOYHOUSE|OPENAI|ANTHROPIC|DEEPSEEK)_/.test(key)) delete env[key]
-Object.assign(env, { DSH_HOME: home, JOYHOUSE_KNOWLEDGE_ROOT: vault, NPM_CONFIG_USERCONFIG: join(home, '.npmrc'), NPM_CONFIG_IGNORE_SCRIPTS: 'true' })
+Object.assign(env, {
+  DSH_HOME: home, JOYHOUSE_KNOWLEDGE_ROOT: vault,
+  NPM_CONFIG_USERCONFIG: join(home, '.npmrc'), NPM_CONFIG_IGNORE_SCRIPTS: 'true',
+  // A restored CI pnpm cache must not satisfy the first artifact download silently.
+  npm_config_store_dir: join(home, 'pnpm-store'), npm_config_cache_dir: join(home, 'pnpm-cache'),
+})
 writeFileSync(env.NPM_CONFIG_USERCONFIG, '')
 const report = { runtime: knowledgeRelease.compatibility.runtime, package: knowledgeRelease.name,
   version: knowledgeRelease.version, artifactSha256: knowledgeRelease.artifact.sha256,
