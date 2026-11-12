@@ -121,7 +121,7 @@ try {
   writeFileSync(fixturePath, fixture)
   const hash = createHash('sha256').update(fixture).digest('hex')
   await stop(web); children.delete(web)
-  await run(['plugin', '--profile', 'web', 'remove', knowledgeRelease.name])
+  await run(['plugin', '--profile', 'web', 'remove', knowledgeRelease.name, '--config.auto-install-peers=false'])
   assert.equal(existsSync(installedPath), false, 'uninstall must remove the profile package')
   assert.equal((await run(['--profile', 'web', '--dump-config'])).includes('joyhouse-knowledge'), false,
     'uninstall must remove the plugin from profile composition')
