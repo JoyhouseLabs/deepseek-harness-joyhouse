@@ -1,6 +1,6 @@
 # 自媒体创作者 · Creator Studio
 
-`@joyhouse/dsh-creator` 是 Joyhouse Life OS 的独立 TypeScript 插件，通过 Harness 的 Host、Client、bundle 和 `sidebar.footer.action` 接口装配。兼容当前锁定的 Harness `0.2.2-rc.1`，不修改上游源码。
+`@joyhouse/dsh-creator` 是 Joyhouse Life OS 的独立 TypeScript 插件，通过 Harness 的 Host、Client、bundle 和 `sidebar.footer.action` 接口装配。兼容当前锁定的 Harness `0.2.2-rc.2`，不修改上游源码。
 
 ## 使用
 

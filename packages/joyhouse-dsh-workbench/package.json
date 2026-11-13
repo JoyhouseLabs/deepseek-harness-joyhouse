@@ -1,6 +1,6 @@
 {
   "name": "@joyhouse/dsh-workbench",
-  "version": "0.4.5",
+  "version": "0.4.6",
   "private": true,
   "description": "JoyHouse Host, Client, and bundle contribution for DeepSeek Harness",
   "type": "module",
@@ -38,20 +38,20 @@
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "4.1.0",
-    "@deepseek-ai/dsh-client-locale": "0.2.2-rc.1",
-    "@deepseek-ai/dsh-client-ui-layout": "0.2.2-rc.1",
-    "@deepseek-ai/dsh-client-ui-settings": "0.2.2-rc.1",
-    "@deepseek-ai/dsh-client-ui-sidebar": "0.2.2-rc.1",
-    "@deepseek-ai/dsh-client-ui-slots": "0.2.2-rc.1",
+    "@deepseek-ai/dsh-client-locale": "0.2.2-rc.2",
+    "@deepseek-ai/dsh-client-ui-layout": "0.2.2-rc.2",
+    "@deepseek-ai/dsh-client-ui-settings": "0.2.2-rc.2",
+    "@deepseek-ai/dsh-client-ui-sidebar": "0.2.2-rc.2",
+    "@deepseek-ai/dsh-client-ui-slots": "0.2.2-rc.2",
     "react": "18.3.1",
-    "@deepseek-ai/dsh-client-ui-renderer": "0.2.2-rc.1",
+    "@deepseek-ai/dsh-client-ui-renderer": "0.2.2-rc.2",
     "react-dom": "18.3.1"
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "catalog:",
-    "@deepseek-ai/dsh-client-locale": "0.2.2-rc.1",
+    "@deepseek-ai/dsh-client-locale": "0.2.2-rc.2",
     "@deepseek-ai/dsh-client-ui-layout": "catalog:",
-    "@deepseek-ai/dsh-client-ui-settings": "0.2.2-rc.1",
+    "@deepseek-ai/dsh-client-ui-settings": "0.2.2-rc.2",
     "@deepseek-ai/dsh-client-ui-sidebar": "catalog:",
     "@deepseek-ai/dsh-client-ui-slots": "catalog:",
     "@types/react": "catalog:",
@@ -59,7 +59,7 @@
     "tsdown": "catalog:",
     "typescript": "catalog:",
     "@joyhouse/ui": "workspace:*",
-    "@deepseek-ai/dsh-client-ui-renderer": "0.2.2-rc.1",
+    "@deepseek-ai/dsh-client-ui-renderer": "0.2.2-rc.2",
     "react-dom": "18.3.1",
     "@types/react-dom": "^18.3.0"
   },
@@ -69,5 +69,8 @@
     "lib/client.js",
     "lib/types/**/*.d.ts",
     "README.md"
-  ]
+  ],
+  "engines": {
+    "dsh": "0.2.2-rc.2"
+  }
 }

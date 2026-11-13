@@ -45,6 +45,7 @@ assert.match(gitlink, new RegExp(`^160000 ${metadata.source.commit} 0\\t`))
 
 assert.equal(plugin.name, metadata.product.plugin)
 assert.equal(plugin.version, metadata.product.version)
+assert.equal(plugin.engines?.dsh, metadata.runtime.version)
 
 assert.equal(metadata.runtime.release.repository, 'https://github.com/JoyhouseLabs/joyhouse-harness-runtime')
 assert.equal(
@@ -95,6 +96,7 @@ for (const extension of metadata.product.extensions ?? []) {
   const packageJson = JSON.parse(await readFile(new URL(`${extension.path}/package.json`, rootUrl), 'utf8'))
   assert.equal(packageJson.name, extension.plugin)
   assert.equal(packageJson.version, extension.version)
+  assert.equal(packageJson.engines?.dsh, metadata.runtime.version, `${extension.plugin} engine must match its peers`)
   for (const [name, version] of Object.entries(packageJson.peerDependencies))
     if (name.startsWith('@deepseek-ai/dsh-')) assert.equal(version, metadata.runtime.version)
 }

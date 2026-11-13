@@ -3,27 +3,27 @@
   "repository": "https://github.com/deepseek-ai/deepseek-harness.git",
   "source": {
     "path": "upstream/deepseek-harness",
-    "commit": "66491b05e3f05ad35bcdd4f6cd7ed26041d9e3db",
-    "version": "0.2.2-rc.1"
+    "commit": "ddac96760b6edf8fa0fe17cbdcf0b512f4c12b2c",
+    "version": "0.2.2-rc.2"
   },
   "runtime": {
     "package": "@deepseek-ai/dsh",
-    "version": "0.2.2-rc.1",
+    "version": "0.2.2-rc.2",
     "release": {
       "repository": "https://github.com/JoyhouseLabs/joyhouse-harness-runtime",
-      "tag": "dsh-0.2.2-rc.1-430095507731",
-      "commit": "fc62f2288fc0599d8722febc905b91c47e12d403",
+      "tag": "dsh-0.2.2-rc.2-433547440331",
+      "commit": "df35064b4ae9187269f936052bc002b9805919dc",
       "assets": {
-        "deepseek-harness-pkg-linux.zip": "sha256:ea49045c8b6fe2aa41c1ea07e12a08d145d6b09e2c9bfd7e96cb2e6bfe581618",
-        "deepseek-harness-pkg-macos-arm64.zip": "sha256:479574074e31dded0c7d5a986e031c2e1fdb2de878194641aef159989b304e6b",
-        "deepseek-harness-pkg-macos-x64.zip": "sha256:5249c9ffc67bdadc235b172cc99f428ddc3ca1a094345645927b2657bb4ca947",
-        "deepseek-harness-pkg-windows.zip": "sha256:ed5fd80b70b2532391c98f6da7ad47cda4be58785b36f67ba3527b1b2c578e01"
+        "deepseek-harness-pkg-linux.zip": "sha256:dfeebde32ed3f7312dacd49bf5d05b1ad3872cc752cd4ba974a02bad17765eb9",
+        "deepseek-harness-pkg-macos-arm64.zip": "sha256:9846a3f8da64162de3e7952363dfd7553bab86bb5637d017bfcf7f4e7b5f6fa5",
+        "deepseek-harness-pkg-macos-x64.zip": "sha256:f638d62ffcbc2c23fa74795fec51f92cc4bf4f40db8dc3a6c9098a6f6d91bb00",
+        "deepseek-harness-pkg-windows.zip": "sha256:3cd689eaedaf2bf35b41c1fa893098269968a8f075fd35c337ef62eeaaccff28"
       }
     }
   },
   "product": {
     "plugin": "@joyhouse/dsh-workbench",
-    "version": "0.4.5",
+    "version": "0.4.6",
     "gateway": {
       "contractVersion": 1,
       "provider": "joyhouse",
@@ -50,12 +50,12 @@
     "extensions": [
       {
         "plugin": "@joyhouse/dsh-knowledge",
-        "version": "0.5.2",
+        "version": "0.5.3",
         "path": "packages/joyhouse-dsh-knowledge"
       },
       {
         "plugin": "@joyhouse/dsh-creator",
-        "version": "0.2.3",
+        "version": "0.2.4",
         "path": "packages/joyhouse-dsh-creator"
       }
     ]

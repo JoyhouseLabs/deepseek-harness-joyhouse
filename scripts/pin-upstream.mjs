@@ -106,6 +106,10 @@ const products = [
 ]
 let workspace = await readFile(new URL('pnpm-workspace.yaml', rootUrl), 'utf8')
 for (const product of products) {
+  // Published plugins must advertise the same runtime family as their peers.
+  if (product.manifest.dsh?.bundle || product.manifest.engines?.dsh) {
+    product.manifest.engines = { ...product.manifest.engines, dsh: runtime.version }
+  }
   for (const group of ['peerDependencies', 'devDependencies']) {
     for (const [name, version] of Object.entries(product.manifest[group] ?? {})) {
       if (!name.startsWith('@deepseek-ai/dsh-')) continue

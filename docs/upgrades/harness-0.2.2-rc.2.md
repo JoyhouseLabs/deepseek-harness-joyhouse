@@ -54,3 +54,31 @@
 
 回退整个产品组合（源码、锁文件、插件包、运行时清单、企业核心归档），不能只降级某个 npm 包。
 测试 homes 可丢弃；真实数据未用于测试。实际用户升级前保留各产品现有数据副本；如上游变更持久化格式，旧版本只打开升级前副本，不尝试读取新格式。
+
+## 接口审查记录
+
+- 语音 Remote 声明与 vendored 音频实现源码未变化；继续使用无参 catalog 及原有录音/取消流程。
+- sidebar.brand.mark/name、sidebar.footer.action 和 layout 契约保留；Slot 新增 hoc 类型，侧栏增加 scroller/panel icon 扩展。
+- 自有插件未调用已移除的 useAnchoredPosition/getAnchorRect、BundleInfo.updatable、旧 Office CLI 环境变量或旧账号 controller 导入。
+- pin 工具补齐 engines.dsh 与 peers 同步，防止构建通过但插件管理器仍按旧 runtime 拒绝安装。
+- 企业插件导出回执改为读取真实 package.version，避免升级后仍记录 0.1.0。
+- 本机 rc.2 CLI/FFI/PTY 通过；认证 Web smoke 因当前沙箱 `listen EPERM 127.0.0.1` 未完成，交由四平台 CI 继续验证，不计作本机通过。
+- rc.2 的 API Remotes 类型新增 MCP Manager 引用，开发依赖显式补齐该官方包；保留严格类型检查，不使用 skipLibCheck 掩盖缺失。
+- pnpm 初次解析复用了旧的隐式 peer；显式补齐开发 peer 集合，已核对两仓库锁中所有 dsh-* 只有 rc.2。
+- 按官方 window-drag-regions 指南，为自有账号浮层、笔记操作对话框和 More 菜单声明可见区域排除；不拦截键盘或替换原生菜单。
+
+### 首轮本地证据（正式 pin 切换前）
+
+- Life OS `pnpm typecheck` 全部通过；插件 build 全部通过。
+- `pnpm test`：75/76 通过；唯一失败是已安装 rc.2 market parser 与仍保留 rc.1 发行 pin 的过渡状态不一致，待真实发行清单切换后重跑。未放松该断言。
+- Work OS 插件 `pnpm check` 通过（Host 本地 CAS/幂等/凭据隔离 3 项）。
+- 企业 API `tests/test_gateway.py` 12 项通过；借用现有 joyhousebot 虚拟环境及其 SDK 源码，未新增真实数据库/Runtime 线上验证。
+
+### 已通过的 rc.2 检查
+
+- 自有运行包四平台 CI（43354744033）全部通过；固定候选发行 `dsh-0.2.2-rc.2-433547440331`，打包源码 `df35064b4ae9187269f936052bc002b9805919dc`。四平台原生/认证 Web smoke 均成功。
+- Life OS 完整 `pnpm check` 通过：源码/gitlink、资源及摘要、构建、类型、76 项 JS 与 16 项桌面测试。
+- 实际 rc.2 生成的语音 Remote 契约测试 1 项通过；本地 runtime 版本/锁/原生检查通过。
+- 本次内置版本：Workbench 0.4.6、资料中心 0.5.3、创作者 0.2.4、共享 UI 0.1.1、Work OS 插件 0.1.1；公共桌面核心目标 0.1.5。
+- 旧公开插件目录的 0.5.0 / rc.1 验收记录保持历史事实，本次不伪造其 rc.2 兼容声明，也不自动升级用户安装的社区插件。
+- Life OS 原生 Rust：204 项通过、0 失败；1 项需要专门云测试库的测试按既有标记忽略，没有对生产云库执行测试。修正了两处 rc.1 固定断言，新增 rc.1 在 rc.2 产品下必须拒绝的断言；原生业务逻辑未改变。

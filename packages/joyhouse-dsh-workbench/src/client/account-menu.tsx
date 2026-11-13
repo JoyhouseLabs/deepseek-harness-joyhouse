@@ -28,7 +28,7 @@ export function JoyhouseAccountMenu({wide,openSettings,t}:Props){
     <button ref={trigger} data-joyhouse-account-action aria-expanded={open} aria-haspopup="dialog" aria-label={t('accountMenu')} title={t('accountMenu')}
       style={{...row,width:wide?'100%':36,height:wide?42:36,margin:wide?'4px 0':'8px 0 10px',boxSizing:'border-box',borderInline:wide?'3px solid transparent':0,backgroundClip:'padding-box',padding:wide?'0 9px':0,gap:wide?6:0,lineHeight:'22px',justifyContent:wide?'flex-start':'center'}}
       onClick={()=>{setOpen(!open);if(!open)void run('status')}}><Icon kind={state.phase==='active'?'user':'more'}/>{wide&&<span style={{overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{state.phase==='active'?state.displayName:t('accountMore')}</span>}</button>
-    {open&&<div role="dialog" aria-label={t('accountMenu')} style={panel}>
+    {open&&<div data-window-drag-exclude role="dialog" aria-label={t('accountMenu')} style={panel}>
       <button data-joyhouse-account-action style={row} onClick={()=>{close();openSettings()}}><Icon kind="settings"/>{t('accountSettings')}</button>
       <button data-joyhouse-account-action style={row} disabled={busy} onClick={()=>void run('feedback')}><Icon kind="feedback"/>{t('accountFeedback')}</button>
       {state.phase==='active'?<>

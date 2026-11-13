@@ -691,7 +691,7 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
                 <>
                   <details ref={moreMenu} key={activePath} style={{ position: 'relative' }} onKeyDown={event => { if (event.key === 'Escape') { event.currentTarget.open = false; event.currentTarget.querySelector('summary')?.focus(); event.stopPropagation() } }}>
                     <summary className="library-more-trigger">{t('noteMore')} ···</summary>
-                    <div style={{ position: 'absolute', right: 0, top: '100%', zIndex: 5, display: 'grid', gap: 5, padding: 8, minWidth: 130, borderRadius: 8, border: '1px solid var(--dsw-alias-border-l2)', background: 'var(--dsw-alias-bg-base)' }}>
+                    <div data-window-drag-exclude style={{ position: 'absolute', right: 0, top: '100%', zIndex: 5, display: 'grid', gap: 5, padding: 8, minWidth: 130, borderRadius: 8, border: '1px solid var(--dsw-alias-border-l2)', background: 'var(--dsw-alias-bg-base)' }}>
                       <button type="button" disabled={busy} onClick={event => { event.currentTarget.closest('details')?.removeAttribute('open'); startNoteAction('rename') }} style={ACTION_BUTTON}>{t('knowledgeRename')}</button>
                       <button type="button" disabled={busy} onClick={event => { event.currentTarget.closest('details')?.removeAttribute('open'); startNoteAction('delete') }} style={{ ...ACTION_BUTTON, background: 'transparent', color: 'var(--dsw-alias-label-secondary)' }}>{t('knowledgeDelete')}</button>
                     </div>

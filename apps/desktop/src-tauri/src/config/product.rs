@@ -453,7 +453,7 @@ mod tests {
             assert_eq!(sha256(&artifact), plugin.sha256);
         }
         assert_eq!(manifest.profile.id, MANAGED_PROFILE_ID);
-        assert_eq!(manifest.runtime.version, "0.2.2-rc.1");
+        assert_eq!(manifest.runtime.version, "0.2.2-rc.2");
         assert_eq!(manifest.schema_version, 3);
         assert_eq!(manifest.gateway.provider, "joyhouse");
         assert_eq!(manifest.gateway.credential_ref, "JOYHOUSE_GATEWAY_TOKEN");
@@ -485,7 +485,8 @@ mod tests {
     #[test]
     fn runtime_version_must_match_exactly() {
         let manifest = load_manifest_from_dir(&source_product_dir()).unwrap();
-        assert!(validate_runtime_version(&manifest, Some("0.2.2-rc.1")).is_ok());
+        assert!(validate_runtime_version(&manifest, Some("0.2.2-rc.2")).is_ok());
+        assert!(validate_runtime_version(&manifest, Some("0.2.2-rc.1")).is_err());
         assert!(validate_runtime_version(&manifest, Some("0.1.1-rc.2")).is_err());
         assert!(validate_runtime_version(&manifest, None).is_err());
     }

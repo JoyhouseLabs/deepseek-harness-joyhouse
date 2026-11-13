@@ -36,7 +36,7 @@ export function NoteActionDialog({ action, busy, error, t, onSubmit, onCancel }:
   }, [])
   const label = t(action.kind === 'rename' ? 'knowledgeRename' : action.kind === 'delete' ? 'knowledgeDelete' : 'knowledgeNewNote')
   return <div style={{ position: 'absolute', inset: 0, zIndex: 1000, background: '#0004', display: 'grid', placeItems: 'center', padding: 20 }} onClick={event => { if (event.target === event.currentTarget && !busy) onCancel() }}>
-    <div ref={root} role="dialog" aria-modal="true" aria-labelledby={titleId} aria-busy={busy} onKeyDown={event => {
+    <div ref={root} data-window-drag-exclude role="dialog" aria-modal="true" aria-labelledby={titleId} aria-busy={busy} onKeyDown={event => {
       if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); if (!busy) onCancel() }
       if (event.key === 'Tab') {
         const controls = [...(root.current?.querySelectorAll<HTMLElement>('input:not(:disabled), select:not(:disabled), button:not(:disabled)') ?? [])]
