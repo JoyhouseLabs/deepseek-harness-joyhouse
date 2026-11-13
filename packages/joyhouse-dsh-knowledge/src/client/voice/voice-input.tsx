@@ -9,6 +9,7 @@ type Phase = 'idle' | 'requesting' | 'recording' | 'transcribing'
 export function VoiceInput(props: Props): React.JSX.Element | null {
   const { store, t } = props, api = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
   const [catalog, setCatalog] = useState<SpeechCatalog | null>(null), [phase, setPhase] = useState<Phase>('idle')
+  const [wave, setWave] = useState<number[]>(Array(48).fill(0)), [seconds, setSeconds] = useState(0)
   const [message, setMessage] = useState(''), [pending, setPending] = useState(''), [level, setLevel] = useState(0)
   const latest = useRef(props); latest.current = props
   const operation = useRef<Operation | null>(null)
@@ -19,14 +20,15 @@ export function VoiceInput(props: Props): React.JSX.Element | null {
   }
   useEffect(() => {
     if (!api) { setCatalog(null); return }
-    let live = true; let timer: ReturnType<typeof setTimeout>; const abort = new AbortController()
+    let live = true; let timer: ReturnType<typeof setTimeout>
+    setCatalog(null)
     const refresh = async () => {
-      try { const result = await api.catalog(abort.signal); if (live) { setCatalog(result.ok ? result.value : null); if (!result.ok) setMessage('voiceUnavailable') } }
+      try { const result = await api.catalog(); if (live) { setCatalog(result.ok ? result.value : null); setMessage(previous => !result.ok ? 'voiceUnavailable' : previous === 'voiceUnavailable' ? '' : previous) } }
       catch { if (live) { setCatalog(null); setMessage('voiceUnavailable') } }
       finally { if (live) timer = setTimeout(() => void refresh(), 5000) }
     }
     void refresh()
-    return () => { live = false; abort.abort(); clearTimeout(timer) }
+    return () => { live = false; clearTimeout(timer) }
   }, [api])
   useEffect(() => { cancel(); setPending(''); return cancel }, [api])
   useEffect(() => { if (props.disabled) cancel() }, [props.disabled])
@@ -39,7 +41,14 @@ export function VoiceInput(props: Props): React.JSX.Element | null {
   }, [phase])
   useEffect(() => {
     if (phase !== 'recording') return
-    const timer = setInterval(() => setLevel(Math.min(1, (operation.current?.capture.amplitude() ?? 0) * 5)), 80)
+    const started = Date.now()
+    setWave(Array(48).fill(0)); setSeconds(0)
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    const timer = setInterval(() => {
+      const volume = Math.min(1, (operation.current?.capture.amplitude() ?? 0) * 5)
+      setLevel(volume); setSeconds(Math.floor((Date.now() - started) / 1000))
+      setWave(previous => reduced ? Array(48).fill(volume) : [...previous.slice(1), volume])
+    }, 80)
     return () => clearInterval(timer)
   }, [phase])
   const insert = (text: string, start: number, end: number) => {
@@ -87,11 +96,22 @@ export function VoiceInput(props: Props): React.JSX.Element | null {
     <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
       {phase === 'idle' ? <button type="button" style={BUTTON} disabled={props.disabled || !!pending || !catalog} onMouseDown={e => e.preventDefault()} onClick={() => void start()}>
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0014 0v-2M12 19v3m-4 0h8"/></svg>{t('voiceInput')}
-      </button> : <>
-        <span role="status">{t(phase === 'requesting' ? 'voiceRequesting' : phase === 'recording' ? 'voiceRecording' : 'voiceTranscribing')}</span>
-        {phase === 'recording' && <><meter aria-label={t('voiceLevel')} min={0} max={1} value={level} style={{ width: 70 }}/><button type="button" style={BUTTON} onClick={() => void finish()}>{t('voiceStop')}</button></>}
-        <button type="button" style={BUTTON} onClick={() => { cancel(); setMessage('voiceCancelled') }}>{t('voiceCancel')}</button>
-      </>}
+      </button> : <div style={{ width: '100%' }}>
+        <div role="status" style={{ fontSize: 12, color: 'var(--dsw-alias-label-secondary)', marginBottom: 5 }}>{t(phase === 'requesting' ? 'voiceRequesting' : phase === 'recording' ? 'voiceRecording' : 'voiceTranscribing')}{phase === 'recording' && ` · ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`}</div>
+        <div data-voice-recording-bar style={{ display: 'flex', gap: 12, alignItems: 'center', padding: '6px 8px', borderRadius: 24, background: 'var(--dsw-alias-bg-module-platform)' }}>
+          <button type="button" aria-label={t('voiceCancel')} title={t('voiceCancel')} style={ROUND_BUTTON} onClick={() => { cancel(); setMessage('voiceCancelled') }}>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg>
+          </button>
+          {phase === 'recording' ? <>
+            <div role="meter" aria-label={t('voiceLevel')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(level * 100)} style={{ flex: 1, minWidth: 0, height: 32, color: 'var(--dsw-alias-label-secondary)' }}>
+              <svg viewBox="0 0 288 32" width="100%" height="32" preserveAspectRatio="none" aria-hidden="true">
+                {wave.map((volume, index) => { const height = 3 + volume * 29; return <rect key={index} x={index * 6 + 1} y={(32 - height) / 2} width="2" height={height} rx="1" fill="currentColor" opacity={0.3 + index / 70}/> })}
+              </svg>
+            </div>
+            <button type="button" aria-label={t('voiceStop')} title={t('voiceStop')} style={ROUND_BUTTON} onClick={() => void finish()}><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor"/></svg></button>
+          </> : <span style={{ flex: 1 }} aria-hidden="true">{t(phase === 'requesting' ? 'voiceRequesting' : 'voiceTranscribing')}</span>}
+        </div>
+      </div>}
       {provider && <small style={{ color: 'var(--dsw-alias-label-secondary)' }}>{provider.name} · {t(provider.location === 'cloud' ? 'voiceCloud' : 'voiceLocal')}</small>}
     </div>
     {message && <div role="status" aria-live="polite" style={{ marginTop: 5, fontSize: 12, color: 'var(--dsw-alias-label-secondary)' }}>{t(message)}</div>}
@@ -101,3 +121,5 @@ export function VoiceInput(props: Props): React.JSX.Element | null {
   </div>
 }
 const BUTTON: React.CSSProperties = { display: 'inline-flex', gap: 5, alignItems: 'center', padding: '6px 9px', borderRadius: 8, border: '1px solid var(--dsw-alias-border-l2)', background: 'var(--dsw-alias-bg-module-platform)', color: 'var(--dsw-alias-label-primary)', font: 'inherit', cursor: 'pointer' }
+
+const ROUND_BUTTON: React.CSSProperties = { ...BUTTON, width: 36, height: 36, flexShrink: 0, padding: 0, justifyContent: 'center', border: 'none', borderRadius: '50%', background: 'var(--dsw-alias-bg-base)' }

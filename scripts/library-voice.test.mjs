@@ -14,7 +14,7 @@ test('speech is optional and follows real Cordis namespace mount/disposal withou
   assert.equal(store.getSnapshot(), null)
   const calls = []
   const api = {
-    async catalog(signal) { calls.push(['catalog', signal]); return { ok: true, value: 'catalog' } },
+    async catalog(...args) { assert.equal(args.length, 0, 'official catalog has no cancellation parameter'); calls.push(['catalog']); return { ok: true, value: 'catalog' } },
     async transcribe(request, signal) { calls.push(['transcribe', request, signal]); return { ok: true, value: { text: 'hello' } } },
   }
   const speech = ctx.plugin({ apply: scope => scope.provide('remote.speech', api) })
@@ -22,9 +22,9 @@ test('speech is optional and follows real Cordis namespace mount/disposal withou
   await new Promise(resolve => setTimeout(resolve, 0))
   assert.ok(store.getSnapshot())
   const signal = new AbortController().signal, request = { audioBase64: 'data', providerId: 'test', language: 'auto' }
-  assert.deepEqual(await store.getSnapshot().catalog(signal), { ok: true, value: 'catalog' })
+  assert.deepEqual(await store.getSnapshot().catalog(), { ok: true, value: 'catalog' })
   assert.deepEqual(await store.getSnapshot().transcribe(request, signal), { ok: true, value: { text: 'hello' } })
-  assert.deepEqual(calls, [['catalog', signal], ['transcribe', request, signal]])
+  assert.deepEqual(calls, [['catalog'], ['transcribe', request, signal]])
   await speech.dispose()
   assert.equal(store.getSnapshot(), null)
 })

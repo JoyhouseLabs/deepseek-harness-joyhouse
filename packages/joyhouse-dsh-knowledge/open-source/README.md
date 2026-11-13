@@ -59,6 +59,6 @@ DSH_CLI=/absolute/path/to/@deepseek-ai/dsh/lib/bin.js pnpm test:official
 
 See [compatibility evidence](docs/compatibility.md), [contributing](CONTRIBUTING.md) and [security](SECURITY.md). JoyhouseLabs maintains this community plugin; it is not an official DeepSeek product. See [third-party notices](THIRD_PARTY_NOTICES.md) for bundled-library attribution.
 
-## Optional dictation (source version 0.5.1)
+## Optional dictation (source version 0.5.2)
 
-With the official voice-input plugin enabled and configured, the editor shows **Voice input**. Record, then stop to transcribe into the original cursor/selection. It reuses the official microphone, language and provider settings; no separate model setup or automatic installation. If the note changes during recognition, review and insert the pending text manually. Leaving the editor cancels capture and ignores late results. Audio goes to the selected speech provider (local or cloud), not into note attachments. Automated device/lifecycle tests do not constitute physical-microphone or real-model acceptance.
+With the official voice-input plugin enabled and configured, the editor shows **Voice input**. A live microphone waveform and timer appear while recording. Record, then stop to transcribe into the original cursor/selection. It reuses the official microphone, language and provider settings; no separate model setup or automatic installation. If the note changes during recognition, review and insert the pending text manually. Leaving the editor cancels capture and ignores late results. Audio goes to the selected speech provider (local or cloud), not into note attachments. Automated device/lifecycle tests do not constitute physical-microphone or real-model acceptance.

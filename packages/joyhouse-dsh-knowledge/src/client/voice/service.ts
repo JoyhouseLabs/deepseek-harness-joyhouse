@@ -10,7 +10,7 @@ export interface SpeechCatalog {
 }
 type Result<T> = { ok: true; value: T } | { ok: false; error: { message: string } }
 export interface SpeechService {
-  catalog: (signal?: AbortSignal) => Promise<Result<SpeechCatalog>>
+  catalog: () => Promise<Result<SpeechCatalog>>
   transcribe: (request: { audioBase64: string; providerId: string; language: string }, signal: AbortSignal) => Promise<Result<{ text: string }>>
 }
 export function createSpeechStore() {
@@ -27,7 +27,7 @@ export function connectSpeech(ctx: Context, store: SpeechStore): void {
   ctx.inject(['remote.speech'], scope => {
     scope.effect(() => {
       const api = (scope.get('remote') as unknown as { speech: SpeechService }).speech
-      store.set({ catalog: signal => api.catalog(signal), transcribe: (request, signal) => api.transcribe(request, signal) })
+      store.set({ catalog: () => api.catalog(), transcribe: (request, signal) => api.transcribe(request, signal) })
       return () => { store.set(null) }
     })
   })

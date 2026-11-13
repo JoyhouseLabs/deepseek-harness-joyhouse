@@ -42,9 +42,9 @@
   "plugins": [
     {
       "package": "@joyhouse/dsh-knowledge",
-      "version": "0.5.1",
-      "artifact": "joyhouse-dsh-knowledge-0.5.1.tgz",
-      "sha256": "56bbd1a492651721ef8aef284988b13a1baeab7be399a2ad6e8ca123add2bdf3"
+      "version": "0.5.2",
+      "artifact": "joyhouse-dsh-knowledge-0.5.2.tgz",
+      "sha256": "ca798511253dd164299e23bf9bbeeeccc243ef3dab62c56d8d8f239b304df050"
     },
     {
       "package": "@joyhouse/dsh-creator",
