@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto'
 const root = resolve(import.meta.dirname, '..')
 const destination = process.argv[2]
 if (!destination) throw Error('Usage: node scripts/export-desktop-core.mjs <output-directory>')
-const out = resolve(destination), version = '0.1.3'
+const out = resolve(destination), version = '0.1.4'
 const tracked = execFileSync('git', ['ls-files','-z'], {cwd:root,encoding:'utf8'}).split('\0').filter(Boolean)
 const allowed = p => ['package.json','pnpm-workspace.yaml','pnpm-lock.yaml','desktop.product.json','upstream.json','integration/profile.manifest.json'].includes(p)
  || ['apps/desktop/','packages/joyhouse-ui/','packages/joyhouse-dsh-workbench/'].some(prefix=>p.startsWith(prefix))

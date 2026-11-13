@@ -99,6 +99,16 @@ test('standalone packaged library formats selections, saves and retains editor a
 
   const editor = document.querySelector('textarea[aria-label="knowledgeEditor"]')
   assert.equal(editor.value, '正文')
+  // Standard edit commands must reach the browser/native responder unchanged.
+  for (const modifier of ['ctrlKey', 'metaKey']) for (const key of ['c', 'v', 'x', 'a', 'z']) {
+    const event = new window.KeyboardEvent('keydown', { key, [modifier]: true, bubbles: true, cancelable: true })
+    await act(async () => editor.dispatchEvent(event))
+    assert.equal(event.defaultPrevented, false, `${modifier}+${key} retains native behavior`)
+  }
+  const textPaste = new window.Event('paste', { bubbles: true, cancelable: true })
+  Object.defineProperty(textPaste, 'clipboardData', { value: { items: [], files: [], getData: () => '粘贴文字' } })
+  await act(async () => editor.dispatchEvent(textPaste))
+  assert.equal(textPaste.defaultPrevented, false, 'text paste is not consumed by the image handler')
   editor.setSelectionRange(0, 2)
   await act(async () => button('editorBold').click())
   assert.equal(editor.value, '**正文**')

@@ -170,6 +170,24 @@ pub fn install_macos_menu(app: &tauri::AppHandle<Wry>) -> tauri::Result<()> {
         &[&hide, &hide_others, &show_all, &quit_separator, &quit],
     )?;
 
+    // Keep Cocoa's responder-chain actions: without these native edit items,
+    // replacing the default menu disables standard editing shortcuts in WKWebView.
+    // Do not implement clipboard reads or JS execCommand as a replacement.
+    let undo = PredefinedMenuItem::undo(app, Some(&crate::config::i18n::t("menu.undo")))?;
+    let redo = PredefinedMenuItem::redo(app, Some(&crate::config::i18n::t("menu.redo")))?;
+    let edit_separator = PredefinedMenuItem::separator(app)?;
+    let cut = PredefinedMenuItem::cut(app, Some(&crate::config::i18n::t("menu.cut")))?;
+    let copy = PredefinedMenuItem::copy(app, Some(&crate::config::i18n::t("menu.copy")))?;
+    let paste = PredefinedMenuItem::paste(app, Some(&crate::config::i18n::t("menu.paste")))?;
+    let select_all = PredefinedMenuItem::select_all(app, Some(&crate::config::i18n::t("menu.select_all")))?;
+    let edit_menu = Submenu::with_id_and_items(
+        app,
+        "desktop-edit-menu",
+        crate::config::i18n::t("menu.edit"),
+        true,
+        &[&undo, &redo, &edit_separator, &cut, &copy, &paste, &select_all],
+    )?;
+
     let run_logs = MenuItem::with_id(
         app,
         "desktop-copy-run-logs",
@@ -202,7 +220,7 @@ pub fn install_macos_menu(app: &tauri::AppHandle<Wry>) -> tauri::Result<()> {
 
     let menu = Menu::with_items(
         app,
-        &[&system_application_menu, &application_menu, &help_menu],
+        &[&system_application_menu, &application_menu, &edit_menu, &help_menu],
     )?;
     let _ = app.set_menu(menu)?;
     *MACOS_FULLSCREEN_MENU_ITEM

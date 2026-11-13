@@ -54,6 +54,8 @@ Active checkout: `/Users/joyhouse/workspace/train-child/joyhouse-desktop`. The u
 
 ## Harness UI boundaries and upgrade expectations (2026-11-09)
 
+- macOS custom menus must retain native `PredefinedMenuItem` undo/redo/cut/copy/paste/select-all in an Edit submenu. Cocoa/WKWebView edit shortcuts depend on these responder-chain actions; do not replace them with JS clipboard interception. Use Command on macOS and Control on Windows/Linux; leave native input defaults and image-paste events intact. Export shared shell fixes to Work OS through a new pinned desktop-core archive.
+
 - Preserve the native Harness chat, sessions, workspace, model settings, tool approvals and plugin management. Add JoyHouse features through documented plugin slots and services; do not copy or rewrite the upstream Web UI to add product features.
 - Brand customization uses `sidebar.brand.mark` and `sidebar.brand.name`; product navigation uses `sidebar.footer.action`; hosted-model settings use `settings.section`. Workbench and personal-library screens remain independently owned product plugin UI under `packages/`.
 - The sidebar footer's vertical arrangement is a deliberate CSS override of the documented slot outlet. Keep such overrides narrow and identifiable, and check them when upstream layout changes. Do not expand them into broad global restyling or brittle internal DOM manipulation.
