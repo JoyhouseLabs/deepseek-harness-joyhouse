@@ -139,6 +139,7 @@ const libraryExports = libraryRegistration.factory(id => {
 })
 const librarySlots = []
 libraryExports.apply({
+  inject: names => assert.deepEqual(names, ['remote.speech']),
   get: name => name === 'connection' ? { rpc: { call: async () => ({ ok: true, value: { desktopBridge: false } }) } } : undefined,
   layout: { selectPanel, panelInfo: { getSnapshot: () => ({ activePanelId }), subscribe: listener => { panelListeners.add(listener); return () => panelListeners.delete(listener) } } },
   effect: install => install(),

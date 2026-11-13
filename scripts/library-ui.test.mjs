@@ -50,6 +50,7 @@ test('standalone packaged library formats selections, saves and retains editor a
     return Response.json({ type: 'server-response', rpcId: envelope.rpcId, result: { ok: true, value: method === 'capabilities' ? { desktopBridge: false } : vault.call(method, params) } })
   })
   plugin.apply({
+    inject: (names) => assert.deepEqual(names, ['remote.speech']),
     locale: { register: () => () => {}, bind: () => key => key },
     get: name => {
       assert.equal(name, 'connection', 'no workbench or desktop service needed')
@@ -275,5 +276,115 @@ test('standalone packaged library formats selections, saves and retains editor a
   assert.match(englishContent, /#journal/)
   assert.doesNotMatch(englishContent, /[\u4e00-\u9fff]/)
   assert.equal(vault.read('notes/模板草稿.md').content, '我的未保存草稿与图片链接 [[notes/示例.md]]')
+
+  // Exercise the shipped speech UI with browser audio devices and the optional official API.
+  // No microphone, external model, or user vault is touched by this test.
+  const globals = values => { for (const [key, value] of Object.entries(values)) {
+    if (!previous.has(key)) previous.set(key, Object.getOwnPropertyDescriptor(globalThis, key))
+    Object.defineProperty(globalThis, key, { configurable: true, writable: true, value })
+  } }
+  let permission = null, acquisitions = 0, released = 0, contextsClosed = 0, lastConstraints
+  const stream = () => { const track = new EventTarget(); track.stop = () => { released++ }; return { getTracks: () => [track] } }
+  class Recorder {
+    state = 'inactive'; mimeType = 'audio/webm'
+    start() { this.state = 'recording' }
+    stop() { this.state = 'inactive'; this.ondataavailable?.({ data: new Blob(['audio']) }); this.onstop?.() }
+  }
+  class Audio {
+    state = 'running'
+    createAnalyser() { return { fftSize: 256, getFloatTimeDomainData: samples => samples.fill(0.1) } }
+    createMediaStreamSource() { return { connect() {} } }
+    async decodeAudioData() { return { duration: 1 } }
+    async close() { this.state = 'closed'; contextsClosed++ }
+  }
+  class Offline {
+    destination = {}
+    createBufferSource() { return { connect() {}, start() {} } }
+    async startRendering() { return { getChannelData: () => new Float32Array(16000) } }
+  }
+  globals({ navigator: { mediaDevices: { getUserMedia: async constraints => {
+    acquisitions++; lastConstraints = constraints; return permission ? await permission() : stream()
+  } } }, MediaRecorder: Recorder, AudioContext: Audio, OfflineAudioContext: Offline, localStorage: window.localStorage })
+  localStorage.setItem('dsh.voice-input.microphone', JSON.stringify({ id: 'preferred-mic', label: 'Preferred' }))
+  const speech = overlay.options.inject().speech
+  assert.equal(button(en.voiceInput), undefined, 'optional speech absence leaves the normal library functional')
+  const catalog = { selection: { providerId: 'test-speech', language: 'auto' }, providers: [{ id: 'test-speech', name: 'Test speech', location: 'host-local', preparation: { phase: 'ready' } }], maxAudioBytes: 320044, maxDurationSeconds: 10 }
+  let respond = async () => ({ ok: true, value: { text: '语音文字' } }), requests = 0
+  const api = { catalog: async () => ({ ok: true, value: catalog }), transcribe: async (request, signal) => {
+    requests++; assert.equal(request.providerId, 'test-speech'); assert.equal(request.language, 'auto')
+    const wave = Buffer.from(request.audioBase64, 'base64')
+    assert.equal(wave.toString('ascii', 0, 4), 'RIFF'); assert.equal(wave.readUInt32LE(24), 16000)
+    assert.equal(wave.readUInt16LE(22), 1)
+    return await respond(signal)
+  } }
+  await act(async () => speech.set(api))
+  const voiceEditor = document.querySelector(`textarea[aria-label="${en.knowledgeEditor}"]`)
+  await change(voiceEditor, '前替换后'); voiceEditor.setSelectionRange(1, 3)
+  await act(async () => button(en.voiceInput).click())
+  assert.equal(lastConstraints.audio.deviceId.exact, 'preferred-mic')
+  assert.ok(button(en.voiceStop)); assert.equal(voiceEditor.value, '前替换后')
+  await act(async () => button(en.voiceStop).click())
+  assert.equal(voiceEditor.value, '前语音文字后'); assert.equal(requests, 1)
+  assert.ok(released > 0 && contextsClosed > 0, 'capture resources released before returning to editor')
+
+  const deferred = () => Promise.withResolvers()
+  let response = deferred(), signal
+  respond = async abort => { signal = abort; return await response.promise }
+  await act(async () => button(en.voiceInput).click())
+  await act(async () => button(en.voiceStop).click())
+  await change(voiceEditor, '我继续编辑的内容')
+  await act(async () => response.resolve({ ok: true, value: { text: '待插入的语音' } }))
+  assert.equal(voiceEditor.value, '我继续编辑的内容')
+  assert.equal(document.querySelector(`textarea[aria-label="${en.voiceTranscript}"]`).value, '待插入的语音')
+  voiceEditor.setSelectionRange(1, 1)
+  await act(async () => button(en.voiceInsert).click())
+  assert.equal(voiceEditor.value, '我待插入的语音继续编辑的内容')
+
+  response = deferred()
+  await act(async () => button(en.voiceInput).click())
+  await act(async () => button(en.voiceStop).click())
+  await act(async () => selectPanel('another-plugin'))
+  assert.equal(signal.aborted, true)
+  const before = voiceEditor.value
+  await act(async () => response.resolve({ ok: true, value: { text: '不得写入' } }))
+  assert.equal(voiceEditor.value, before, 'late transcription cannot write into a hidden note')
+  await act(async () => navigation.open('knowledge'))
+
+  permission = async () => { throw new DOMException('denied', 'NotAllowedError') }
+  await act(async () => button(en.voiceInput).click())
+  assert.ok(document.body.textContent.includes(en.voicePermission))
+  assert.equal(voiceEditor.value, before)
+  const grant = deferred(); permission = () => grant.promise
+  await act(async () => button(en.voiceInput).click())
+  assert.ok(button(en.voiceCancel))
+  await act(async () => button(en.voiceCancel).click())
+  const stopsBefore = released
+  await act(async () => grant.resolve(stream()))
+  assert.ok(released > stopsBefore, 'cancelled late permission grants release their microphone')
+  assert.equal(button(en.voiceStop), undefined)
+  permission = null
+  response = deferred()
+  await act(async () => button(en.voiceInput).click())
+  await act(async () => button(en.voiceStop).click())
+  const otherNote = [...document.querySelectorAll('button')].find(b => b.textContent.includes('完整日志'))
+  await act(async () => otherNote.click())
+  assert.equal(signal.aborted, true)
+  await act(async () => button(en.knowledgeEdit).click())
+  const otherEditor = document.querySelector(`textarea[aria-label="${en.knowledgeEditor}"]`), otherBefore = otherEditor.value
+  await act(async () => response.resolve({ ok: true, value: { text: '错误笔记' } }))
+  assert.equal(otherEditor.value, otherBefore, 'late recognition cannot cross note boundaries')
+  await act(async () => speech.set({ ...api, catalog: async () => ({ ok: true, value: { ...catalog, providers: [{ ...catalog.providers[0], preparation: { phase: 'missing' } }] } }) }))
+  const acquisitionsBefore = acquisitions
+  await act(async () => button(en.voiceInput).click())
+  assert.equal(acquisitions, acquisitionsBefore, 'unprepared providers never open the microphone')
+  assert.ok(document.body.textContent.includes(en.voiceNotReady))
+  await act(async () => speech.set(api))
+  await act(async () => button(en.voiceInput).click())
+  const releasesBefore = released
+  await act(async () => speech.set(null))
+  assert.ok(released > releasesBefore, 'disabling speech during recording releases capture')
+  assert.equal(button(en.voiceInput), undefined)
+  assert.equal(otherEditor.value, otherBefore)
+  assert.ok(acquisitions >= 6)
 
 })

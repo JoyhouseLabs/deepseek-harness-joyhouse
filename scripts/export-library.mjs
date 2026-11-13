@@ -49,7 +49,7 @@ for(const [name,entry]of Object.entries(imports.devDependencies))visit(name,entr
 const sorted=o=>Object.fromEntries(Object.entries(o).sort(([a],[b])=>a.localeCompare(b)));
 await writeFile(join(target, 'pnpm-lock.yaml'), yaml.stringify({lockfileVersion:'9.0',settings:lock.settings,importers:{'.':imports},packages:sorted(packages),snapshots:sorted(snapshots)},{lineWidth:0}))
 await mkdir(join(target, 'tests/fixtures'), { recursive: true })
-for (const name of ['library-host', 'library-ui', 'library-editor', 'library-metadata', 'library-locale', 'clipboard', 'library']) {
+for (const name of ['library-host', 'library-ui', 'library-editor', 'library-voice', 'library-metadata', 'library-locale', 'clipboard', 'library']) {
   let content = await readFile(join(root, `scripts/${name}.test.mjs`), 'utf8')
   content = content.replaceAll('../packages/joyhouse-dsh-knowledge/', '../')
   if (name === 'library') {

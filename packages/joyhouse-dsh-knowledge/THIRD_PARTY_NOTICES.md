@@ -6,4 +6,4 @@ The distributed JavaScript bundles include the following third-party libraries. 
 - marked 15.0.12 — MIT.
 - yaml 2.9.0 — ISC.
 
-DeepSeek Harness and React are external host/peer dependencies, not redistributed inside the plugin bundle. The plugin is independently developed by JoyhouseLabs and is not an official DeepSeek product.
+DeepSeek Harness services and React are external host/peer dependencies. The browser audio capture/WAV encoding utility from DeepSeek Harness commit 66491b05e3f05ad35bcdd4f6cd7ed26041d9e3db (packages/experimental/client-ui-voice-input/src/client/audio.ts) is included under MIT; see licenses/deepseek-harness-MIT.txt. The plugin is independently developed by JoyhouseLabs and is not an official DeepSeek product.

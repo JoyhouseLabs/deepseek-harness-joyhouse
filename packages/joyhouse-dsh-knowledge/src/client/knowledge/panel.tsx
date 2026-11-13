@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { useNavigation, type Navigation } from '../navigation.ts'
 import type { KnowledgeKey } from '../locales.ts'
+import type { SpeechStore } from '../voice/service.ts'
 import { KnowledgeWorkspace } from './knowledge-workspace.tsx'
 
 export function createLibraryDock() {
@@ -19,7 +20,7 @@ export function LibraryMount({ dock }: { dock: Dock }): React.JSX.Element {
 }
 
 /** The keyed native main may unmount; a persistent portal preserves draft and cursor state. */
-export function LibraryPanel({ navigation, dock, t: translate }: { navigation: Navigation; dock: Dock; t: (key: KnowledgeKey) => string }): React.JSX.Element {
+export function LibraryPanel({ navigation, dock, speech, t: translate }: { navigation: Navigation; dock: Dock; speech?: SpeechStore; t: (key: KnowledgeKey) => string }): React.JSX.Element {
   const t = translate as (key: string) => string
   const state = useNavigation(navigation)
   const target = useSyncExternalStore(dock.subscribe, dock.getSnapshot, dock.getSnapshot)
@@ -61,7 +62,7 @@ export function LibraryPanel({ navigation, dock, t: translate }: { navigation: N
         if (state.focused) navigation.toggleFocus(); else navigation.chat()
       }
     }}>
-    <KnowledgeWorkspace t={t} open={state.visited.includes('knowledge')} controls={controls} onClose={() => navigation.chat()} />
+    <KnowledgeWorkspace speech={state.active && target ? speech : undefined} t={t} open={state.visited.includes('knowledge')} controls={controls} onClose={() => navigation.chat()} />
   </section>, surface)}</>
 }
 const BUTTON: React.CSSProperties = { border: '1px solid var(--dsw-alias-border-l2)', borderRadius: 8, padding: '5px 10px', background: 'var(--dsw-alias-bg-module-platform)', color: 'var(--dsw-alias-label-primary)', font: 'inherit', fontSize: 12, cursor: 'pointer', whiteSpace: 'nowrap' }

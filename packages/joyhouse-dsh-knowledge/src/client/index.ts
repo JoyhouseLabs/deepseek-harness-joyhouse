@@ -10,6 +10,7 @@ import type { ConnectionHandle } from '@deepseek-ai/dsh-client-connection/client
 import { configureVaultConnection } from './vault-bridge.ts'
 import { createLibraryDock, LibraryMount, LibraryPanel } from './knowledge/panel.tsx'
 import { JoyHouseKnowledgeAction } from './knowledge/knowledge-action.tsx'
+import { createSpeechStore, connectSpeech } from './voice/service.ts'
 import { en, zh, type KnowledgeKey } from './locales.ts'
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
@@ -22,6 +23,8 @@ export function apply(ctx: ClientContext): void {
   ctx.effect(() => configureVaultConnection((ctx.get('connection') as ConnectionHandle).rpc), 'knowledge: owner RPC')
   const panelId = 'joyhouse-library' as MainPanelId
   const dock = createLibraryDock()
+  const speech = createSpeechStore()
+  connectSpeech(ctx, speech)
   const navigation = createNavigation(active => {
     if (active) ctx.layout.selectPanel(panelId)
     else if (ctx.layout.panelInfo.getSnapshot().activePanelId === panelId) ctx.layout.selectPanel(null)
@@ -35,7 +38,7 @@ export function apply(ctx: ClientContext): void {
     inject: () => ({ navigation }),
   }, JoyHouseKnowledgeAction))
   ctx.slots.inject('shell.overlay', () => ctx.slots.register({
-    name: 'shell.overlay', locale: 'joyhouse.knowledge', id: 'joyhouse-library', inject: () => ({ navigation, dock }),
+    name: 'shell.overlay', locale: 'joyhouse.knowledge', id: 'joyhouse-library', inject: () => ({ navigation, dock, speech }),
   }, LibraryPanel))
 }
 export { KNOWLEDGE_OPEN_EVENT } from './knowledge/knowledge-action.tsx'

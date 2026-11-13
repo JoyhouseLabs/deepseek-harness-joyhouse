@@ -30,9 +30,12 @@ import { EditorToolbar, applyEditorCommand } from './editor-toolbar.tsx'
 import { FileTree, SearchResults, buildTree } from './file-tree.tsx'
 import { MarkdownView, dirOf, parseOutline } from './markdown.tsx'
 
+import type { SpeechStore } from '../voice/service.ts'
+
 type Phase = 'loading' | 'setup' | 'ready' | 'error'
 
 export interface KnowledgeWorkspaceProps {
+  speech?: SpeechStore | undefined
   t: (key: string) => string
   open: boolean
   controls: ReactNode
@@ -703,7 +706,7 @@ export function KnowledgeWorkspace(props: KnowledgeWorkspaceProps): React.JSX.El
                 {saving ? t('knowledgeSaving') : dirty ? t('knowledgeDirty') : file !== null ? t('knowledgeSaved') : ''}
               </span>
             </div>
-            {file !== null && mode === 'edit' && <EditorToolbar key={activePath} editor={editor} content={draft} disabled={busy} t={t}
+            {file !== null && mode === 'edit' && <EditorToolbar speech={props.speech} key={activePath} editor={editor} content={draft} disabled={busy} t={t}
               onChange={content => { draftRef.current.draft = content; setDraft(content) }} onImage={() => {
                 const current = editor.current
                 if (current) uploadSelection.current = { path: activePath, draft, selection: { start: current.selectionStart, end: current.selectionEnd } }

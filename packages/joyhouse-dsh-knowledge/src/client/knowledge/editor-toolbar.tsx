@@ -1,8 +1,11 @@
+import { VoiceInput } from '../voice/voice-input.tsx'
+import type { SpeechStore } from '../voice/service.ts'
 import { useState } from 'react'
 import type { CSSProperties, RefObject } from 'react'
 import { editMarkdown, type EditorCommand, type EditSelection } from './editor-commands.ts'
 
 export interface EditorToolbarProps {
+  speech?: SpeechStore | undefined
   editor: RefObject<HTMLTextAreaElement>
   content: string
   disabled: boolean
@@ -41,6 +44,7 @@ export function EditorToolbar(props: EditorToolbarProps): React.JSX.Element {
       }}>{t('editorLink')}</button>
       <button type="button" style={BUTTON} disabled={props.disabled} onMouseDown={event => event.preventDefault()} onClick={props.onImage}>{t('knowledgeUpload')}</button>
     </div>
+    {props.speech && <VoiceInput store={props.speech} editor={props.editor} content={props.content} disabled={props.disabled} t={t} onChange={props.onChange} />}
     {link && <form onSubmit={event => {
       event.preventDefault()
       try { applyEditorCommand(props, 'link', link, url); setLink(null) }
