@@ -48,7 +48,7 @@
 
 ## 验收状态
 
-进行中。源基线已保留；尚未宣称 rc.2 产品升级、真实 UI 验收或候选运行包发布完成。
+已完成两版源码、依赖及运行时升级和下列自动化/隔离运行验收。官方 rc.2 仍为预发布；真实桌面视觉/麦克风/剪贴板操作、真实模型调用及签名桌面安装包未验收。现有运行中的客户端需退出后重新启动。
 
 ## 回退
 
@@ -67,18 +67,33 @@
 - pnpm 初次解析复用了旧的隐式 peer；显式补齐开发 peer 集合，已核对两仓库锁中所有 dsh-* 只有 rc.2。
 - 按官方 window-drag-regions 指南，为自有账号浮层、笔记操作对话框和 More 菜单声明可见区域排除；不拦截键盘或替换原生菜单。
 
-### 首轮本地证据（正式 pin 切换前）
-
-- Life OS `pnpm typecheck` 全部通过；插件 build 全部通过。
-- `pnpm test`：75/76 通过；唯一失败是已安装 rc.2 market parser 与仍保留 rc.1 发行 pin 的过渡状态不一致，待真实发行清单切换后重跑。未放松该断言。
-- Work OS 插件 `pnpm check` 通过（Host 本地 CAS/幂等/凭据隔离 3 项）。
-- 企业 API `tests/test_gateway.py` 12 项通过；借用现有 joyhousebot 虚拟环境及其 SDK 源码，未新增真实数据库/Runtime 线上验证。
-
 ### 已通过的 rc.2 检查
 
 - 自有运行包四平台 CI（43354744033）全部通过；固定候选发行 `dsh-0.2.2-rc.2-433547440331`，打包源码 `df35064b4ae9187269f936052bc002b9805919dc`。四平台原生/认证 Web smoke 均成功。
 - Life OS 完整 `pnpm check` 通过：源码/gitlink、资源及摘要、构建、类型、76 项 JS 与 16 项桌面测试。
 - 实际 rc.2 生成的语音 Remote 契约测试 1 项通过；本地 runtime 版本/锁/原生检查通过。
-- 本次内置版本：Workbench 0.4.6、资料中心 0.5.3、创作者 0.2.4、共享 UI 0.1.1、Work OS 插件 0.1.1；公共桌面核心目标 0.1.5。
+- 本次内置版本：Workbench 0.4.6、资料中心 0.5.3、创作者 0.2.4、共享 UI 0.1.1、Work OS 插件 0.1.1；公共桌面核心 0.1.5。
 - 旧公开插件目录的 0.5.0 / rc.1 验收记录保持历史事实，本次不伪造其 rc.2 兼容声明，也不自动升级用户安装的社区插件。
 - Life OS 原生 Rust：204 项通过、0 失败；1 项需要专门云测试库的测试按既有标记忽略，没有对生产云库执行测试。修正了两处 rc.1 固定断言，新增 rc.1 在 rc.2 产品下必须拒绝的断言；原生业务逻辑未改变。
+
+- Work OS 独立插件 `pnpm check` 通过（3 项 Host 测试）；企业桌面 `pnpm check` 通过（构建、类型、1 项 React UI 和 3 项产品隔离测试）。
+- Work OS 原生 Rust：204 项通过、0 失败、1 项专用云库测试忽略。仅共用 Cargo 编译缓存，没有共用 Harness home 或产品数据。
+- 企业 API `tests/test_gateway.py` 12 项通过；使用现有 joyhousebot 虚拟环境及 SDK、合成 HTTP 和内存仓库，不代表生产数据库或真实调研服务验收。
+- 两版本机 rc.2 CLI、完整依赖锁检查、FFI/PTy 通过；企业旧生成依赖缓存由个人版已验证缓存的独立 APFS 克隆替换，无真实数据迁移。正常 `pnpm desktop:dev` 无需下载 runtime ZIP。
+
+### 真实 Harness 隔离运行证据
+
+- 为避开本机沙箱监听限制，在现有服务器的独立 `/var/tmp/joyhouse-harness-rc2-kHflEi` 中运行，使用 nobody 身份、清空的环境和临时 HOME/DSH_HOME；未改生产服务、配置或数据库。
+- 官方 rc.2 npm CLI 安装本次实际产品 tgz，核对引擎、版本、SHA-256、组合配置；认证 Web、owner RPC 和匿名拒绝通过。官方默认 profile 保持原样。
+- Life OS 实测笔记与创作者身份写入、停止进程、重新启动后仍可读取：[报告](harness-rc2-life-report.json)。
+- Work OS 实测企业草稿写入与重启持久化，个人插件未混入、企业云连接未配置：[报告](../../../joyhouse-workos-desktop/docs/harness-rc2-work-report.json)。
+- 测试 homes 已由验证器清理，服务器整份临时 runtime/工具目录也已清理。未使用真实用户凭据或资料。
+- 验证器：`node scripts/qualify-product-runtime.mjs RUNTIME_DIR RESOURCE_DIR REPORT_JSON`。只支持合成数据隔离验收，不能据此宣称真实模型、麦克风或桌面 UI 已验收。
+
+### 固定制品与企业公共核心
+
+- 自有运行包：[四平台发行](https://github.com/JoyhouseLabs/joyhouse-harness-runtime/releases/tag/dsh-0.2.2-rc.2-433547440331)；[CI 43354744033](https://github.com/JoyhouseLabs/joyhouse-harness-runtime/actions/runs/43354744033)。两个产品均使用该真实发行清单中的摘要，未采用第三方打包仓库。
+- 企业公共核心 0.1.5 来自已提交的 `69a50751d32b41b8818479da29f3f9159d800de5`，归档 SHA-256 `2a4fdec83912c4187b5523ae5d3ec7fa3d62e5436648f8d0f0b9c4f0e6d09c93`；与后续仅补充证据的文档提交分开追溯。
+- 企业业务插件由权威源仓库导出 0.1.1；导出回执逐文件核验，不编辑 `.build` 中的源文件。
+- 现有自有逻辑保持；功能源差异仅为按官方 rc.2 指南标记自有浮层的窗口拖拽排除区域。保留 macOS Edit 菜单、麦克风权限、账号入口、语音输入、资料中心与企业授权边界。
+- 此次未发布签名桌面安装包、未上线新的企业服务，也未改变 app.joyhouse.chat 的生产版本。

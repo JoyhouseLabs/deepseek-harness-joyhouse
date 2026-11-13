@@ -150,3 +150,9 @@ Active checkout: `/Users/joyhouse/workspace/train-child/joyhouse-desktop`. The u
 - Feedback opens the product website and never uploads logs, chat or screenshots implicitly. Maintain bilingual menu copy, semantic theme tokens, sidebar geometry, outside/focus/Escape dismissal and actionable failure states. Core changes must be exported and pinned by Work OS; do not edit `.build`.
 
 - Curated plugins (2026-11-12): managed product profiles include the exact official experimental plugin-market bundle before Workbench. Workbench supplies app.joyhouse.chat/plugins/index.json as the default; user profile/settings overrides remain authoritative. Community plugins stay optional, installed through the official confirmation flow; never auto-install them or grant model access. Source/artifact/dependency review and publication live in ../joyhouse-lifeos-cloud/integrations/catalog.
+
+## Qualified Harness baseline (2026-11-13)
+
+- Current exact official runtime/source: `0.2.2-rc.2` / `ddac96760b6edf8fa0fe17cbdcf0b512f4c12b2c` (prerelease). Own runtime release: `dsh-0.2.2-rc.2-433547440331`. Do not reintroduce implicit rc.1 peers from npm latest.
+- Product tuple: Workbench 0.4.6; Life library 0.5.3 and Creator 0.2.4; Work OS plugin 0.1.1 and desktop core 0.1.5. Preserve separate profiles/data, native editing menus, microphone permissions, account integration and plugin boundaries.
+- Evidence and rollback: [docs/upgrades/harness-0.2.2-rc.2.md](docs/upgrades/harness-0.2.2-rc.2.md). Automated/native and isolated authenticated Web tests passed; real desktop UI/microphone/clipboard, real model calls and signed installers are separate acceptance gates. Restore the entire version tuple for rollback; never test migration on real user data.
