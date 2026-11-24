@@ -1,6 +1,7 @@
 import { isVideoFormat } from './contracts.ts';
+import { randomUUID } from 'node:crypto';
 import { EDIT_SYSTEM, editRequest, parseEditSuggestion } from './edit-assist.ts';
-import type { StudioState, ModelOption, RequestData } from './contracts.ts';
+import type { StudioState, ModelOption, RequestData, Job } from './contracts.ts';
 import { StudioError, fail, object, text } from './contracts.ts';
 import { CreatorStore } from './store.ts';
 import { SYSTEM, exportProject } from './prompts.ts';
@@ -10,6 +11,9 @@ import type { ProductionService } from './media.ts';
 import { reviewed } from './workflow.ts';
 import { PROFILE_SYSTEM, profileRequest, profilePrompt, parseProfileSuggestion } from './profile-assist.ts';
 import type { ProfileSuggestion } from './profile-assist.ts';
+import { PIPELINE_METHODS, PipelineService } from './pipeline/service.ts';
+import { readCreative, readScript } from './pipeline/content.ts';
+import { readPipeline } from './pipeline/store.ts';
 export interface ModelGateway {
     models(): Promise<ModelOption[]>;
     stream(provider: string, model: string, prompt: string, system: string, signal: AbortSignal): AsyncIterable<{
@@ -25,14 +29,29 @@ export class CreatorService {
     readonly models: ModelGateway;
     private active = new Map<string, AbortController>();
     private pending = new Set<Promise<void>>();
+    private completions = new Map<string, Promise<void>>();
     private disposed = false;
     private profileController: AbortController | null = null;
     readonly production: ProductionService | undefined;
-    constructor(store: CreatorStore, models: ModelGateway, production?: ProductionService) { this.production = production; this.store = store; this.models = models; store.interruptRunning(); }
+    readonly pipeline: PipelineService;
+    constructor(store: CreatorStore, models: ModelGateway, production?: ProductionService) {
+        this.production = production; this.store = store; this.models = models; store.interruptRunning();
+        this.pipeline = new PipelineService(store, {
+            launch: id => this.launch(id),
+            wait: (id, signal) => this.waitJob(id, signal),
+            cancel: (identityId, id) => { this.store.finish(id, 'cancelled', '', 'CANCELLED'); this.active.get(id)?.abort(); },
+        }, () => this.models.models());
+    }
     async call(method: string, input: unknown, signal?: AbortSignal): Promise<unknown> {
         if (this.disposed)
             fail('UNAVAILABLE');
         const data = object(input);
+        if (method.startsWith('pipeline.')) {
+            if (!PIPELINE_METHODS.includes(method)) fail('INVALID_INPUT');
+            return this.pipeline.call(method, data);
+        }
+        // Director stages are started only through the pipeline, which freezes and checks their input.
+        if (method === 'job.start' && (data.kind === 'creative' || data.kind === 'script')) fail('INVALID_INPUT');
         if (method.startsWith('media.')) {
             if (!this.production)
                 fail('UNAVAILABLE');
@@ -78,17 +97,31 @@ export class CreatorService {
                 fail('UNAVAILABLE');
             if (this.profileController)
                 fail('BUSY');
-            const result = this.store.mutate(method, data), job = this.store.read().jobs.find(j => j.id === result.id)!;
-            if (job.status === 'running' && !this.active.has(job.id)) {
-                const controller = new AbortController();
-                this.active.set(job.id, controller);
-                const promise = this.generate(job.id, controller);
-                this.pending.add(promise);
-                void promise.then(() => this.pending.delete(promise), () => this.pending.delete(promise));
-            }
+            const result = this.store.mutate(method, data);
+            this.launch(result.id);
             return result;
         }
         return this.store.mutate(method, data);
+    }
+    /** Starts a persisted running job once; completions let the director await it without polling. */
+    private launch(id: string): void {
+        const job = this.store.read().jobs.find(j => j.id === id);
+        if (this.disposed || !job || job.status !== 'running' || this.active.has(id)) return;
+        const controller = new AbortController();
+        this.active.set(id, controller);
+        const promise = this.generate(id, controller);
+        this.pending.add(promise);
+        this.completions.set(id, promise);
+        const forget = () => { this.pending.delete(promise); this.completions.delete(id); };
+        void promise.then(forget, forget);
+    }
+    async waitJob(id: string, signal?: AbortSignal): Promise<Job> {
+        const pending = this.completions.get(id);
+        if (pending && signal) {
+            await Promise.race([pending, new Promise<never>((_resolve, reject) => { signal.addEventListener('abort', () => reject(new Error('CANCELLED')), { once: true }); })]);
+        }
+        else if (pending) await pending;
+        return this.store.read().jobs.find(j => j.id === id)!;
     }
     state(): StudioState { return this.store.read(); }
     private async suggestProfile(data: RequestData, callerSignal?: AbortSignal): Promise<ProfileSuggestion> {
@@ -175,6 +208,11 @@ export class CreatorService {
             }
             if (job.kind === 'layout')
                 result = JSON.stringify(parseLayout(result, this.store.read().projects.find(p => p.id === job.projectId)!), null, 2);
+            if (job.kind === 'creative' || job.kind === 'script') {
+                const brief = readPipeline(this.store.db, job.projectId!)?.briefs.at(-1);
+                if (!brief) fail('PIPELINE_BRIEF_REQUIRED');
+                result = JSON.stringify(job.kind === 'creative' ? readCreative(result) : readScript(result, brief.durationSeconds), null, 2);
+            }
             if (!this.disposed)
                 this.store.finish(id, 'completed', result.trim());
         }
@@ -190,6 +228,7 @@ export class CreatorService {
     dispose(): void {
         this.disposed = true;
         this.production?.dispose();
+        this.pipeline.dispose();
         this.profileController?.abort();
         for (const c of this.active.values())
             c.abort();

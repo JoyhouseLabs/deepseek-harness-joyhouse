@@ -1,8 +1,8 @@
 import type { LayoutRevision } from './layout.ts';
-export type Format = 'xiaohongshu' | 'article' | 'video-script' | 'youtube-video' | 'x-post' | 'x-thread';
+export type Format = 'xiaohongshu' | 'article' | 'video-script' | 'youtube-video' | 'x-post' | 'x-thread' | 'promo-video';
 export function isXFormat(format: string | undefined): boolean { return format === 'x-post' || format === 'x-thread'; }
-export function isVideoFormat(format: string | undefined): boolean { return format === 'video-script' || format === 'youtube-video'; }
-export type JobKind = 'style' | 'topics' | 'draft' | 'storyboard' | 'layout';
+export function isVideoFormat(format: string | undefined): boolean { return format === 'video-script' || format === 'youtube-video' || format === 'promo-video'; }
+export type JobKind = 'style' | 'topics' | 'draft' | 'storyboard' | 'layout' | 'creative' | 'script';
 export interface Profile {
     name: string;
     positioning: string;

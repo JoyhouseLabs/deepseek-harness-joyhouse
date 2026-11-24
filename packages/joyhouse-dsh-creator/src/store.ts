@@ -1,6 +1,8 @@
 import { publicationFields } from './publication.ts';
 import { contentKey } from './media-types.ts';
 import { seriesMutation } from './series-store.ts';
+import { pipelineMutation } from './pipeline/store.ts';
+import type { PipelineInput } from './pipeline/content.ts';
 import { xReady } from './x-posts.ts';
 import { isVideoFormat, isXFormat } from './contracts.ts';
 import { DatabaseSync } from 'node:sqlite';
@@ -107,6 +109,7 @@ export class CreatorStore {
         }
         const identity = byId(s.identities, d.identityId);
         if(action.startsWith('series.')) return seriesMutation(s,identity,action,d);
+        if(action.startsWith('pipeline.')) return pipelineMutation(this.db, s, identity, action, d, (inner, data) => this.change(s, inner, data));
         if (action === 'reference.add') {
             if (s.references.filter(r => r.identityId === identity.id).length >= 200)
                 fail('LIMIT');
@@ -228,10 +231,11 @@ export class CreatorStore {
             if (s.jobs.length >= 500)
                 fail('LIMIT');
             const kind = d.kind;
-            if (kind !== 'style' && kind !== 'topics' && kind !== 'draft' && kind !== 'storyboard' && kind !== 'layout')
+            if (kind !== 'style' && kind !== 'topics' && kind !== 'draft' && kind !== 'storyboard' && kind !== 'layout' && kind !== 'creative' && kind !== 'script')
                 fail('INVALID_INPUT');
-            const project = kind === 'draft' || kind === 'storyboard' || kind === 'layout' ? owned(s.projects, d.projectId, identity.id) : undefined;
-            if (project && (!project.plans?.at(-1)?.research || !project.plans.at(-1)?.outline)) fail('PLAN_REQUIRED');
+            const project = kind === 'draft' || kind === 'storyboard' || kind === 'layout' || kind === 'creative' || kind === 'script' ? owned(s.projects, d.projectId, identity.id) : undefined;
+            // The creative stage works from the brief, so it runs before any plan exists.
+            if (kind !== 'creative' && project && (!project.plans?.at(-1)?.research || !project.plans.at(-1)?.outline)) fail('PLAN_REQUIRED');
             if (kind === 'storyboard' && !isVideoFormat(project?.format)) fail('VIDEO_ONLY');
             if (kind === 'layout' && isVideoFormat(project?.format)) fail('INVALID_LAYOUT');
             if ((kind === 'storyboard' || kind === 'layout') && !project?.revisions.length) fail('EMPTY_DRAFT');
@@ -241,7 +245,7 @@ export class CreatorStore {
             const chapterId = kind === 'storyboard' && project?.format === 'youtube-video' ? text(d.chapterId, 80, true) : undefined;
             if (chapterId && !project?.storyboards?.at(-1)?.chapters?.some(c => c.id === chapterId)) fail('CHAPTER_REQUIRED');
             const effective = project?.profile ?? identity, brief = text(d.brief, 5000);
-            const j: Job = { id: randomUUID(), identityId: identity.id, projectId: project?.id ?? null, kind, status: 'running', prompt: prompt(kind, effective, references, brief, project, chapterId), result: '', error: '', provider: text(d.provider, 150, true), model: text(d.model, 200, true), referenceIds: references.map(r => r.id), profileRevision: effective.revision, adopted: false, created: now(), finished: null };
+            const j: Job = { id: randomUUID(), identityId: identity.id, projectId: project?.id ?? null, kind, status: 'running', prompt: prompt(kind, effective, references, brief, project, chapterId, d.pipeline as PipelineInput | undefined), result: '', error: '', provider: text(d.provider, 150, true), model: text(d.model, 200, true), referenceIds: references.map(r => r.id), profileRevision: effective.revision, adopted: false, created: now(), finished: null };
             if (chapterId) j.chapterId = chapterId;
             if (project) {
                 j.baseLayout = project.layouts?.at(-1)?.id ?? null;

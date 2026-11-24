@@ -1,6 +1,6 @@
 {
   "name": "@joyhouse/dsh-creator",
-  "version": "0.16.0",
+  "version": "0.17.0",
   "private": true,
   "description": "Joyhouse creator studio: identities, references, style analysis and content projects",
   "type": "module",
