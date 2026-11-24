@@ -55,7 +55,7 @@
       },
       {
         "plugin": "@joyhouse/dsh-creator",
-        "version": "0.15.4",
+        "version": "0.16.0",
         "path": "packages/joyhouse-dsh-creator"
       }
     ]

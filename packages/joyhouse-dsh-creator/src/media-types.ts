@@ -23,6 +23,8 @@ export interface MediaJob {
     chapterId?: string;
     progress?: {completed:number;total:number;cached:number};
     generation?: import('./media-options.ts').GenerationSpec;
+    /** The stored image asset sent as the video's first frame, when the model supports one. */
+    firstFrame?: string;
     inputDigest?:string;
     id: string;
     kind: 'image' | 'video' | 'cards' | 'voice' | 'render';

@@ -33,5 +33,7 @@ export interface StartGenerationRequest {
   readonly kind: GenerationKind;
   readonly prompt: string;
   readonly referenceUrls?: readonly string[];
+  /** First frame for image-to-video: a safe HTTPS URL or an inline image data URL. */
+  readonly firstFrame?: string;
   readonly resolution?: string;
 }

@@ -330,6 +330,12 @@ function safeOutputUrl(value: unknown): string | null {
   }
 }
 
+const MAX_REFERENCE_CHARACTERS = 6 * 1024 * 1024;
+function safeReference(value: unknown): value is string {
+  if (typeof value !== 'string' || value.length === 0 || value.length > MAX_REFERENCE_CHARACTERS) return false;
+  return /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/u.test(value) || safeOutputUrl(value) !== null;
+}
+
 function inlineImage(value: unknown): GenerationOutputReference | null {
   if (typeof value !== 'string' || value.length === 0) return null;
   const maximumCharacters = Math.ceil((MAX_INLINE_IMAGE_BYTES * 4) / 3) + 8;
@@ -455,6 +461,12 @@ function startBody(
       '生成参考图必须是至多 8 个安全的 HTTPS 或本机回环 URL。',
     );
   }
+  if (request.firstFrame !== undefined && (request.kind !== 'video' || !safeReference(request.firstFrame))) {
+    throw new GenerationProviderTransportError(
+      'GENERATION_PROVIDER_REFERENCE_INVALID',
+      '首帧参考图必须是安全的 HTTPS 或本机回环 URL，或内联图片数据。',
+    );
+  }
   if (
     request.durationSeconds !== undefined &&
     (!Number.isInteger(request.durationSeconds) ||
@@ -474,7 +486,7 @@ function startBody(
   }
   if (config.protocol === 'openai-media-v1') {
     if (references.length) throw new GenerationProviderTransportError('GENERATION_PROVIDER_REFERENCE_INVALID', 'This adapter currently supports text-to-media only.', { submissionOutcome: 'not-submitted' });
-    return request.kind === 'image' ? {model: config.imageModel, prompt: request.prompt.trim(), n: 1, size: request.resolution ?? '1024x1024', response_format: 'url'} : {model: config.videoModel, prompt: request.prompt.trim(), seconds: String(request.durationSeconds ?? 5), size: request.aspectRatio === '9:16' ? '720x1280' : request.aspectRatio === '1:1' ? '720x720' : '1280x720'};
+    return request.kind === 'image' ? {model: config.imageModel, prompt: request.prompt.trim(), n: 1, size: request.resolution ?? '1024x1024', response_format: 'url'} : {model: config.videoModel, prompt: request.prompt.trim(), seconds: String(request.durationSeconds ?? 5), size: request.aspectRatio === '9:16' ? '720x1280' : request.aspectRatio === '1:1' ? '720x720' : '1280x720', ...(request.firstFrame === undefined ? {} : { input_reference: request.firstFrame })};
   }
   let videoSpecification: Record<string, unknown> = {};
   if (request.kind === 'video' && config.videoModel === 'kling-video-v3') {
@@ -502,15 +514,16 @@ function startBody(
   } else if (request.kind === 'video' && request.resolution !== undefined) {
     videoSpecification = { resolution: request.resolution };
   }
+  const images = [...references, ...(request.firstFrame === undefined ? [] : [request.firstFrame])];
   return {
     async: true,
     model: request.kind === 'image' ? config.imageModel : config.videoModel,
     prompt: request.prompt.trim(),
     ...(request.aspectRatio === undefined ? {} : { aspect_ratio: request.aspectRatio }),
     ...(request.durationSeconds === undefined ? {} : { duration: request.durationSeconds }),
-    ...(references.length === 0
+    ...(images.length === 0
       ? {}
-      : { image: references.length === 1 ? references[0] : references }),
+      : { image: images.length === 1 ? images[0] : images }),
     ...(request.kind === 'image'
       ? request.resolution === undefined
         ? {}

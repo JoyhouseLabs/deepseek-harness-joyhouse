@@ -8,6 +8,10 @@ import { isVideoFormat, isXFormat } from './contracts.ts';
 import { cloudMediaPrices } from './media-pricing.ts';
 import { MEDIA_CAPABILITIES, generationSpec } from './media-options.ts';
 import { cloudGatewayFetch } from './gateway-transport.ts';
+import { acceptsFirstFrame, ModelCatalog, catalogView, resolveModel } from './catalog.ts';
+import { adapterFor } from './adapters.ts';
+import { GenerationQueue } from './queue.ts';
+import { referenceDataUrl } from './media-reference.ts';
 import { MediaGatewaySettings, type MediaCredentials } from './media-gateway.ts';
 import { videoTemplate } from './video-templates.ts';
 import {voiceTiming} from './voice.ts';
@@ -37,7 +41,10 @@ export class ProductionService {
     readonly credentials: MediaCredentials;
     private gateway: MediaGatewaySettings;
     private configuring = false;
-    constructor(store: CreatorStore, root: string, credentials: MediaCredentials) { this.store = store; this.root = root; this.credentials = credentials; this.gateway = new MediaGatewaySettings(store, credentials); this.episodeMedia=new EpisodeMedia(store,join(root,'episodes'),(...args)=>this.normalizedAsset(...args),(...args)=>this.asset(...args),(p,id)=>{const asset=this.state(p.id).assets.find(a=>a.id===id);if(!asset)fail('NOT_FOUND');return {asset,file:this.path(p,asset)};}); store.db.exec('CREATE TABLE IF NOT EXISTS production (id TEXT PRIMARY KEY, document TEXT NOT NULL); CREATE TABLE IF NOT EXISTS production_config (id INTEGER PRIMARY KEY,document TEXT NOT NULL); CREATE TABLE IF NOT EXISTS production_library (id TEXT PRIMARY KEY,identity_id TEXT NOT NULL,document TEXT NOT NULL);'); for (const row of store.db.prepare('SELECT id,document FROM production').all()) {
+    private readonly catalog: ModelCatalog;
+    private readonly queue = new GenerationQueue(2);
+    private readonly cloudTransport: (originAddress?: string) => typeof fetch;
+    constructor(store: CreatorStore, root: string, credentials: MediaCredentials, dependencies: { cloudTransport?: (originAddress?: string) => typeof fetch } = {}) { this.store = store; this.root = root; this.credentials = credentials; this.cloudTransport = dependencies.cloudTransport ?? cloudGatewayFetch; this.catalog = new ModelCatalog(store.db); this.gateway = new MediaGatewaySettings(store, credentials, this.catalog, this.cloudTransport); this.episodeMedia=new EpisodeMedia(store,join(root,'episodes'),(...args)=>this.normalizedAsset(...args),(...args)=>this.asset(...args),(p,id)=>{const asset=this.state(p.id).assets.find(a=>a.id===id);if(!asset)fail('NOT_FOUND');return {asset,file:this.path(p,asset)};}); store.db.exec('CREATE TABLE IF NOT EXISTS production (id TEXT PRIMARY KEY, document TEXT NOT NULL); CREATE TABLE IF NOT EXISTS production_config (id INTEGER PRIMARY KEY,document TEXT NOT NULL); CREATE TABLE IF NOT EXISTS production_library (id TEXT PRIMARY KEY,identity_id TEXT NOT NULL,document TEXT NOT NULL);'); for (const row of store.db.prepare('SELECT id,document FROM production').all()) {
         const s = JSON.parse(row.document as string) as MediaState;
         let changed = false;
         for (const j of s.jobs)
@@ -78,13 +85,22 @@ export class ProductionService {
             const apiKey = await this.credentials.read(snapshot.credentialId);
             if (!apiKey)
                 fail('AIAI_KEY_REQUIRED');
+            const transport = snapshot.mode === 'cloud' ? this.cloudTransport(snapshot.originAddress) : fetch;
+            let models: readonly string[] = [];
             try {
-                const models = await adapter.listModels({ apiKey, config: runtimeGenerationConfiguration(snapshot.baseUrl, snapshot.imageModel, snapshot.videoModel, snapshot.protocol), ...(snapshot.mode === 'cloud' ? {fetch:cloudGatewayFetch(snapshot.originAddress)} : {}) });
-                return {models, prices: snapshot.mode==='cloud' ? await cloudMediaPrices(snapshot.originAddress) : [], capabilities:MEDIA_CAPABILITIES.filter(c=>models.includes(c.id)), imageModelAvailable:models.includes(snapshot.imageModel),videoModelAvailable:models.includes(snapshot.videoModel)};
+                models = await adapter.listModels({ apiKey, config: runtimeGenerationConfiguration(snapshot.baseUrl, snapshot.imageModel, snapshot.videoModel, snapshot.protocol), ...(snapshot.mode === 'cloud' ? {fetch:transport} : {}) });
             }
             catch {
-                fail('AIAI_CONNECTION_FAILED');
+                // The explicit connection test keeps reporting failures; the background catalog read falls back to the last known list.
+                if (method === 'media.test')
+                    fail('AIAI_CONNECTION_FAILED');
             }
+            const catalog = await this.catalog.refresh({ baseUrl: snapshot.baseUrl, apiKey, transport });
+            const prices = snapshot.mode === 'cloud' ? await cloudMediaPrices(snapshot.originAddress, transport) : [];
+            for (const { price } of catalog.models)
+                if (price && !prices.some(p => p.id === price.id && p.kind === price.kind))
+                    prices.push(price);
+            return {models, prices, capabilities:MEDIA_CAPABILITIES.filter(c=>models.includes(c.id)), imageModelAvailable:models.includes(snapshot.imageModel),videoModelAvailable:models.includes(snapshot.videoModel), catalog: catalogView(catalog, models)};
         }
         if (method === 'media.tools') {
             const results = await Promise.allSettled([command('ffmpeg', ['-version']), command('ffprobe', ['-version'])]);
@@ -321,7 +337,7 @@ export class ProductionService {
         if (method === 'media.start') {
             this.current(p, d);
             const id = text(d.operationId, 80, true);
-            const inputDigest=createHash('sha256').update(JSON.stringify({key:d.key,kind:d.kind,slot:d.slot??'',chapterId:d.chapterId??'',prompt:d.prompt??'',consent:d.consent===true,...(d.durationSeconds !== undefined ? {durationSeconds:d.durationSeconds} : {})})).digest('hex');
+            const inputDigest=createHash('sha256').update(JSON.stringify({key:d.key,kind:d.kind,slot:d.slot??'',chapterId:d.chapterId??'',prompt:d.prompt??'',consent:d.consent===true,...(d.durationSeconds !== undefined ? {durationSeconds:d.durationSeconds} : {}),...(d.firstFrameAssetId === undefined ? {} : {firstFrameAssetId:d.firstFrameAssetId})})).digest('hex');
             const previous = s.jobs.find(j => j.id === id);
             if (previous) { if(previous.inputDigest&&previous.inputDigest!==inputDigest)fail('OPERATION_CONFLICT'); return { id }; }
             if (this.active.size)
@@ -331,6 +347,7 @@ export class ProductionService {
             const kind = d.kind;
             if (!['cards', 'voice', 'render', 'image', 'video'].includes(kind as string))
                 fail('INVALID_INPUT');
+            if (kind !== 'video' && d.firstFrameAssetId !== undefined) fail('INVALID_INPUT');
             if ((kind === 'voice' || kind === 'render' || kind === 'video') && !isVideoFormat(p.format))
                 fail('VIDEO_ONLY');
             const slot = typeof d.slot === 'string' ? text(d.slot, 80) : '';
@@ -345,11 +362,11 @@ export class ProductionService {
             const shot = mediaSlots(p).find(x => x.id === slot);
             const seconds = d.durationSeconds ?? shot?.duration;
             const generation = paid ? generationSpec(kind as 'image'|'video', p.storyboards?.at(-1)?.aspectRatio ?? '1:1', Number(seconds)) : undefined;
-            if (kind === 'video') {
-                const cap = MEDIA_CAPABILITIES.find(c => c.id === gatewaySnapshot.videoModel && c.kind === 'video');
-                if (typeof seconds !== 'number' || !Number.isInteger(seconds) || seconds < (cap?.minSeconds ?? 1) || seconds > (cap?.maxSeconds ?? 60)) fail('MEDIA_DURATION_UNSUPPORTED');
-            }
-            if (paid && gatewaySnapshot.mode === 'cloud' && !MEDIA_CAPABILITIES.some(c => c.kind === kind && c.id === (kind === 'image' ? gatewaySnapshot.imageModel : gatewaySnapshot.videoModel))) fail('MEDIA_MODEL_UNAVAILABLE');
+            const descriptor = kind === 'image' || kind === 'video' ? resolveModel(this.catalog.current(), gatewaySnapshot.protocol, kind, kind === 'image' ? gatewaySnapshot.imageModel : gatewaySnapshot.videoModel) : null;
+            if (kind === 'video' && (typeof seconds !== 'number' || !Number.isInteger(seconds) || seconds < (descriptor!.outputs.seconds?.min ?? 1) || seconds > (descriptor!.outputs.seconds?.max ?? 60))) fail('MEDIA_DURATION_UNSUPPORTED');
+            if (paid && gatewaySnapshot.mode === 'cloud' && descriptor!.source === 'unknown') fail('MEDIA_MODEL_UNAVAILABLE');
+            if (kind === 'video' && d.firstFrameAssetId !== undefined && !acceptsFirstFrame(descriptor!)) fail('MEDIA_REFERENCE_UNSUPPORTED');
+            if (paid && descriptor!.source !== 'unknown' && !descriptor!.outputs.ratios.includes(p.storyboards?.at(-1)?.aspectRatio ?? '1:1')) fail('MEDIA_RATIO_UNSUPPORTED');
             if (paid) {
                 if (d.consent !== true)
                     fail('CONSENT_REQUIRED');
@@ -376,8 +393,15 @@ export class ProductionService {
             const state = this.state(p.id);
             if (state.jobs.some(j => j.id === id))
                 return { id };
+            let firstFrame: string | undefined;
+            if (kind === 'video' && d.firstFrameAssetId !== undefined) {
+                // Re-read after the asynchronous credential lookup: the frame must still belong to this shot's current content.
+                const source = state.assets.find(a => a.id === text(d.firstFrameAssetId, 80, true));
+                if (!source || source.kind !== 'image' || source.slot !== slot || !assetCurrent(fresh, source)) fail('MEDIA_STALE');
+                firstFrame = source.id;
+            }
             const generationPrompt = paid ? [isVideoFormat(p.format) ? `Style: ${p.storyboards!.at(-1)!.style}. Continuity: ${p.storyboards!.at(-1)!.continuity}` : `Editorial theme: ${p.layouts!.at(-1)!.theme}`, text(d.prompt, 3000, true)].join('\n') : '';
-            const j: MediaJob = { id, ...(chapterId?{chapterId}:{}), inputDigest, kind: kind as MediaJob['kind'], status: 'running', slot, key: contentKey(p), prompt: generationPrompt, taskId: null, error: '', created: new Date().toISOString(), assets: [], ...(paid ? { config: gatewaySnapshot, generation: generation! } : {}) };
+            const j: MediaJob = { id, ...(chapterId?{chapterId}:{}), inputDigest, kind: kind as MediaJob['kind'], status: 'running', slot, key: contentKey(p), prompt: generationPrompt, taskId: null, error: '', created: new Date().toISOString(), assets: [], ...(paid ? { config: gatewaySnapshot, generation: generation! } : {}), ...(firstFrame ? { firstFrame } : {}) };
             state.jobs.push(j);
             this.save(p.id, state);
             this.launch(p, j, false);
@@ -511,7 +535,7 @@ export class ProductionService {
             throw e;
         }
     }
-    private launch(p: Project, j: MediaJob, resume: boolean): void { const c = new AbortController(); this.active.set(j.id, c); const task = this.run(p, j, c.signal, resume).finally(() => { this.active.delete(j.id); this.tasks.delete(task); }); this.tasks.add(task); }
+    private launch(p: Project, j: MediaJob, resume: boolean): void { const c = new AbortController(); this.active.set(j.id, c); const task = this.queue.add({ id: j.id, run: signal => { signal.addEventListener('abort', () => c.abort(signal.reason), { once: true }); return this.run(p, j, c.signal, resume); } }).finally(() => { this.active.delete(j.id); this.tasks.delete(task); }); this.tasks.add(task); }
     private async run(p: Project, j: MediaJob, signal: AbortSignal, resume: boolean): Promise<void> {
         const created: string[] = [];
         const work = join(this.root, p.id, `work-${randomUUID()}`);
@@ -522,12 +546,15 @@ export class ProductionService {
                 if (!apiKey)
                     fail('AIAI_KEY_REQUIRED');
                 signal.throwIfAborted();
-                const config = runtimeGenerationConfiguration(j.config!.baseUrl, j.config!.imageModel, j.config!.videoModel, j.config!.protocol), options = { apiKey, config, signal, ...(j.config?.mode === 'cloud' ? {fetch:cloudGatewayFetch(j.config.originAddress)} : {}), ...(j.kind === 'image' && config.protocol === 'openai-media-v1' ? {timeoutMs:180000} : {}) };
+                const model = j.kind === 'image' ? j.config!.imageModel : j.config!.videoModel, protocol = j.config!.protocol ?? 'aiai-v1';
+                const family = adapterFor(resolveModel(this.catalog.current(), protocol, j.kind, model).family);
+                const options = { apiKey, baseUrl: j.config!.baseUrl, signal, ...(j.config?.mode === 'cloud' ? {fetch:this.cloudTransport(j.config.originAddress)} : {}), ...(j.kind === 'image' && protocol === 'openai-media-v1' ? {timeoutMs:180000} : {}) };
+                const firstFrame = j.firstFrame ? await referenceDataUrl(join(this.root, p.id, j.firstFrame), signal) : undefined;
                 let result: GenerationTaskSnapshot;
                 if (resume)
-                    result = await adapter.poll(j.kind, j.taskId!, options);
+                    result = await family.poll(j.taskId!, { ...options, model });
                 else
-                    result = await adapter.start({ kind: j.kind, prompt: j.prompt, ...(j.generation ?? {aspectRatio: p.storyboards?.at(-1)?.aspectRatio ?? '1:1', ...(j.kind === 'video' ? { durationSeconds: 5, resolution: '720p' } : { resolution: '1024x1024' })}) }, options);
+                    result = await family.start({ kind: j.kind, model, prompt: j.prompt, spec: j.generation ?? {aspectRatio: p.storyboards?.at(-1)?.aspectRatio ?? '1:1', resolution: j.kind === 'video' ? '720p' : '1024x1024', ...(j.kind === 'video' ? { durationSeconds: 5 } : {})}, ...(firstFrame === undefined ? {} : { firstFrame }) }, options);
                 for (let attempt = 0;; attempt++) {
                     if (result.taskId) {
                         j.taskId = result.taskId;
@@ -538,7 +565,7 @@ export class ProductionService {
                             fail('EMPTY_OUTPUT');
                         for (const output of result.outputs.slice(0, 4)) {
                             signal.throwIfAborted();
-                            const buffer = output.contentTaskId ? await downloadGatewayVideo(config.baseUrl, output.contentTaskId, apiKey, signal, options.fetch) : output.dataBase64 ? Buffer.from(output.dataBase64, 'base64') : output.url ? await downloadMedia(output.url, signal) : fail('EMPTY_OUTPUT');
+                            const buffer = output.contentTaskId ? await downloadGatewayVideo(j.config!.baseUrl, output.contentTaskId, apiKey, signal, options.fetch) : output.dataBase64 ? Buffer.from(output.dataBase64, 'base64') : output.url ? await downloadMedia(output.url, signal) : fail('EMPTY_OUTPUT');
                             created.push((await this.asset(p, buffer, j.kind, j.slot, 'gateway', j.prompt, j.key)).id);
                         }
                         break;
@@ -553,7 +580,7 @@ export class ProductionService {
                     }
                     await new Promise<void>((resolve, reject) => { const cancel = () => { clearTimeout(timer); reject(new Error('CANCELLED')); }; const timer = setTimeout(() => { signal.removeEventListener('abort', cancel); resolve(); }, 5000); signal.addEventListener('abort', cancel, { once: true }); if (signal.aborted)
                         cancel(); });
-                    result = await adapter.poll(j.kind, j.taskId, options);
+                    result = await family.poll(j.taskId, { ...options, model });
                 }
             }
             else if (j.kind === 'cards') {
@@ -603,6 +630,6 @@ export class ProductionService {
         }
     }
     async idle(): Promise<void> { await Promise.all([...this.tasks]); }
-    dispose(): void { this.disposed = true; for (const c of this.active.values())
+    dispose(): void { this.disposed = true; this.queue.dispose(); for (const c of this.active.values())
         c.abort(); }
 }

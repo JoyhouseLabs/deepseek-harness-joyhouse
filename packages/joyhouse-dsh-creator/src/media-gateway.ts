@@ -1,5 +1,6 @@
 import { cloudAuthorization } from './cloud-authorization.ts';
-import { MEDIA_CAPABILITIES } from './media-options.ts';
+import { knownModel, type ModelCatalog } from './catalog.ts';
+import { cloudGatewayFetch } from './gateway-transport.ts';
 import { createHash, randomUUID } from 'node:crypto';
 import type { CreatorStore } from './store.ts';
 import { fail, object, text } from './contracts.ts';
@@ -45,7 +46,9 @@ function accountConfig(value: string | undefined, now = Date.now() / 1000): Gate
 export class MediaGatewaySettings {
     readonly store: CreatorStore;
     readonly credentials: MediaCredentials;
-    constructor(store: CreatorStore, credentials: MediaCredentials) { this.store = store; this.credentials = credentials; }
+    readonly catalog: ModelCatalog;
+    readonly cloudTransport: (originAddress?: string) => typeof fetch;
+    constructor(store: CreatorStore, credentials: MediaCredentials, catalog: ModelCatalog, cloudTransport: (originAddress?: string) => typeof fetch = cloudGatewayFetch) { this.store = store; this.credentials = credentials; this.catalog = catalog; this.cloudTransport = cloudTransport; }
     settings(): GatewaySettings {
         const row = this.store.db.prepare('SELECT document FROM production_config WHERE id=1').get();
         const saved = row ? JSON.parse(row.document as string) : null;
@@ -99,7 +102,7 @@ export class MediaGatewaySettings {
         const protocol = mode === 'cloud' ? 'openai-media-v1' : d.protocol ?? old.protocol;
         if (protocol !== 'aiai-v1' && protocol !== 'openai-media-v1') fail('INVALID_INPUT');
         const config = runtimeGenerationConfiguration(mode === 'cloud' ? CLOUD_MEDIA_URL : text(d.baseUrl, 2048, true), text(d.imageModel ?? old.imageModel, 256, true), text(d.videoModel ?? old.videoModel, 256, true), protocol);
-        if (mode === 'cloud' && (!MEDIA_CAPABILITIES.some(c=>c.kind==='image' && c.id===config.imageModel) || !MEDIA_CAPABILITIES.some(c=>c.kind==='video' && c.id===config.videoModel))) fail('MEDIA_MODEL_UNAVAILABLE');
+        if (mode === 'cloud' && (!await this.known('image', config.imageModel) || !await this.known('video', config.videoModel))) fail('MEDIA_MODEL_UNAVAILABLE');
         let credentialId = old.credentialId;
         if (mode === 'cloud' && d.apiKey) fail('CLOUD_MANAGED_CREDENTIAL');
         if (mode === 'custom') {
@@ -112,5 +115,11 @@ export class MediaGatewaySettings {
         settings[mode] = { mode, revision:randomUUID(), baseUrl: config.baseUrl, imageModel: config.imageModel, videoModel: config.videoModel, protocol, ...(mode === 'cloud' && old.originAddress ? {originAddress:old.originAddress} : {}), ...(credentialId ? { credentialId } : {}) };
         this.store.db.prepare('INSERT INTO production_config VALUES (1,?) ON CONFLICT(id) DO UPDATE SET document=excluded.document').run(JSON.stringify(settings));
         return { saved: true };
+    }
+    /** Cloud mode accepts only models the gateway catalog or the built-in list describes. */
+    private async known(kind: 'image' | 'video', id: string): Promise<boolean> {
+        if (knownModel(this.catalog.current(), kind, id)) return true;
+        await this.catalog.refresh({ baseUrl: CLOUD_MEDIA_URL, transport: this.cloudTransport(this.settings().cloud.originAddress) });
+        return knownModel(this.catalog.current(), kind, id);
     }
 }
