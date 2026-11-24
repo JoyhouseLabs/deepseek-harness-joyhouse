@@ -96,8 +96,9 @@ export function catalogDescriptor(value: unknown): CatalogDescriptor | null {
     const descriptor: CatalogDescriptor = { id: value.id, kind: value.kind as CatalogKind, status: value.status as CatalogDescriptor['status'], inputs, outputs };
     if (family !== undefined) descriptor.family = family as Family;
     if (value.price !== undefined) {
-        const price = parseMediaPrice(value.price);
-        if (!price || price.id !== value.id || price.kind !== value.kind) return null;
+        // Inside a descriptor the price inherits the model's id and kind; the gateway sends only currency, unit and rates.
+        const price = record(value.price) ? parseMediaPrice({ ...value.price, id: value.id, kind: value.kind }) : null;
+        if (!price) return null;
         descriptor.price = price;
     }
     return descriptor;

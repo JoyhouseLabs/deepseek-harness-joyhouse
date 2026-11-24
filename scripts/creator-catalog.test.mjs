@@ -47,9 +47,25 @@ test('catalog descriptors drop unusable entries and keep the legacy capability l
  for(const bad of [{...valid,id:''},{...valid,id:'has space'},{...valid,kind:'3d'},{...valid,status:'guaranteed'},{...valid,inputs:{firstFrame:true}},{...valid,inputs:{image:'upload'}},{...valid,inputs:{image:'both',maxReferences:20}},
   {...valid,outputs:{ratios:['4:3'],resolutions:[]}},
   {...valid,outputs:{ratios:['16:9'],resolutions:['720p'],seconds:{min:10,max:5,step:1}}},{...valid,family:'kling-native'},{...valid,family:'aiai-image'},
-  {...valid,price:{id:'other',kind:'video',currency:'CNY',unit:'second',rates:{'1:1':1,'9:16':1,'16:9':1}}},{...valid,price:{id:'kling-video-v3',kind:'video',currency:'CNY',unit:'second',rates:{'1:1':1,'9:16':-1,'16:9':1}}}])assert.equal(catalogDescriptor(bad),null,JSON.stringify(bad))
+  {...valid,price:{currency:'CNY',unit:'image',rates:{'1:1':1,'9:16':1,'16:9':1}}},{...valid,price:{id:'kling-video-v3',kind:'video',currency:'CNY',unit:'second',rates:{'1:1':1,'9:16':-1,'16:9':1}}}])assert.equal(catalogDescriptor(bad),null,JSON.stringify(bad))
  for(const model of BUILTIN_CATALOG.models)assert.deepEqual(catalogDescriptor(model),model)
  assert.deepEqual(MEDIA_CAPABILITIES.map(c=>[c.id,c.kind]),[['gpt-image-2','image'],['kling-video-v3','video']]);assert.deepEqual([MEDIA_CAPABILITIES[1].minSeconds,MEDIA_CAPABILITIES[1].maxSeconds],[4,15])
+})
+
+test('a catalog exactly as the gateway publishes it is accepted, embedded price included',()=>{
+ // Verbatim output of the gateway's GET /v1/creator/catalog for its test catalog (joyhouse-gateway, setting/creator_catalog).
+ const published={schema:2,version:'72c1ee268f104e42',models:[
+  {id:'gpt-image-2',kind:'image',status:'experimental',outputs:{ratios:['1:1','9:16','16:9'],resolutions:['1024x1024','1024x1792','1792x1024']}},
+  {id:'kling-video-v3',kind:'video',status:'experimental',outputs:{ratios:['1:1','9:16','16:9'],resolutions:['720p'],seconds:{min:4,max:15,step:1}}},
+  {id:'vendor-video',kind:'video',status:'verified',family:'openai-video',inputs:{image:'both',firstFrame:true,maxReferences:4},outputs:{ratios:['9:16'],resolutions:['720p'],seconds:{min:5,max:10,step:1}},price:{currency:'CNY',unit:'second',rates:{'1:1':0.1,'9:16':0.2,'16:9':0.3}}},
+  {id:'voice',kind:'tts',status:'experimental',outputs:{ratios:['1:1'],resolutions:[],voices:['stella','tide']}}]}
+ const parsed=published.models.map(catalogDescriptor)
+ assert.deepEqual(parsed.map(model=>model===null),[false,false,false,false])
+ assert.deepEqual(parsed[2].price,{id:'vendor-video',kind:'video',currency:'CNY',unit:'second',rates:{'1:1':0.1,'9:16':0.2,'16:9':0.3}})
+ assert.equal(acceptsFirstFrame(resolveModel({...published,source:'gateway',fetchedAt:null},'aiai-v1','video','vendor-video')),true)
+ assert.deepEqual(parsed[3].outputs.voices,['stella','tide'])
+ // A price for another kind is still refused, so a bad entry is never shown with a misleading price.
+ assert.equal(catalogDescriptor({...published.models[3],price:{currency:'CNY',unit:'second',rates:{'1:1':1,'9:16':1,'16:9':1}}}),null)
 })
 
 test('models resolve from the catalog and fall back to the connection protocol for family and limits',()=>{
