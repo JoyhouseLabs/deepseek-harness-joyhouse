@@ -1,0 +1,21 @@
+import { useEffect, useState } from 'react';
+import type { Project } from '../contracts.ts';
+import { emptyPublication, PUBLICATION_LIMITS, publicationReady, type PublicationFields } from '../publication.ts';
+import { contentKey } from '../media-types.ts';
+import { TextField } from './text-field.tsx';
+import { zh, type Key, type Translate } from './locales.ts';
+import type { EditField } from '../edit-assist.ts';
+import type { ClientApi } from './api.ts';
+import type { Mutate } from './panels.tsx';
+export interface ReleasePackage {name:string;text:string;json:string;files:{assetId:string;filename:string;kind:string}[]}
+function download(name:string,value:string,mime:string) {const url=URL.createObjectURL(new Blob([value],{type:mime})),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+export function PublicationEditor({project,api,t,busy,unsaved,mutate,dirty,visible}:{project:Project;api:ClientApi;t:Translate;busy:boolean;unsaved:boolean;mutate:Mutate;dirty:(v:boolean)=>void;visible:boolean}) {
+    const latest=project.publications?.at(-1),key=contentKey(project);
+    const [value,setValue]=useState<PublicationFields>(latest??{...emptyPublication(),title:project.title}),[edited,setEdited]=useState(false),[confirmed,setConfirmed]=useState(latest?.confirmed??false),[base,setBase]=useState({key,id:latest?.id??null}),[message,setMessage]=useState(''),[pkg,setPkg]=useState<ReleasePackage|null>(null);
+    useEffect(()=>{if(!edited){setValue(latest??{...emptyPublication(),title:project.title});setConfirmed(!!latest?.confirmed&&latest.key===key);setBase({key,id:latest?.id??null});}},[key,latest?.id,edited]);
+    useEffect(()=>setPkg(null),[key,latest?.id,edited,unsaved]);
+    const fields:Record<keyof PublicationFields,EditField>={title:'publicationTitle',coverText:'title',caption:'description',tags:'tags',pinnedComment:'pinnedComment',closingLine:'closingLine'};
+    function change(k:keyof PublicationFields,text:string){setValue({...value,[k]:text});setEdited(true);setConfirmed(false);dirty(true);}
+    async function prepare(){try{setPkg(await api<ReleasePackage>('media.release.package',{identityId:project.identityId,projectId:project.id,key}));setMessage('');}catch(e){const code=e instanceof Error?e.message:'';setMessage(Object.hasOwn(zh,code)?t(code as Key):t('networkError'));}}
+    return <section className="card publication-editor"><h3>{t('publicationPrep')}</h3><p className="muted">{t('episodePublicationHelp')}</p>{(Object.keys(PUBLICATION_LIMITS) as (keyof PublicationFields)[]).map(k=><TextField key={k} label={t(`pub_${k}`)} field={fields[k]} value={value[k]} onChange={v=>change(k,v)} maxLength={PUBLICATION_LIMITS[k]} singleLine={k==='title'||k==='coverText'} disabled={busy} visible={visible} context={project.revisions.at(-1)?.content.slice(0,1800)??''}/>)}<label className="check"><input type="checkbox" disabled={busy} checked={confirmed} onChange={e=>{setConfirmed(e.target.checked);setEdited(true);dirty(true);}}/>{t('publicationConfirm')}</label><div className="actions"><button disabled={busy||!edited} onClick={()=>void mutate('project.publication',{identityId:project.identityId,id:project.id,key:base.key,basePublication:base.id,fields:value,confirmed}).then(r=>{if(r){setEdited(false);dirty(false);}})}>{t('publicationSave')}</button><button disabled={busy||unsaved||!publicationReady(project)} onClick={()=>void prepare()}>{t('publicationPackage')}</button></div>{!publicationReady(project)&&<p className="muted">{t('publicationNotReady')}</p>}{pkg&&!edited&&!unsaved&&<section className="release-downloads"><button onClick={()=>download(pkg.name+'.txt',pkg.text,'text/plain;charset=utf-8')}>{t('publicationText')}</button><button onClick={()=>download(pkg.name+'.json',pkg.json,'application/json')}>{t('publicationManifest')}</button>{pkg.files.map(file=><a key={file.assetId} download={file.filename} href={'/api/joyhouse-creator/media?'+new URLSearchParams({identityId:project.identityId,projectId:project.id,key,assetId:file.assetId,download:'1',publicationId:latest!.id})}>{t('publicationFile')} · {file.filename}</a>)}</section>}{message&&<p role="status">{message}</p>}</section>;
+}

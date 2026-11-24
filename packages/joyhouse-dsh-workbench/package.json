@@ -1,6 +1,6 @@
 {
   "name": "@joyhouse/dsh-workbench",
-  "version": "0.4.6",
+  "version": "0.4.18",
   "private": true,
   "description": "JoyHouse Host, Client, and bundle contribution for DeepSeek Harness",
   "type": "module",
@@ -15,7 +15,11 @@
       "types": "./lib/types/client/index.d.ts",
       "default": "./lib/client.js"
     },
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./llm": {
+      "types": "./lib/types/llm.d.ts",
+      "default": "./lib/llm.js"
+    }
   },
   "dsh": {
     "client": {
@@ -23,7 +27,8 @@
         "@deepseek-ai/dsh-client-ui-settings",
         "@deepseek-ai/dsh-client-locale",
         "@deepseek-ai/dsh-client-ui-sidebar",
-        "@deepseek-ai/dsh-client-ui-layout"
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-settings-models"
       ],
       "platform": "web"
     },
@@ -40,32 +45,41 @@
     "@deepseek-ai/cordis": "4.1.0",
     "@deepseek-ai/dsh-client-locale": "0.2.2-rc.2",
     "@deepseek-ai/dsh-client-ui-layout": "0.2.2-rc.2",
+    "@deepseek-ai/dsh-client-ui-renderer": "0.2.2-rc.2",
     "@deepseek-ai/dsh-client-ui-settings": "0.2.2-rc.2",
+    "@deepseek-ai/dsh-client-ui-settings-models": "0.2.2-rc.2",
     "@deepseek-ai/dsh-client-ui-sidebar": "0.2.2-rc.2",
     "@deepseek-ai/dsh-client-ui-slots": "0.2.2-rc.2",
+    "@deepseek-ai/dsh-llm": "0.2.2-rc.2",
+    "@deepseek-ai/dsh-settings": "0.2.2-rc.2",
+    "@deepseek-ai/schemastery": "3.19.0",
     "react": "18.3.1",
-    "@deepseek-ai/dsh-client-ui-renderer": "0.2.2-rc.2",
     "react-dom": "18.3.1"
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "catalog:",
     "@deepseek-ai/dsh-client-locale": "0.2.2-rc.2",
     "@deepseek-ai/dsh-client-ui-layout": "catalog:",
+    "@deepseek-ai/dsh-client-ui-renderer": "0.2.2-rc.2",
     "@deepseek-ai/dsh-client-ui-settings": "0.2.2-rc.2",
+    "@deepseek-ai/dsh-client-ui-settings-models": "0.2.2-rc.2",
     "@deepseek-ai/dsh-client-ui-sidebar": "catalog:",
     "@deepseek-ai/dsh-client-ui-slots": "catalog:",
-    "@types/react": "catalog:",
-    "react": "catalog:",
-    "tsdown": "catalog:",
-    "typescript": "catalog:",
+    "@deepseek-ai/dsh-llm": "0.2.2-rc.2",
+    "@deepseek-ai/dsh-settings": "0.2.2-rc.2",
+    "@deepseek-ai/schemastery": "3.19.0",
     "@joyhouse/ui": "workspace:*",
-    "@deepseek-ai/dsh-client-ui-renderer": "0.2.2-rc.2",
+    "@types/react": "catalog:",
+    "@types/react-dom": "^18.3.0",
+    "react": "catalog:",
     "react-dom": "18.3.1",
-    "@types/react-dom": "^18.3.0"
+    "tsdown": "catalog:",
+    "typescript": "catalog:"
   },
   "files": [
     "cordis.patch.yml",
     "lib/index.js",
+    "lib/llm.js",
     "lib/client.js",
     "lib/types/**/*.d.ts",
     "README.md"

@@ -1,0 +1,126 @@
+use serde_json::{json, Value};
+use std::{fs, path::PathBuf};
+use tauri::Manager;
+mod config {
+    pub const ENTERPRISE: bool = false;
+}
+mod service {
+    #[path = "__ACCOUNT__"]
+    pub mod account;
+    pub mod gateway {
+        pub async fn register_account_gateway(
+            _: &tauri::AppHandle,
+            _: serde_json::Value,
+        ) -> Result<&'static str, String> {
+            Err("unused".into())
+        }
+        pub async fn remove_account_gateway(_: &tauri::AppHandle) -> Result<(), String> {
+            Ok(())
+        }
+    }
+}
+#[path = "../src/bridge/account.rs"]
+mod bridge;
+fn device() -> &'static str {
+    if std::env::var("JH_QA_DEVICE").as_deref() == Ok("second") {
+        "second"
+    } else {
+        "first"
+    }
+}
+fn temp() -> PathBuf {
+    let d = std::env::var("JH_VALIDATION_DIR").expect("isolated temp dir");
+    assert!(d.starts_with("/private/tmp/jh-personal-qa."));
+    PathBuf::from(d)
+}
+#[tauri::command]
+async fn qa_phase(name: String) -> Result<(), String> {
+    if ![
+        "offline",
+        "online",
+        "verify",
+        "revoke",
+        "handoff",
+        "verify-second",
+        "change-sources",
+        "grant-again",
+    ]
+    .contains(&name.as_str())
+    {
+        return Err("unknown".into());
+    }
+    let cfg: Value =
+        serde_json::from_slice(&fs::read(temp().join("fixture.json")).unwrap()).unwrap();
+    let url = format!("{}/{}", cfg["ctl"].as_str().unwrap(), name);
+    assert!(url.starts_with("http://127.0.0.1:"));
+    let r = reqwest::Client::new()
+        .post(url)
+        .bearer_auth(cfg["secret"].as_str().unwrap())
+        .send()
+        .await
+        .map_err(|_| "offline")?;
+    if !r.status().is_success() {
+        return Err("verification failed".into());
+    }
+    Ok(())
+}
+#[tauri::command]
+fn qa_done(app: tauri::AppHandle, ok: bool, step: String) {
+    fs::write(
+        temp().join(format!("window-result-{}.json", device())),
+        json!({"passed":ok,"lastStep":step,"engine":"macOS Tauri WKWebView"}).to_string(),
+    )
+    .unwrap();
+    app.exit(if ok { 0 } else { 3 })
+}
+fn main() {
+    let mut ctx = tauri::generate_context!();
+    let port = fs::read_to_string(temp().join("uiport")).unwrap();
+    let app_id = format!("__APP_ID__.{}", device());
+    ctx.config_mut().identifier = app_id.clone();
+    ctx.config_mut().build.dev_url = Some(format!("http://127.0.0.1:{port}").parse().unwrap());
+    ctx.config_mut().app.windows.clear();
+    tauri::Builder::default()
+        .plugin(tauri_plugin_opener::init())
+        .invoke_handler(tauri::generate_handler![
+            bridge::joyhouse_personal,
+            qa_phase,
+            qa_done
+        ])
+        .setup(move |app| {
+            let d = app.path().app_data_dir().unwrap();
+            assert!(d.ends_with(&app_id));
+            assert!(!d.exists(), "isolated directory already in use");
+            fs::create_dir_all(d.join("account.dev")).unwrap();
+            fs::copy(
+                temp().join(if device() == "second" {
+                    "credential-second.json"
+                } else {
+                    "credential.json"
+                }),
+                d.join("account.dev/credential.json"),
+            )
+            .unwrap();
+            fs::write(
+                temp().join(format!("qa-data-path-{}", device())),
+                d.to_str().unwrap(),
+            )
+            .unwrap();
+            tauri::WebviewWindowBuilder::new(
+                app,
+                "main",
+                tauri::WebviewUrl::External(
+                    format!("http://127.0.0.1:{port}/?device={}", device())
+                        .parse()
+                        .unwrap(),
+                ),
+            )
+            .title("Life OS · Synthetic acceptance")
+            .inner_size(680.0, 760.0)
+            .focused(false)
+            .build()?;
+            Ok(())
+        })
+        .run(ctx)
+        .unwrap()
+}

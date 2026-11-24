@@ -1,0 +1,74 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+import {randomUUID} from 'node:crypto';
+import {JSDOM} from 'jsdom';
+import {CreatorStore} from '../packages/joyhouse-dsh-creator/src/store.ts';
+import {createNavigation} from '../packages/joyhouse-ui/src/navigation.ts';
+import {zh,en} from '../packages/joyhouse-dsh-creator/src/client/locales.ts';
+
+test('series UI keeps episode edits, creates independent platform versions and guards source sync',async t=>{
+ assert.deepEqual(Object.keys(zh).sort(),Object.keys(en).sort());
+ const store=new CreatorStore(':memory:');t.after(()=>store.close());
+ const mutate=(method,data)=>store.mutate(method,{...data,version:store.read().version,operationId:randomUUID()});
+ const profile={name:'Reference demo',platform:'X',positioning:'Technology',audience:'Readers',tone:'Professional',boundaries:'No invented facts',style:''};
+ const identityId=mutate('identity.save',{profile}).id;
+ const dom=new JSDOM('<div id="app"></div>',{url:'http://127.0.0.1:9000/'}),old=new Map();
+ for(const [key,value] of Object.entries({window:dom.window,document:dom.window.document,navigator:dom.window.navigator,HTMLElement:dom.window.HTMLElement,Event:dom.window.Event,IS_REACT_ACT_ENVIRONMENT:true,confirm:()=>true})){
+  old.set(key,Object.getOwnPropertyDescriptor(globalThis,key));Object.defineProperty(globalThis,key,{value,writable:true,configurable:true});
+ }
+ const require=createRequire(new URL('../packages/joyhouse-dsh-knowledge/package.json',import.meta.url));
+ const React=require('react'),{createRoot}=require('react-dom/client'),{act,createElement:h}=React;
+ let registration;window.__ModuleLoader__={load(value){registration=value;}};
+ await import('../packages/joyhouse-dsh-creator/lib/client.js?series-test');
+ const plugin=registration.factory(require),slots=[],navigation=createNavigation(),requests=[];
+ const rpc={async call(channel,endpoint,{method,params}){requests.push(method);try{return {ok:true,value:method==='state'?store.read():method==='models'?[]:method==='media.state'?{version:0,assets:[],jobs:[],bindings:{},music:null,volume:.12}:method==='media.config'?{mode:'custom',baseUrl:'https://example.com/v1',configured:false}:method==='media.tools'?{ffmpeg:false,tts:false}:method==='media.library.list'?[]:store.mutate(method,params)}}catch(e){return {ok:false,error:{message:e.message}}}}};
+ plugin.apply({effect:fn=>fn(),locale:{register:()=>()=>{},bind:()=>key=>zh[key]},get:name=>name==='connection'?{rpc}:navigation,slots:{inject:(_name,fn)=>fn(),register:(options,component)=>{slots.push({options,component});return()=>{};}}});
+ const slot=slots.find(s=>s.options.name==='joyhouse.workspace'),root=createRoot(document.querySelector('#app'));
+ t.after(async()=>{await act(async()=>root.unmount());dom.window.close();for(const [key,value]of old){if(value)Object.defineProperty(globalThis,key,value);else delete globalThis[key];}});
+ navigation.open('creator');await act(async()=>root.render(h(slot.component,{...slot.options.inject(),navigation,state:navigation.getSnapshot(),controls:null})));
+ const visible=el=>!el.closest('[hidden]');
+ const button=text=>[...document.querySelectorAll('button')].find(b=>b.textContent===text&&visible(b));
+ const click=async text=>{const b=button(text);assert.ok(b,text);await act(async()=>b.click());};
+ const field=label=>[...document.querySelectorAll('label.field')].find(l=>l.firstChild?.textContent===label)?.querySelector('input,textarea,select');
+ async function fill(label,value){const el=field(label);assert.ok(el,label);const prototype=el.tagName==='SELECT'?dom.window.HTMLSelectElement.prototype:el.tagName==='TEXTAREA'?dom.window.HTMLTextAreaElement.prototype:dom.window.HTMLInputElement.prototype;await act(async()=>{Object.getOwnPropertyDescriptor(prototype,'value').set.call(el,value);el.dispatchEvent(new dom.window.Event(el.tagName==='SELECT'?'change':'input',{bubbles:true}));});}
+
+ await click(zh.open);await click(zh.series);await click(zh.seriesDecisionTemplate);
+ assert.equal(document.querySelectorAll('.shot-strip button').length,7);
+ assert.ok([...document.querySelectorAll('button')].filter(b=>b.textContent===zh.seriesCreateVersion).every(b=>b.disabled));
+ await fill(zh.seriesEvidence,'My verified evidence');
+ await act(async()=>document.querySelectorAll('.shot-strip button')[1].click());
+ await fill(zh.seriesQuestion,'Another concrete question');
+ await act(async()=>document.querySelectorAll('.shot-strip button')[0].click());
+ assert.equal(field(zh.seriesEvidence).value,'My verified evidence');
+ await click(zh.seriesSave);
+ assert.equal(store.read().series.length,1);assert.equal(store.read().series[0].revisions[0].seasons[0].episodes[1].question,'Another concrete question');
+ assert.equal(store.read().jobs.length,0);
+ await click(zh.seriesCreateVersion);
+ assert.equal(store.read().projects.length,1);assert.equal(store.read().projects[0].videoPlatform,'wechat-channels');
+ assert.ok(document.body.textContent.includes('60—90 s'));assert.equal(document.querySelector('.creator > .body > nav'),null,'Project focuses on production');
+ await click(zh.seriesBack);
+ const create=button(zh.seriesCreateVersion);assert.ok(create);await act(async()=>create.click());
+ assert.equal(store.read().projects.length,2);assert.equal(store.read().projects[1].videoPlatform,'xiaohongshu-video');
+ assert.ok(document.body.textContent.includes('120—180 s'));
+ await click(zh.seriesBack);
+ await fill(zh.seriesEvidence,'New evidence worth checking');await click(zh.seriesSave);
+ assert.equal(store.read().series[0].revisions.length,2);
+ await click(zh.seriesOpenVersion);
+ assert.ok(document.body.textContent.includes(zh.seriesNeedsUpdate));
+ await fill(zh.write,'My unsaved platform script');
+ assert.equal(button(zh.seriesSync).disabled,true);
+ await click(zh.saveDraft);assert.equal(button(zh.seriesSync).disabled,false);
+ await click(zh.seriesSync);
+ assert.equal(store.read().projects[0].revisions[0].content,'My unsaved platform script');
+ assert.equal(store.read().projects[0].plans.length,2);assert.equal(store.read().projects[1].plans.length,1);
+ assert.ok(!document.body.textContent.includes(zh.seriesNeedsUpdate));
+ assert.equal(store.read().jobs.length,0);
+ await click(zh.seriesBack);
+ assert.equal(field(zh.seriesEvidence).value,'New evidence worth checking');
+ await act(async()=>document.querySelectorAll('.shot-strip button')[1].click());
+ await click(zh.seriesCreateVersion);
+ await click(zh.seriesBack);
+ assert.equal(field(zh.seriesQuestion).value,'Another concrete question','Return to the episode being produced');
+ assert.deepEqual(Object.keys(zh).sort(),Object.keys(en).sort());
+});

@@ -2,6 +2,7 @@
   "extends": "./tsconfig.json",
   "include": [
     "src/client",
-    "src/contracts.ts"
+    "src/contracts.ts",
+    "src/twitter-text.d.ts"
   ]
 }

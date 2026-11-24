@@ -1,9 +1,10 @@
 /* eslint-disable react/dom-no-unsafe-iframe-sandbox */
 import { CircleExclamation } from '@gravity-ui/icons'
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { If } from 'react-if-lite'
 import { useStore } from 'valtio-define'
+import { PersonalContinuity } from '@/components/personal-continuity'
 import { PluginRecovery } from '@/components/plugin-recovery'
 import { useIframeShim } from '@/hooks/use-iframe-shim'
 import { store } from '@/store'
@@ -32,7 +33,8 @@ export function Webview() {
 
   const iframeRef = useRef<HTMLIFrameElement>(null)
 
-  useIframeShim(iframeRef)
+  const [personal, setPersonal] = useState<null | {quick: boolean}>(null)
+  useIframeShim(iframeRef, quick => setPersonal({quick}))
 
   if (status === 'error') {
     return (
@@ -74,6 +76,7 @@ export function Webview() {
   return (
     <main className="relative flex min-h-0 flex-1 flex-col bg-canvas">
       <Navbar iframeRef={iframeRef} />
+      {personal && <PersonalContinuity quick={personal.quick} close={() => setPersonal(null)} />}
 
       {/* iframe 区域：加载失败时用覆盖层展示重试（iframe 保持挂载，重试复用） */}
       <div className="relative min-h-0 flex-1">

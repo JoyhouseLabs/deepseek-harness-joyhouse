@@ -3,6 +3,10 @@ use std::time::Duration;
 /// 捆绑的 Node.js 运行时版本（满足 Harness >=24.9.0 的要求）
 pub const NODE_VERSION: &str = "v24.21.0";
 
+/// 企业正式构建只从已校验的应用资源安装核心工具。
+pub const BUNDLED_RUNTIME: bool =
+    !cfg!(debug_assertions) && (super::ENTERPRISE || cfg!(feature = "bundled-runtime"));
+
 /// Node.js 官方下载地址
 pub const NODE_BASE_URL: &str = "https://nodejs.org/dist/";
 

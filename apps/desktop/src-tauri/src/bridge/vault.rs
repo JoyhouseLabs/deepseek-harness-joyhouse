@@ -9,6 +9,17 @@ use tauri::AppHandle;
 
 use crate::service::vault;
 
+#[tauri::command]
+pub fn vault_retrieval_status() -> vault::decision::Status {
+    vault::decision::status()
+}
+
+/// 自检不占用资料同步锁，模型失败不影响笔记读写。
+#[tauri::command]
+pub async fn vault_retrieval_probe() -> Result<vault::decision::ProbeReport, String> {
+    vault::decision::probe().await
+}
+
 async fn run_blocking<T, F>(app_handle: AppHandle, op: F) -> Result<T, String>
 where
     T: Send + 'static,

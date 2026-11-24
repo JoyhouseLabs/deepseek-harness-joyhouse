@@ -14,12 +14,12 @@ use std::collections::HashMap;
 use std::ffi::OsString;
 use std::fs;
 use std::process::{Command, Stdio};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
 use tauri::Manager;
 
-/// 启动守卫：并发调用 `launch` 时只允许一个真正拉起 dsh 进程
-static LAUNCH_GUARD: AtomicBool = AtomicBool::new(false);
+/// Serialize process launch and stop. A concurrent launch waits for process ownership
+/// and the resolved port before the caller can poll the health endpoint.
+static LAUNCH_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 /// 当前进程内由桌面端创建的 Harness 根进程（PID + Windows 句柄）。
 ///
@@ -89,14 +89,6 @@ fn take_owned_process_if_matching(
         owned.take()
     } else {
         None
-    }
-}
-
-struct LaunchGuard;
-
-impl Drop for LaunchGuard {
-    fn drop(&mut self) {
-        LAUNCH_GUARD.store(false, Ordering::SeqCst);
     }
 }
 
@@ -571,6 +563,12 @@ pub async fn launch(app_handle: tauri::AppHandle) -> Result<(), String> {
 
     crate::service::product::ensure(&app_handle).await?;
     crate::service::product::validate_runtime(&app_handle)?;
+
+    let _launch_guard = LAUNCH_LOCK.lock().await;
+    if has_owned_process() {
+        log::info!("Owned Harness process is already running, skipping launch");
+        return Ok(());
+    }
     // 产品自愈可能完成一次性 profile 迁移；后续若因端口变化回写设置，必须使用
     // 迁移后的最新值，避免用 launch 入口处的旧快照覆盖迁移标记与 active_profile。
     let mut setting = config::get_store_dat_setting(&app_handle);
@@ -578,20 +576,6 @@ pub async fn launch(app_handle: tauri::AppHandle) -> Result<(), String> {
     if !dsh_binary_path.exists() {
         return Err("HARNESS_NOT_FOUND: managed DSH core is missing".to_string());
     }
-
-    // 避免重复启动（配合启动守卫，确保并发调用只拉起一个进程）
-    if has_owned_process() {
-        log::info!("Owned Harness process is already running, skipping launch");
-        return Ok(());
-    }
-    if LAUNCH_GUARD
-        .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
-        .is_err()
-    {
-        log::info!("Harness launch already in progress, skipping");
-        return Ok(());
-    }
-    let _launch_guard = LaunchGuard;
 
     // 端口冲突时从当前值开始逐个递增，并持久化最终选择供所有调用方复用。
     // 注意：上个会话的残留 dsh 进程刚被我们结束/清扫（sweep_orphan、stop、
@@ -639,6 +623,9 @@ pub async fn launch(app_handle: tauri::AppHandle) -> Result<(), String> {
     envs.insert("NO_COLOR".to_string(), "1".to_string());
     envs.insert("DSH_WEB_PORT".to_string(), setting.port.to_string());
     if crate::service::profile::active_profile(&app_handle) == config::MANAGED_PROFILE_ID {
+        if !config::ENTERPRISE {
+            envs.insert("JOYHOUSE_LIFEOS_MANAGED_MEDIA".to_string(), "1".to_string());
+        }
         match config::resolved_product_gateway(&app_handle) {
             Ok(gateway) => {
                 if let Some(base_url) = gateway.gateway_base_url {
@@ -718,6 +705,9 @@ pub async fn launch(app_handle: tauri::AppHandle) -> Result<(), String> {
             ];
             if no_open {
                 args.push(OsString::from("--no-open"));
+            }
+            if let Some(authority) = auth::packaged_iframe_authority(setting.port) {
+                args.extend([OsString::from("--trusted-host"), authority.into()]);
             }
             win_spawn::spawn_with_hidden_console_owned(
                 &node_binary_path,
@@ -827,10 +817,9 @@ pub async fn launch(app_handle: tauri::AppHandle) -> Result<(), String> {
 /// 停止 Harness 服务
 pub async fn stop(app_handle: tauri::AppHandle) -> Result<(), String> {
     log::info!("Stopping Harness service...");
-    // 重置启动守卫，确保后续 launch 可以重新拉起；仅结束持有的根进程树。
+    let _launch_guard = LAUNCH_LOCK.lock().await;
     // 进程终止涉及 WaitForSingleObject（至多 5s）与 taskkill/kill 等同步阻塞
     // 调用，移出 Tokio 执行线程避免卡住其他并发任务（WARN-7/P2-#20）。
-    LAUNCH_GUARD.store(false, Ordering::SeqCst);
     tauri::async_runtime::spawn_blocking(terminate_owned_process)
         .await
         .map_err(|e| format!("STOP_FAILED: {e}"))?;
@@ -854,7 +843,7 @@ pub fn stop_on_exit(app_handle: tauri::AppHandle, _port: u16) {
     let _ = fs::remove_file(harness_pid_path(&app_handle));
 }
 
-/// 安装环境（Node.js 运行时 + 打包的 Harness 发行版）。
+/// 安装 Node、Harness 和 pnpm，自包含构建使用安装包内的资源。
 ///
 /// 返回是否真正落盘更新了 Harness（dsh 任务实际下载并解压）；仅重装
 /// Node/pnpm 或全部任务被跳过时返回 false，供调用方决定是否重启页面。
@@ -937,62 +926,19 @@ pub async fn install(
 
         log::info!("Task {} not installed, starting installation", index + 1);
 
-        // 1. 下载
-        tracker.start_phase(
-            "download",
-            &format!(
-                "{} {}",
-                config::i18n::t("install.downloading"),
-                task.title()
-            ),
-        );
-        // 下载 URL 对 dsh 也是完全确定可算的（DSH_CORE_URL + 平台文件名），
-        // 无需依赖 GitHub API 元数据；api.github.com 限流/被代理拦截时
-        // （mac 首次启动常见）仍能拿到真实下载地址，避免整次安装被瞬时失败卡死。
-        // dsh 核心优先使用配置的 OSS/CDN，其次 GitHub 和转发源；
-        // 逐源校验清单摘要，其余任务保持既有下载来源。
-        let (urls, name) = if index == 1 {
-            let urls = config::runtime_download_sources(&dsh_release.asset_url)?;
-            let name = urls
-                .first()
-                .and_then(|u| u.rsplit('/').next())
-                .unwrap_or("")
-                .to_string();
-            (urls, name)
+        let (name, buffer) = if config::BUNDLED_RUNTIME {
+            let title = format!("{} {}", config::i18n::t("install.verifying_bundled"), task.title());
+            tracker.start_phase("verify", &title);
+            tracker.update(0.0, title, format!("Checking bundled asset {}", task.title()));
+            download::bundled::read_archive(app_handle, index).await?
         } else {
-            let url = task.get_download_url()?;
-            let name = url.rsplit('/').next().unwrap_or("").to_string();
-            (vec![url], name)
+            tracker.start_phase(
+                "download",
+                &format!("{} {}", config::i18n::t("install.downloading"), task.title()),
+            );
+            download_install_archive(&tracker, task.as_ref(), index, &dsh_release).await?
         };
-        // 取文件名用于解压类型判定；下载 URL 正常必含 '/'，但这里不 panic，
-        // 防御性兜底为空串（后续 ensure_extract 会因无法判定类型而报错返回，
-        // 不再让进程崩溃）。
-        log::debug!("Download URL: {}", urls.join(" -> "));
-        log::debug!("File name: {}", name);
-        let buffer = if index == 1 {
-            let digest = dsh_release
-                .digest
-                .as_deref()
-                .ok_or("DSH_INTEGRITY_UNAVAILABLE: trusted release digest is required")?;
-            download::download_verified_file_from_sources(&tracker, urls, digest).await?
-        } else {
-            download::download_file_from_sources(&tracker, urls).await?
-        };
-        log::info!("Download completed, file size: {} bytes", buffer.len());
-        let expected_digest = match index {
-            0 => download::fetch_node_sha256(task.get_download_url()?.as_str()).await?,
-            1 => {
-                // JoyHouse 的 release 摘要随应用清单签名分发；缺失时硬失败，
-                // 绝不临时查询 `latest` 或接受无法验证的下载。
-                dsh_release.digest.clone().ok_or_else(|| {
-                    "DSH_INTEGRITY_UNAVAILABLE: trusted release digest is required".to_string()
-                })?
-            }
-            2 => config::PNPM_SHA256.to_string(),
-            _ => return Err("INSTALL_TASK_INVALID: unknown install task".to_string()),
-        };
-        download::verify_sha256(&buffer, &expected_digest)?;
-        log::info!("Download integrity verified for task {}", index + 1);
+        log::info!("Verified runtime archive {name} ({} bytes)", buffer.len());
         tracker.end_phase();
 
         // 2. 解压
@@ -1022,6 +968,34 @@ pub async fn install(
     );
 
     Ok(dsh_updated)
+}
+
+async fn download_install_archive(
+    tracker: &download::ProgressTracker<'_, tauri::Wry>,
+    task: &dyn download::Installable,
+    index: usize,
+    dsh_release: &download::LatestDshPkg,
+) -> Result<(String, Vec<u8>), String> {
+    if index == 1 {
+        let digest = dsh_release
+            .digest
+            .as_deref()
+            .ok_or("DSH_INTEGRITY_UNAVAILABLE: trusted release digest is required")?;
+        let urls = config::runtime_download_sources(&dsh_release.asset_url)?;
+        let bytes = download::download_verified_file_from_sources(tracker, urls, digest).await?;
+        let name = dsh_release.asset_url.rsplit('/').next().unwrap_or("").to_string();
+        return Ok((name, bytes));
+    }
+    let url = task.get_download_url()?;
+    let name = url.rsplit('/').next().unwrap_or("").to_string();
+    let bytes = download::download_file_from_sources(tracker, vec![url.clone()]).await?;
+    let digest = match index {
+        0 => download::fetch_node_sha256(&url).await?,
+        2 => config::PNPM_SHA256.to_string(),
+        _ => return Err("INSTALL_TASK_INVALID: unknown install task".to_string()),
+    };
+    download::verify_sha256(&bytes, &digest)?;
+    Ok((name, bytes))
 }
 
 /// 健康检查（通过 Rust 代理，避免 WebView CORS 问题）

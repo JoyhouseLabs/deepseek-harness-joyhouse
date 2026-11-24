@@ -2,21 +2,23 @@ import {useEffect,useRef,useState,type CSSProperties} from 'react'
 import type {InjectFace,PropsRuntime} from '@deepseek-ai/dsh-client-ui-slots'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import {requestAccount,type AccountMethod,type AccountStatus} from './account-bridge.ts'
-import type {JoyHouseGatewayInjected} from './gateway-settings.tsx'
+import type {WorkbenchTranslate} from './locales.ts'
 
-type Props=PropsRuntime<'settings.launcher'> & InjectFace<JoyHouseGatewayInjected>
+type Props=PropsRuntime<'settings.launcher'> & InjectFace<WorkbenchTranslate>
 const panel:CSSProperties={position:'absolute',bottom:'100%',left:0,zIndex:50,width:248,maxWidth:'calc(100vw - 24px)',padding:10,border:'1px solid var(--dsw-alias-border-l2)',borderRadius:16,background:'var(--dsw-alias-bg-layer-1)',boxShadow:'var(--dsw-shadow-dialog, 0 8px 30px transparent)',color:'var(--dsw-alias-label-primary)'}
 const row:CSSProperties={display:'flex',alignItems:'center',gap:10,width:'100%',minHeight:42,padding:'8px 12px',border:0,borderRadius:12,background:'transparent',color:'inherit',font:'inherit',fontSize:14,textAlign:'left',cursor:'pointer'}
 function Icon({kind}:{kind:string}){return <svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" style={{flex:'0 0 16px'}} fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d={kind==='settings'?'M4 7h16 M4 17h16 M8 4v6 M16 14v6':kind==='feedback'?'m3 10 18-7-7 18-3-8-8-3 8 3L21 3':kind==='more'?'M4 12h.01 M12 12h.01 M20 12h.01':'M4 21v-2a8 8 0 0 1 16 0v2 M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0'}/></svg>}
 export function JoyhouseAccountMenu({wide,openSettings,t}:Props){
-  const [open,setOpen]=useState(false),[state,setState]=useState<AccountStatus>({}),[error,setError]=useState(false),[busy,setBusy]=useState(false)
+  const [open,setOpen]=useState(false),[state,setState]=useState<AccountStatus>({}),[error,setError]=useState(false)
+  const [busyMethod,setBusyMethod]=useState<AccountMethod | null>(null)
+  const busy=busyMethod!==null
   const root=useRef<HTMLDivElement>(null),trigger=useRef<HTMLButtonElement>(null),gate=useRef(false),alive=useRef(true)
   async function run(method:AccountMethod){
-    if(gate.current)return;gate.current=true;setBusy(true)
-    try{const next=await requestAccount(method);if(!alive.current)return;if(next.phase)setState(next);setError(false)}catch{if(alive.current)setError(true)}finally{gate.current=false;if(alive.current)setBusy(false)}
+    if(gate.current)return;gate.current=true;setBusyMethod(method)
+    try{const next=await requestAccount(method);if(!alive.current)return;if(next.phase)setState(next);setError(false)}catch{if(alive.current)setError(true)}finally{gate.current=false;if(alive.current)setBusyMethod(null)}
   }
   useEffect(()=>{alive.current=true;void run('status');return()=>{alive.current=false}},[])
-  useEffect(()=>{if(!open&&state.phase!=='pending')return;const timer=setInterval(()=>void run('status'),5000);return()=>clearInterval(timer)},[open,state.phase])
+  useEffect(()=>{if(!open&&state.phase!=='pending'&&state.gateway!=='error')return;const timer=setInterval(()=>void run('status'),5000);return()=>clearInterval(timer)},[open,state.phase,state.gateway])
   useEffect(()=>{if(!open)return
     function outside(e:Event){if(!root.current?.contains(e.target as Node))setOpen(false)}
     document.addEventListener('pointerdown',outside);document.addEventListener('focusin',outside)
@@ -35,13 +37,13 @@ export function JoyhouseAccountMenu({wide,openSettings,t}:Props){
         <button data-joyhouse-account-action style={row} disabled={busy} onClick={()=>void run('account')}><Icon kind="user"/>{t('accountManage')}</button>
         <button data-joyhouse-account-action style={row} disabled={busy} onClick={()=>void run('logout')}>{t('accountLogout')}</button>
       </>:state.phase==='pending'?<div style={{padding:12}}>
-        <p style={{margin:'4px 0'}}>{t('accountPending')}</p><strong style={{fontSize:22,letterSpacing:2,userSelect:'text'}}>{state.code}</strong>
-        <p style={{fontSize:12,lineHeight:1.6}}>{t('accountInstructions')}</p>
+        <p style={{margin:'4px 0'}}>{t('accountPending')}</p>{!state.browserApproval&&<strong style={{fontSize:22,letterSpacing:2,userSelect:'text'}}>{state.code}</strong>}
+        <p style={{fontSize:12,lineHeight:1.6}}>{t(state.browserApproval?'accountBrowserInstructions':'accountInstructions')}</p>
         <button data-joyhouse-account-action style={row} disabled={busy} onClick={()=>void run('reopen')}>{t('accountReopen')}</button>
         <button data-joyhouse-account-action style={row} disabled={busy} onClick={()=>void run('logout')}>{t('accountCancel')}</button>
       </div>:<button data-joyhouse-account-action style={row} disabled={busy} onClick={()=>void run('start')}><Icon kind="user"/>{t('accountLogin')}</button>}
-      {busy&&<p role="status" style={{padding:'0 12px',fontSize:12}}>{t('accountBusy')}</p>}
-      {error&&<p role="alert" style={{padding:'0 12px',fontSize:12}}>{t('accountError')} <button onClick={()=>void run('status')}>{t('gatewayRetry')}</button></p>}
+      {busy&&busyMethod!=='status'&&<p role="status" style={{padding:'0 12px',fontSize:12}}>{t('accountBusy')}</p>}
+      {error&&<p role="alert" style={{padding:'0 12px',fontSize:12}}>{t('accountError')} <button onClick={()=>void run('status')}>{t('accountRetry')}</button></p>}
     </div>}
   </div>
 }

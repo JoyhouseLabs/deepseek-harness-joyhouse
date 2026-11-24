@@ -1,0 +1,42 @@
+{
+  "version": "0.12.1",
+  "verifiedAt": "2026-11-15T08:42:16.188Z",
+  "workingTree": "Uncommitted local product checkout",
+  "checks": {
+    "pnpmCheck": {
+      "nodeTests": 127,
+      "desktopTests": 16,
+      "passed": true
+    },
+    "nativeProductTests": {
+      "passed": 6
+    },
+    "officialRuntime": {
+      "officialRuntime": true,
+      "installedArtifactMatches": true,
+      "youtubeWorkflow": true,
+      "render1080p": true,
+      "authenticatedRange": true,
+      "anonymousDenied": true,
+      "identityIsolation": true,
+      "reviewedDownload": true,
+      "publicationTimeline": true
+    },
+    "longRender": {
+      "qualification": "youtube-30-min",
+      "duration": 1800.02002,
+      "bytes": 31640702,
+      "elapsedSeconds": 222,
+      "segments": 30,
+      "music": true,
+      "logo": true
+    }
+  },
+  "artifacts": {
+    "archive": "apps/desktop/src-tauri/resources/joyhouse/joyhouse-dsh-creator-0.12.1.tgz",
+    "archiveSha256": "f3fd4688c437ab035ab16a1ff8d5ce1f99fa6ff2540b473be43a6b9f1862eb19",
+    "hostSha256": "2b0089be249b18afb5a0c147313e2579df9b40c568aa985427283f657c0aaf39",
+    "clientSha256": "0013ec48a7423373b0cf1df4574ad46e184509974da37855cc6cc68e499a277d"
+  },
+  "scope": "Synthetic local content; 30 shots, 1080p, background music and logo. No paid generation, real microphone recording, YouTube upload or signed release acceptance."
+}

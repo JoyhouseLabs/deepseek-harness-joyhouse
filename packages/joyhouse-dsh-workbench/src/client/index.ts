@@ -6,20 +6,25 @@ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
+import type {} from '@deepseek-ai/dsh-client-ui-settings-models/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import {JoyhouseAccountMenu} from './account-menu.tsx'
-import {hasJoyHouseDesktopHost} from './gateway-bridge.ts'
+import {hasJoyHouseDesktopHost,registerPersonalShortcut} from './account-bridge.ts'
 import { product } from './product.ts'
 import { createNavigation } from '@joyhouse/ui'
 import { createWorkspaceDock } from './workspace-dock.ts'
 import type { MainPanelId } from '@deepseek-ai/dsh-client-ui-layout/client'
 import { WorkspaceHost, WorkspaceMount } from './workspace-host.tsx'
 import { WorkbenchPanel } from './workbench-action.tsx'
-import { LifeOSBrandMark, LifeOSBrandName } from './brand.tsx'
+import { LifeOSBrandMark, LifeOSBrandName, LifeOSHeroBrand } from './brand.tsx'
 import { JoyHouseSidebarActions } from './sidebar-actions.tsx'
-import { JoyHouseGatewaySettings } from './gateway-settings.tsx'
-import type { JoyHouseGatewayInjected } from './gateway-settings.tsx'
 import { en, zh, type JoyHouseKey } from './locales.ts'
+import { DisabledAccountSwitch, ProviderCardSwitch } from './provider-switch.tsx'
+import { modelSettingsNamespace, type ModelAvailability } from '../model-availability.ts'
+import { observeComposerHint } from './composer-hint.ts'
+import { ModelSetup } from './model-setup.tsx'
+import { supportLegacyModelMenu } from './model-menu-placement.ts'
+import { observeLifeOSWelcome } from './welcome-notice.ts'
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface LocaleNamespaceMap {
@@ -31,7 +36,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
 const NS = 'joyhouse.workbench'
 
 /** The client services required for locale-aware onboarding and sidebar UI. */
-export const inject = ['slots', 'locale', 'layout']
+export const inject = ['slots', 'locale', 'layout', 'configForms']
 
 /**
  * Registers the workbench trigger and knowledge entry in the official sidebar.
@@ -39,7 +44,30 @@ export const inject = ['slots', 'locale', 'layout']
  */
 export function apply(ctx: ClientContext): void {
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'joyhouse-workbench: copy dictionaries')
-  const t = ctx.locale.bind(NS) as JoyHouseGatewayInjected['t']
+  const t = ctx.locale.bind(NS)
+  if (product.edition === 'life' && typeof document !== 'undefined') {
+    if (hasJoyHouseDesktopHost()) {
+      ctx.effect(registerPersonalShortcut, 'joyhouse-workbench: open personal preparation')
+      ctx.slots.inject('settings.models.sign-in', () => ctx.slots.register({
+        name: 'settings.models.sign-in', priority: -100, locale: NS, inject: () => ({ t }),
+      }, ModelSetup))
+    }
+    ctx.effect(() => observeLifeOSWelcome(document, ctx.locale.bind('settings.models'), t), 'joyhouse-workbench: welcome notice')
+    const conversation = ctx.locale.bind('conversation')
+    ctx.effect(() => observeComposerHint(document, () => conversation('placeholder.hero'), () => t('composerHint')), 'joyhouse-workbench: conversation hint')
+    ctx.effect(() => supportLegacyModelMenu(document), 'joyhouse-workbench: legacy model menu placement')
+  }
+
+  const form = ctx.configForms.get<ModelAvailability>(modelSettingsNamespace)
+  ctx.slots.inject('settings.models.provider-card', () => {
+    const disposers = ['llm-pi-ai', 'llm-deepseek', 'llm-deepseek-account'].map(key => ctx.slots.register({
+      name: 'settings.models.provider-card', key, inject: () => ({ form, t }),
+    }, ProviderCardSwitch))
+    return () => { for (const dispose of disposers) dispose() }
+  })
+  ctx.slots.inject('settings.models.footer', () => ctx.slots.register({
+    name: 'settings.models.footer', id: 'joyhouse-disabled-deepseek-account', inject: () => ({ form, t }),
+  }, DisabledAccountSwitch))
 
   if (hasJoyHouseDesktopHost()) ctx.slots.inject('settings.launcher', () => ctx.slots.register({
     name: 'settings.launcher', priority: -100, locale: NS, inject: () => ({t}),
@@ -68,14 +96,6 @@ export function apply(ctx: ClientContext): void {
     name: 'joyhouse.workspace', id: 'workbench', inject: () => ({ t }),
   }, WorkbenchPanel))
 
-  ctx.slots.inject('settings.section', () => ctx.slots.register({
-    name: 'settings.section',
-    id: 'joyhouse-gateway',
-    order: 20,
-    label: () => t('gatewayEntry'),
-    inject: (): JoyHouseGatewayInjected => ({ t }),
-  }, JoyHouseGatewaySettings))
-
   ctx.slots.inject('sidebar.footer.action', () => ctx.slots.register({
     name: 'sidebar.footer.action',
     id: 'joyhouse-workbench',
@@ -91,4 +111,9 @@ export function apply(ctx: ClientContext): void {
   ctx.slots.inject('sidebar.brand.name', () => ctx.slots.register({
     name: 'sidebar.brand.name', priority: -100,
   }, LifeOSBrandName))
+  if (product.edition === 'life') {
+    ctx.slots.inject('conversation.hero.brand.mark', () => ctx.slots.register({
+      name: 'conversation.hero.brand.mark', priority: -100, locale: NS,
+    }, LifeOSHeroBrand))
+  }
 }

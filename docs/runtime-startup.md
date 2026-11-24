@@ -19,11 +19,26 @@ pnpm runtime:prepare --force  # 原生模块等损坏时重装依赖
 
 需要测试压缩包安装流程时使用 `pnpm desktop:dev:packaged`（确保未手工设置 `JOYHOUSE_DEV_RUNTIME_DIR`）。正式安装器仍通过固定发行、平台 SHA-256 和构建记录校验。
 
+## macOS 自包含安装包
+
+在目标架构的 Mac 构建。先将 `runtime-assets.json` 固定的 Node.js 与 pnpm 压缩包，以及 `upstream.json` 固定的对应架构 Harness ZIP 放进同一个目录。
+
+```bash
+pnpm --filter @joyhouse/desktop tauri build --features bundled-runtime --bundles app --no-sign
+node scripts/stage-lifeos-offline-app.mjs \
+  'apps/desktop/src-tauri/target/release/bundle/macos/Joyhouse Life OS.app' \
+  /path/to/runtime-archives
+```
+
+脚本核对三份压缩包的摘要，并将创作者的生产依赖包进插件制品。资源写入后再签名应用和制作 DMG。首启从安装包校验、解压运行时，离线安装内置插件。使用云端模型、同步和第三方在线服务仍需联网。
+
 ### 网页提示 authentication required
 
 Harness 0.2 的网页需要使用当前进程输出的认证入口。不要把日志中的普通 `http://127.0.0.1:端口` 当作首次登录链接；在桌面菜单中使用「在浏览器中打开」或复制服务地址，由宿主提供当前认证链接。链接含本机访问令牌，不要分享；重启后应重新获取。
 
-开发版外壳和 Vite/HMR 统一使用 `127.0.0.1`，与 Harness iframe 保持同站点，以兼容官方 `SameSite=Strict` Cookie。更新此配置后必须 Ctrl+C 停止旧开发进程并重新执行 `pnpm desktop:dev`，仅刷新旧的 `localhost` 窗口不会更新外壳来源。正式安装版 WebView 来源不同，需单独验证，不能用开发版检查替代。
+开发版外壳和 Vite/HMR 统一使用 `127.0.0.1`，与 Harness iframe 保持同站点，以兼容官方 `SameSite=Strict` Cookie。更新此配置后需停止并重新启动 `pnpm desktop:dev`。
+
+Windows 正式版外壳使用 WebView2 的 `http://tauri.localhost` 来源。内嵌页通过同站点的 `http://harness.tauri.localhost:<实际端口>` 进入，原生进程仍绑定 `127.0.0.1`，只为当前端口添加精确的 Harness 信任项。启动令牌、Cookie 属性及对页面来源的检查维持原有规则。桌面菜单打开外部浏览器时使用进程原始认证链接。固定版本的 Harness 将子域视为非字面回环主机，Windows 打包版会选用页面内置的目录选择器，并按浏览器连接模式展示配置文档入口。
 
 ### 编译报磁盘空间不足
 

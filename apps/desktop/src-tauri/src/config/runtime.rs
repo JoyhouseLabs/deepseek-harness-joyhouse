@@ -179,6 +179,9 @@ fn get_node_version_of(node: &Path) -> Option<String> {
 
 /// 检测本地是否存在版本兼容的 Node.js 环境，返回其二进制路径
 pub fn get_local_node_path() -> Option<PathBuf> {
+    if BUNDLED_RUNTIME {
+        return None;
+    }
     let node = find_local_node_binary()?;
     let version = get_node_version_of(&node)?;
     is_supported_node_version(&version).then_some(node)
@@ -363,7 +366,11 @@ pub fn is_runtime_compatible(app_handle: &tauri::AppHandle) -> bool {
         return false;
     }
     let stdout = String::from_utf8_lossy(&output.stdout);
-    is_supported_node_version(stdout.trim())
+    if BUNDLED_RUNTIME {
+        stdout.trim() == NODE_VERSION
+    } else {
+        is_supported_node_version(stdout.trim())
+    }
 }
 
 /// 从打包的 Harness 清单读取 dsh 版本（界面展示用）
@@ -402,7 +409,7 @@ pub fn runtime_info<R: Runtime>(app: &AppHandle<R>, port: u16) -> RuntimeInfo {
         dsh_version: get_dsh_version(app),
         node_version: get_active_node_version(),
         service_url: get_dsh_service_url(port),
-        launch_url: crate::service::workflow::auth::launch_url(port),
+        launch_url: crate::service::workflow::auth::iframe_launch_url(port),
         // 用户数据所在目录 = $DSH_HOME（release 为官方 ~/.dsh，debug 为独立
         // ~/.dsh.dev，见 get_dsh_data_path），不再是 AppData
         data_dir: get_dsh_data_path(app).to_string_lossy().into_owned(),

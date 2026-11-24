@@ -1,3 +1,4 @@
+import { CreatorGatewaySettings } from './gateway-settings.tsx';
 import { ModulePane, useNavigation, type Navigation, type WorkspaceProps } from '@joyhouse/ui';
 import type { Context as ClientContext } from '@deepseek-ai/cordis';
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
@@ -53,7 +54,7 @@ function Action({ wide, t, navigation }: PropsRuntime<'sidebar.footer.action'> &
 }
 function CreatorPanel({ navigation, state, controls, api, t }: WorkspaceProps & Injected): React.JSX.Element {
     return <ModulePane id="creator" state={state}>
-        {state.visited.includes('creator') && <Studio api={api} t={t} controls={controls} close={() => navigation.chat()}/>}
+        {state.visited.includes('creator') && <Studio visible={state.active==='creator'} api={api} t={t} controls={controls} close={() => navigation.chat()}/>}
     </ModulePane>;
 }
 export function apply(ctx: ClientContext): void {
@@ -65,4 +66,6 @@ export function apply(ctx: ClientContext): void {
     const t = ctx.locale.bind('joyhouse.creator') as Translate, api = createApi(connection.rpc);
     ctx.slots.inject('sidebar.footer.action', () => ctx.slots.register({ name: 'sidebar.footer.action', id: 'joyhouse-creator', order: -8, inject: (): Injected => ({ t, api, navigation }) }, Action));
     ctx.slots.inject('joyhouse.workspace', () => ctx.slots.register({ name: 'joyhouse.workspace', id: 'joyhouse-creator-panel', inject: () => ({ t, api }) }, CreatorPanel));
+    ctx.slots.inject('settings.section', () => ctx.slots.register({name:'settings.section',id:'joyhouse-creator-media',order:21,label:()=>t('mediaGateway'),inject:()=>({api,t})},CreatorGatewaySettings));
+
 }

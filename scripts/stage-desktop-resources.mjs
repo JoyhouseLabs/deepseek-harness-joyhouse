@@ -92,7 +92,7 @@ try {
 
   await mkdir(resourceDir, { recursive: true })
   for (const existing of await readdir(resourceDir)) {
-    if (/^joyhouse-dsh-(workbench|knowledge|creator|workos)-.+\.tgz$/.test(existing) && existing !== tarballName && !extensionArtifacts.includes(existing)) {
+    if (/^joyhouse-dsh-(workbench|knowledge|creator|mingli|workos)-.+\.tgz$/.test(existing) && existing !== tarballName && !extensionArtifacts.includes(existing)) {
       await rm(join(resourceDir, existing))
     }
   }

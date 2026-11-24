@@ -3,10 +3,10 @@ import { createPortal } from 'react-dom'
 import type { PropsRenderSlots, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import { useNavigation } from '@joyhouse/ui'
 import type { Navigation } from '@joyhouse/ui'
-import type { JoyHouseGatewayInjected } from './gateway-settings.tsx'
+import type { WorkbenchTranslate } from './locales.ts'
 import type { WorkspaceDock } from './workspace-dock.ts'
 
-export interface WorkspaceInjected extends JoyHouseGatewayInjected { navigation: Navigation; dock: WorkspaceDock }
+export interface WorkspaceInjected extends WorkbenchTranslate { navigation: Navigation; dock: WorkspaceDock }
 type Props = PropsRuntime<'shell.overlay'> & PropsRenderSlots<'joyhouse.workspace'> & WorkspaceInjected
 
 /** Native routing owns layout. This component only supplies our portal's mount. */

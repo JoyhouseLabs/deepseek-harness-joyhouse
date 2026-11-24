@@ -7,18 +7,30 @@ import { createHash } from 'node:crypto'
 const root = resolve(import.meta.dirname, '..')
 const destination = process.argv[2]
 if (!destination) throw Error('Usage: node scripts/export-desktop-core.mjs <output-directory>')
-const out = resolve(destination), version = '0.1.5'
+const out = resolve(destination), version = '0.1.12'
 const tracked = execFileSync('git', ['ls-files','-z'], {cwd:root,encoding:'utf8'}).split('\0').filter(Boolean)
+// Include reviewed core sources that may be untracked in the current worktree.
+const reviewed = [
+ 'apps/desktop/src-tauri/runtime-assets.json',
+ 'apps/desktop/src-tauri/src/desktop/webkit-model-compat.js',
+ 'apps/desktop/src-tauri/src/service/download/bundled.rs',
+ 'apps/desktop/src-tauri/src/service/vault/decision.rs',
+ 'apps/desktop/src-tauri/src/service/vault/decision_tests.rs',
+ 'apps/desktop/src/utils/harness-url.test.ts',
+ 'packages/joyhouse-dsh-workbench/src/client/provider-switch.tsx',
+ 'packages/joyhouse-dsh-workbench/src/llm.ts',
+ 'packages/joyhouse-dsh-workbench/src/model-availability.ts',
+]
 const allowed = p => ['package.json','pnpm-workspace.yaml','pnpm-lock.yaml','desktop.product.json','upstream.json','integration/profile.manifest.json'].includes(p)
  || ['apps/desktop/','packages/joyhouse-ui/','packages/joyhouse-dsh-workbench/'].some(prefix=>p.startsWith(prefix))
  || ['scripts/desktop-dev.mjs','scripts/stage-desktop-resources.mjs','scripts/verify-product-resources.mjs'].includes(p)
  || ['runtime/package.json','runtime/package-lock.json','runtime/runtime.json'].includes(p) || p.startsWith('runtime/scripts/')
-const files=tracked.filter(p=>allowed(p)&&!p.startsWith('apps/desktop/src-tauri/resources/joyhouse/'))
+const files=[...new Set([...tracked,...reviewed])].filter(p=>allowed(p)&&!p.startsWith('apps/desktop/src-tauri/resources/joyhouse/')).sort()
 const temp=mkdtempSync(join(tmpdir(),'joyhouse-desktop-core-'))
 try {
  const hashes={}
  for(const p of files){const data=readFileSync(join(root,p));hashes[p]=createHash('sha256').update(data).digest('hex');mkdirSync(dirname(join(temp,p)),{recursive:true});copyFileSync(join(root,p),join(temp,p))}
- const receipt={name:'@joyhouse/desktop-core',version,sourceRepository:'https://github.com/JoyhouseLabs/deepseek-harness-joyhouse',sourceCommit:execFileSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8'}).trim(),files:hashes}
+ const receipt={name:'@joyhouse/desktop-core',version,sourceRepository:'https://github.com/JoyhouseLabs/deepseek-harness-joyhouse',sourceCommit:execFileSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8'}).trim(),sourceDirty:execFileSync('git',['status','--porcelain'],{cwd:root,encoding:'utf8'}).trim().length>0,files:hashes}
  writeFileSync(join(temp,'desktop-core.json'),JSON.stringify(receipt,null,2)+'\n')
  mkdirSync(out,{recursive:true})
  const artifact=`joyhouse-desktop-core-${version}.tgz`

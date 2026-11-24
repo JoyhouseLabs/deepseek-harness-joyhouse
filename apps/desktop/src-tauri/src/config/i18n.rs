@@ -49,6 +49,7 @@ pub fn t(key: &str) -> String {
         "download.failed" => ("下载失败", "Download failed"),
         "install.downloading" => ("正在下载", "Downloading"),
         "install.extracting" => ("正在解压", "Extracting"),
+        "install.verifying_bundled" => ("正在校验内置", "Verifying bundled"),
         "install.downloaded" => ("已下载", "Downloaded"),
         "install.done" => ("依赖已安装完毕", "Dependencies installed"),
         "menu.application" => ("应用", "Application"),

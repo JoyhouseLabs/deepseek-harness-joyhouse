@@ -13,3 +13,6 @@ __pycache__/
 services/library-sync/data/
 data/
 *.joyhouse-connection.json
+
+# Optional plugin distribution artifacts
+dist/plugins/

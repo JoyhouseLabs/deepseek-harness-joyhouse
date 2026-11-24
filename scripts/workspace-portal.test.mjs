@@ -35,6 +35,7 @@ test('packaged workspace preserves editor DOM across native routing, focus and s
   const selectPanel = activePanelId => { panel = { activePanelId }; for (const fn of listeners) fn() }
   plugin.apply({
     locale: { register: () => () => {}, bind: () => key => key },
+    configForms: { get: () => ({}) },
     provide: (name, value) => services.set(name, value),
     effect: install => { disposers.push(install()) },
     layout: { selectPanel, panelInfo: { getSnapshot: snapshot, subscribe } },

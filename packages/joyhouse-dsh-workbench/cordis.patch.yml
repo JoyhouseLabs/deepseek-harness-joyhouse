@@ -1,3 +1,14 @@
+# Keep the official LLM registry with desktop provider availability settings.
+- id: llm
+  name: '@deepseek-ai/dsh-llm'
+  disabled: true
+
+# The wrapped service uses the same official Remote contract.
+- id: typert-loader
+  config:
+    packages:
+      - '@deepseek-ai/dsh-llm'
+
 # Optional managed provider. Keep the official model defaults and user choices.
 - id: llm-pi-ai
   config:
@@ -24,6 +35,8 @@
 # The Host row makes this package active, and its dsh.client declaration
 # contributes both the JoyHouse onboarding step and the workbench sidebar UI.
 - insert:
+    - id: joyhouse-model-availability
+      name: '@joyhouse/dsh-workbench/llm'
     - id: joyhouse-workbench
       name: '@joyhouse/dsh-workbench'
 

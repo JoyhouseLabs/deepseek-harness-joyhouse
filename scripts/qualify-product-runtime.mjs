@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve, basename } from 'node:path'
 import { createHash, randomUUID } from 'node:crypto'
 
-const [runtimeArg, resourcesArg, reportArg] = process.argv.slice(2)
+const [runtimeArg, resourcesArg, reportArg, optionalArchive] = process.argv.slice(2)
 assert.ok(runtimeArg && resourcesArg && reportArg, 'Usage: node qualify-product-runtime.mjs RUNTIME RESOURCES REPORT')
 const runtime = resolve(runtimeArg), resources = resolve(resourcesArg), reportPath = resolve(reportArg)
 const manifest = JSON.parse(readFileSync(join(resources, 'product-manifest.json')))
@@ -82,8 +82,13 @@ try {
   await run(['--profile', manifest.profile.id, '--dump-config'])
   for (const plugin of plugins) {
     assert.equal(basename(plugin.artifact), plugin.artifact)
-    const archive = join(resources, plugin.artifact)
-    assert.equal(createHash('sha256').update(readFileSync(archive)).digest('hex'), plugin.sha256)
+    const bytes = readFileSync(join(resources, plugin.artifact))
+    assert.equal(createHash('sha256').update(bytes).digest('hex'), plugin.sha256)
+    // The native host stages bundled resources before giving their paths to pnpm.
+    const staging = join(home, 'product')
+    mkdirSync(staging, { recursive: true })
+    const archive = join(staging, plugin.artifact)
+    writeFileSync(archive, bytes)
     await run(['plugin', '--profile', manifest.profile.id, 'add', archive, '--ignore-scripts', '--config.auto-install-peers=false'])
     const installed = JSON.parse(readFileSync(join(profile, 'node_modules', plugin.package, 'package.json')))
     assert.equal(installed.version, plugin.version)
@@ -95,6 +100,11 @@ try {
   report.checks.officialInstallAndComposition = 'passed'
   await start(); report.checks.authenticatedWeb = 'passed'
   if (report.edition === 'life') {
+    if (plugins.some(p => p.package === '@joyhouse/dsh-mingli')) {
+      await rpc('joyhouse-mingli', 'status', {}, true)
+      assert.deepEqual(await rpc('joyhouse-mingli', 'status'), { configured: false })
+      report.checks.mingliOwnerOnlyAndOptionalConfiguration = 'passed'
+    }
     await rpc('joyhouse-vault', 'status', {}, true)
     await rpc('joyhouse-creator', 'state', {}, true)
     await rpc('joyhouse-vault', 'set-root')
@@ -102,6 +112,15 @@ try {
     const content = '# Upgrade qualification\n\nKeep this writing.\n'
     await rpc('joyhouse-vault', 'write', { path: note, content })
     assert.equal((await rpc('joyhouse-vault', 'read', { path: note })).content, content)
+    const mediaConfig = await rpc('joyhouse-creator', 'media.config')
+    assert.equal(mediaConfig.configured, false)
+    const mediaTools = await rpc('joyhouse-creator', 'media.tools')
+    assert.equal(typeof mediaTools.ffmpeg, 'boolean')
+    await rpc('joyhouse-creator', 'media.configure', { mode: 'custom', baseUrl: 'https://qualification.invalid/v1', imageModel: mediaConfig.imageModel, videoModel: mediaConfig.videoModel, apiKey: 'synthetic-qualification-key' })
+    const configured = await rpc('joyhouse-creator', 'media.config')
+    assert.equal(configured.configured, true)
+    assert.ok(!JSON.stringify(configured).includes('synthetic-qualification-key'))
+    report.checks.creatorMediaAndCredentialBoundary = 'passed'
     const state = await rpc('joyhouse-creator', 'state')
     await rpc('joyhouse-creator', 'identity.save', { version: state.version, operationId: randomUUID(), profile: { name: 'Synthetic', positioning: 'Synthetic', audience: 'Test', tone: 'Clear', boundaries: 'No invented facts', platform: 'Article', style: '' } })
     await stop(web); await start()
@@ -121,6 +140,21 @@ try {
   }
   report.checks.anonymousDenied = 'passed'
   await stop(web)
+  if (optionalArchive) {
+    assert.ok(!manifest.profile.bundles.includes('@joyhouse/dsh-mingli'))
+    assert.ok(!plugins.some(p => p.package === '@joyhouse/dsh-mingli'))
+    await run(['plugin','--profile',manifest.profile.id,'add',resolve(optionalArchive),'--ignore-scripts','--config.auto-install-peers=false'])
+    const installed=JSON.parse(readFileSync(join(profile,'node_modules/@joyhouse/dsh-mingli/package.json')))
+    assert.equal(installed.name,'@joyhouse/dsh-mingli')
+    await start()
+    await rpc('joyhouse-mingli','status',{},true)
+    assert.deepEqual(await rpc('joyhouse-mingli','status'),{configured:false})
+    await stop(web)
+    await run(['plugin','--profile',manifest.profile.id,'remove','@joyhouse/dsh-mingli','--config.auto-install-peers=false'])
+    assert.ok(!(await run(['--profile',manifest.profile.id,'--dump-config'])).includes('@joyhouse/dsh-mingli'))
+    report.checks.optionalMingliInstallLoadAndUninstall='passed'
+    report.optionalMingliVersion=installed.version
+  }
   // The original official profile must remain usable independently of the product profile.
   const original = await run(['--profile', 'web', '--dump-config'])
   assert.ok(!original.includes('@joyhouse/dsh-'))

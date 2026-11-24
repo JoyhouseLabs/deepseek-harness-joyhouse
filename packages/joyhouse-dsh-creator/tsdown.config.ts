@@ -1,7 +1,13 @@
+import { createRequire } from 'node:module'
 import { defineConfig } from 'tsdown'
+
+// twitter-text imports bare punycode; bundle its pinned browser implementation, not a Node builtin.
+const TEXT_ALIASES = { punycode: createRequire(import.meta.url).resolve('punycode/') }
 
 const PACKAGE_NAME = '@joyhouse/dsh-creator'
 const NODE_EXTERNALS = new Set([
+  'sharp',
+  '@deepseek-ai/dsh-credentials',
   '@deepseek-ai/dsh-client-connection',
   '@deepseek-ai/cordis',
   '@deepseek-ai/dsh-llm',
@@ -23,6 +29,7 @@ export default defineConfig([
       index: 'src/index.ts',
     },
     outDir: 'lib',
+    alias: TEXT_ALIASES,
     format: 'esm',
     platform: 'node',
     target: 'es2024',
@@ -39,6 +46,7 @@ export default defineConfig([
     name: `${PACKAGE_NAME}/client`,
     entry: { client: 'src/client/index.tsx' },
     outDir: 'lib',
+    alias: TEXT_ALIASES,
     format: 'cjs',
     platform: 'browser',
     target: 'es2022',

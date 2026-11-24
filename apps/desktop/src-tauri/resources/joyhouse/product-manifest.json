@@ -35,9 +35,9 @@
   },
   "plugin": {
     "package": "@joyhouse/dsh-workbench",
-    "version": "0.4.6",
-    "artifact": "joyhouse-dsh-workbench-0.4.6.tgz",
-    "sha256": "f78dea35e2f06938e91d31490296c7edcc33f16c257cfbf55d26b251f0fd630d"
+    "version": "0.4.18",
+    "artifact": "joyhouse-dsh-workbench-0.4.18.tgz",
+    "sha256": "b0356646a5200c55fcd0477a0f3da9106424e1c30f0f6a719661921fbac33461"
   },
   "plugins": [
     {
@@ -48,9 +48,9 @@
     },
     {
       "package": "@joyhouse/dsh-creator",
-      "version": "0.2.4",
-      "artifact": "joyhouse-dsh-creator-0.2.4.tgz",
-      "sha256": "51c2c53c4b6cec43641be17c1daa67fe95f01de948cb551990f5386cc23b5930"
+      "version": "0.15.4",
+      "artifact": "joyhouse-dsh-creator-0.15.4.tgz",
+      "sha256": "8759698a796357e3571c47e0a4d0ec82688e873e91a4ec503233a4c4e73c2354"
     }
   ],
   "gateway": {

@@ -1,10 +1,10 @@
 import type { InjectFace, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import type { Navigation } from '@joyhouse/ui'
-import type { JoyHouseGatewayInjected } from './gateway-settings.tsx'
+import type { WorkbenchTranslate } from './locales.ts'
 import { JoyHouseWorkbenchAction } from './workbench-action.tsx'
 
-type SidebarActionsProps = PropsRuntime<'sidebar.footer.action'> & InjectFace<JoyHouseGatewayInjected> & { navigation: Navigation }
+type SidebarActionsProps = PropsRuntime<'sidebar.footer.action'> & InjectFace<WorkbenchTranslate> & { navigation: Navigation }
 
 /** Own the vertical layout inside the upstream footer's horizontal slot row. */
 export function JoyHouseSidebarActions(props: SidebarActionsProps): React.JSX.Element {

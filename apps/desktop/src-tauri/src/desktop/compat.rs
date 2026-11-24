@@ -1,4 +1,4 @@
-//! WebKit 兼容桥：为旧版 WebKit（< Safari 17.4）补齐 `AbortSignal.any`。
+//! WebKit 兼容桥，为旧版引擎补齐 Harness 使用的标准 API。
 //!
 //! 背景：dsh 的浏览器端代码（`dsh-client-connection` 的 fetch carrier、
 //! `dsh-api-gateway` 等）直接调用 `AbortSignal.any([AbortSignal.timeout(...), signal])`
@@ -17,6 +17,10 @@
 //! （`window.__dsh_abortsignal_any__`），重复注入安全——宿主页面若已自带
 //! polyfill（部分 dsh 发行版在 index.html 里内联过 `data-codex-abortsignal-polyfill`），
 //! 本脚本会自动让位，不会覆盖原生或已存在的实现。
+
+/// 模型页首次加载使用 Promise.withResolvers 和 Array.prototype.toSorted。
+#[cfg(not(windows))]
+pub(crate) const MODEL_SETTINGS_SHIM_JS: &str = include_str!("webkit-model-compat.js");
 
 /// 注入 `AbortSignal.any` 的幂等 polyfill（WebKit 17.3 / WebKitGTK 缺失时启用）。
 ///

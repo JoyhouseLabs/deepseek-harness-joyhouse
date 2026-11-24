@@ -79,7 +79,9 @@ for (const patch of [packagePatch, integrationPatch]) {
   assert.doesNotMatch(patch, /id: agent-default-model/)
   assert.match(patch, /joyhouse:/)
   assert.match(patch, /apiKeyEnv: JOYHOUSE_GATEWAY_TOKEN/)
-  assert.doesNotMatch(patch, /disabled:/, 'JoyHouse must keep official UI and fallback providers available')
+  const disabledEntries = [...patch.matchAll(/^- id: ([^\n]+)\n(?:  (?!disabled:)[^\n]*\n)*  disabled: true$/gm)]
+  assert.deepEqual(disabledEntries.map(match => match[1]), ['llm'])
+  assert.match(patch, /id: joyhouse-model-availability\n      name: '@joyhouse\/dsh-workbench\/llm'/)
 }
 
 for (const standaloneConfig of [packageTsconfig, packageBuild]) {

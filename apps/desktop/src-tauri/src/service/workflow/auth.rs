@@ -3,6 +3,16 @@ use reqwest::header::{HeaderMap, HeaderValue, COOKIE, LOCATION, SET_COOKIE};
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
+// Windows 正式版外壳由 WebView2 映射到 http://tauri.localhost。
+// 子域保持同站点并拥有独立来源，外壳与 Harness 各自保留原有的访问权限。
+#[cfg(windows)]
+const PACKAGED_IFRAME_HOST: &str = "harness.tauri.localhost";
+// WKWebView compares the localhost host of the packaged tauri: shell when
+// deciding whether the iframe can set and send the Strict session cookie.
+// Harness already recognizes localhost while binding only to 127.0.0.1.
+#[cfg(target_os = "macos")]
+const PACKAGED_IFRAME_HOST: &str = "localhost";
+
 #[derive(Default)]
 struct LaunchAuth {
     pid: u32,
@@ -101,6 +111,22 @@ pub fn launch_url(port: u16) -> Option<String> {
     } else {
         None
     }
+}
+
+#[cfg(windows)]
+pub(super) fn packaged_iframe_authority(port: u16) -> Option<String> {
+    (!cfg!(debug_assertions)).then(|| format!("{PACKAGED_IFRAME_HOST}:{port}"))
+}
+
+pub fn iframe_launch_url(port: u16) -> Option<String> {
+    let launch = launch_url(port)?;
+    #[cfg(any(windows, target_os = "macos"))]
+    if !cfg!(debug_assertions) {
+        let mut url = tauri::Url::parse(&launch).ok()?;
+        url.set_host(Some(PACKAGED_IFRAME_HOST)).ok()?;
+        return Some(url.into());
+    }
+    Some(launch)
 }
 
 fn session_cookie(headers: &HeaderMap) -> Option<String> {

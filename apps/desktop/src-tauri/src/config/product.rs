@@ -122,6 +122,16 @@ fn product_dir_in(root: &Path) -> Option<PathBuf> {
         .then_some(nested)
 }
 
+pub fn bundled_runtime_dir(app_handle: &AppHandle) -> Result<PathBuf, String> {
+    let root = app_handle
+        .path()
+        .resource_dir()
+        .map_err(|e| format!("BUNDLED_RUNTIME_MISSING: {e}"))?;
+    product_dir_in(&root)
+        .map(|dir| dir.join("runtime"))
+        .ok_or_else(|| format!("BUNDLED_RUNTIME_MISSING: {}", root.display()))
+}
+
 fn source_product_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("resources")
@@ -312,17 +322,22 @@ pub struct ProductRuntimeAsset {
     pub digest: String,
 }
 
+pub fn runtime_target() -> Result<&'static str, String> {
+    match (std::env::consts::OS, std::env::consts::ARCH) {
+        ("windows", "x86_64") => Ok("win32-x64"),
+        ("macos", "aarch64") => Ok("darwin-arm64"),
+        ("macos", "x86_64") => Ok("darwin-x64"),
+        ("linux", "x86_64") => Ok("linux-x64"),
+        (os, arch) => Err(format!("PRODUCT_RUNTIME_PLATFORM: unsupported platform {os} {arch}")),
+    }
+}
+
 pub fn product_runtime_asset(manifest: &ProductManifest) -> Result<ProductRuntimeAsset, String> {
-    let name = match (std::env::consts::OS, std::env::consts::ARCH) {
-        ("windows", "x86_64") => "deepseek-harness-pkg-windows.zip",
-        ("macos", "aarch64") => "deepseek-harness-pkg-macos-arm64.zip",
-        ("macos", "x86_64") => "deepseek-harness-pkg-macos-x64.zip",
-        ("linux", "x86_64") => "deepseek-harness-pkg-linux.zip",
-        (os, arch) => {
-            return Err(format!(
-                "PRODUCT_RUNTIME_PLATFORM: unsupported platform {os} {arch}"
-            ))
-        }
+    let name = match runtime_target()? {
+        "win32-x64" => "deepseek-harness-pkg-windows.zip",
+        "darwin-arm64" => "deepseek-harness-pkg-macos-arm64.zip",
+        "darwin-x64" => "deepseek-harness-pkg-macos-x64.zip",
+        _ => "deepseek-harness-pkg-linux.zip",
     };
     let digest = manifest
         .runtime
@@ -418,13 +433,7 @@ pub fn validate_runtime_receipt(
         .ok_or_else(|| {
             "PRODUCT_RUNTIME_BUILD_MISMATCH: Joyhouse runtime build receipt is missing".to_string()
         })?;
-    let target = match (std::env::consts::OS, std::env::consts::ARCH) {
-        ("macos", "aarch64") => "darwin-arm64",
-        ("macos", "x86_64") => "darwin-x64",
-        ("windows", "x86_64") => "win32-x64",
-        ("linux", "x86_64") => "linux-x64",
-        _ => return Err("PRODUCT_RUNTIME_PLATFORM: unsupported platform".to_string()),
-    };
+    let target = runtime_target()?;
     if receipt["schemaVersion"].as_u64() != Some(1)
         || receipt["version"].as_str() != Some(manifest.runtime.version.as_str())
         || receipt["commit"].as_str() != Some(manifest.runtime.release.commit.as_str())

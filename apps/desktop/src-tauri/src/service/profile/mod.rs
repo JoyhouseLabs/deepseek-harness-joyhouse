@@ -292,6 +292,16 @@ fn init_profile_dir_with_bundles<T: AsRef<str>>(
     Ok(())
 }
 
+fn retired_mingli_bundle(dir: &std::path::Path) -> bool {
+    // Only the two local bundled prototypes are retired. Explicit optional installs remain intact.
+    let path = dir.join("node_modules/@joyhouse/dsh-mingli/package.json");
+    fs::read_to_string(path)
+        .ok()
+        .and_then(|raw| serde_json::from_str::<serde_json::Value>(&raw).ok())
+        .and_then(|value| value.get("version").and_then(|v| v.as_str()).map(String::from))
+        .is_some_and(|version| matches!(version.as_str(), "0.1.0" | "0.1.1"))
+}
+
 /// 确保托管 profile 至少以前缀顺序包含产品基础 bundles，同时保留用户额外安装的
 /// bundle。Workbench 本身由安装命令成功后追加，避免 profile 暂时引用缺失包。
 pub(crate) fn ensure_managed_scaffold(
@@ -333,12 +343,14 @@ pub(crate) fn ensure_managed_scaffold(
         .filter_map(|value| value.as_str().map(String::from))
         .collect();
     let mut normalized = required_bundles.to_vec();
+    let retire_mingli = retired_mingli_bundle(&dir);
     normalized.extend(
         existing
             .iter()
             .filter(|bundle| !required_bundles.contains(bundle))
             // Retire the previously bundled enterprise entry without deleting its data.
             .filter(|bundle| config::ENTERPRISE || bundle.as_str() != "@joyhouse/dsh-workos")
+            .filter(|bundle| !retire_mingli || bundle.as_str() != "@joyhouse/dsh-mingli")
             .cloned(),
     );
     if existing != normalized {
@@ -354,6 +366,22 @@ pub(crate) fn ensure_managed_scaffold(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mingli_retirement_only_targets_bundled_prototypes_and_preserves_files() {
+        let unique = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
+        let root = std::env::temp_dir().join(format!("mingli-retirement-{}-{unique}", std::process::id()));
+        let directory = root.join("node_modules/@joyhouse/dsh-mingli");
+        fs::create_dir_all(&directory).unwrap();
+        let path = directory.join("package.json");
+        assert!(!retired_mingli_bundle(&root));
+        for (version, retired) in [("0.1.0", true), ("0.1.1", true), ("0.2.0", false), ("1.0.0", false)] {
+            fs::write(&path, format!("{{\"version\":\"{version}\"}}")).unwrap();
+            assert_eq!(retired_mingli_bundle(&root), retired);
+            assert!(path.is_file());
+        }
+        fs::remove_dir_all(root).unwrap();
+    }
 
     #[test]
     fn normalize_id_lowercases_and_joins() {

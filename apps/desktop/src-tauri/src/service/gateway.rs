@@ -8,6 +8,7 @@ use crate::config;
 use reqwest::Url;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::AppHandle;
@@ -262,6 +263,147 @@ async fn store_gateway_token(
     Ok(())
 }
 
+const ACCOUNT_REFERENCE_PREFIX: &str = "LIFEOS_GATEWAY_";
+const PLACEHOLDER_URL: &str = "http://127.0.0.1:9/v1";
+const MEDIA_GRANT_REFERENCE: &str = "LIFEOS_MEDIA_GATEWAY_GRANT";
+
+fn managed_account_reference(route: &Value) -> Option<&str> {
+    let reference = route.get("apiKeyEnv")?.as_str()?;
+    let suffix = reference.strip_prefix(ACCOUNT_REFERENCE_PREFIX)?;
+    (suffix.len() == 24 && suffix.bytes().all(|b| b.is_ascii_digit() || matches!(b, b'A'..=b'F')))
+        .then_some(reference)
+}
+
+fn refreshed_account_route(route: &Value, reference: &str, base_url: &str, models: Value) -> Option<Value> {
+    if managed_account_reference(route) == Some(reference) && route["baseURL"] == base_url {
+        if route["models"] == models {
+            return None;
+        }
+        let mut updated = route.clone();
+        updated["models"] = models;
+        return Some(updated);
+    }
+    Some(json!({"displayName":"JoyHouse Gateway","apiKeyEnv":reference,
+        "api":"openai-completions","baseURL":base_url,"models":models}))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct AccountGrant {
+    key: String,
+    base_url: String,
+    models: Vec<String>,
+    expires_at: u64,
+    media: Option<AccountMedia>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct AccountMedia {
+    image_model: String,
+    video_model: String,
+}
+
+impl AccountGrant {
+    fn valid(&self, now: u64) -> bool {
+        matches!(self.base_url.as_str(), "https://gateway.joyhouse.chat/v1" | "https://llm.smartjob.top/v1")
+            && self.expires_at > now
+            && self.key.strip_prefix("sk-").is_some_and(|key| (24..=128).contains(&key.len())
+                && key.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_'))
+            && (1..=16).contains(&self.models.len())
+            && self.models.iter().all(|id| (1..=80).contains(&id.len())
+                && id.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.')))
+            && self.media.as_ref().is_none_or(|media| self.base_url == "https://gateway.joyhouse.chat/v1"
+                && media.image_model == "gpt-image-2" && media.video_model == "kling-video-v3"
+                && !self.models.contains(&media.image_model) && !self.models.contains(&media.video_model))
+    }
+}
+
+async fn account_route(app: &AppHandle) -> Result<(u64, Value), String> {
+    let value = call_dsh_api(app, "settings/describe", json!({})).await?;
+    let entries = value["namespaces"].as_array().ok_or("JOYHOUSE_ACCOUNT_GATEWAY_SETTINGS")?;
+    let namespace = entries.iter().find(|entry| entry["ns"] == "llm-pi-ai")
+        .ok_or("JOYHOUSE_ACCOUNT_GATEWAY_SETTINGS")?;
+    let revision = namespace["revision"].as_u64().ok_or("JOYHOUSE_ACCOUNT_GATEWAY_SETTINGS")?;
+    Ok((revision, namespace["user"]["providers"]["joyhouse"].clone()))
+}
+
+async fn update_account_route(app: &AppHandle, revision: u64, route: Value) -> Result<(), String> {
+    call_dsh_api(app, "settings/mutate", json!({"ns":"llm-pi-ai",
+        "ops":[{"op":"set","path":["providers","joyhouse"],"value":route}],"expectedRevision":revision})).await?;
+    Ok(())
+}
+
+async fn can_manage_account_route(app: &AppHandle, route: &Value) -> Result<bool, String> {
+    if managed_account_reference(route).is_some() { return Ok(true); }
+    let gateway = config::resolved_product_gateway(app)?;
+    let placeholder = route.is_null() || (route["baseURL"] == PLACEHOLDER_URL && route["apiKeyEnv"] == gateway.credential_ref);
+    Ok(placeholder && gateway.gateway_base_url.is_none() && !credential_configured(app, &gateway.credential_ref).await?)
+}
+
+async fn sync_account_media(app: &AppHandle, grant: Option<&AccountGrant>) -> Result<(), String> {
+    if let Some((grant, media)) = grant.and_then(|grant| grant.media.as_ref().map(|media| (grant, media))) {
+        let digest = format!("{:X}", Sha256::digest(grant.key.as_bytes()));
+        let reference = format!("LIFEOS_MEDIA_GATEWAY_{}", &digest[..24]);
+        if !credential_configured(app, &reference).await? {
+            store_gateway_token(app, &reference, &grant.key).await?;
+        }
+        return store_gateway_token(app, MEDIA_GRANT_REFERENCE, &json!({"reference":reference,
+            "imageModel":media.image_model,"videoModel":media.video_model,"expiresAt":grant.expires_at}).to_string()).await;
+    }
+    call_dsh_api(app, "credentials/unset", json!({"ref":MEDIA_GRANT_REFERENCE})).await?;
+    Ok(())
+}
+
+/// 仅在内置网关仍由产品管理时装入账号授权。
+pub async fn register_account_gateway(app: &AppHandle, value: Value) -> Result<&'static str, String> {
+    let grant: AccountGrant = serde_json::from_value(value).map_err(|_| "JOYHOUSE_ACCOUNT_GATEWAY_RESPONSE")?;
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
+    if !grant.valid(now) { return Err("JOYHOUSE_ACCOUNT_GATEWAY_RESPONSE".into()); }
+    sync_account_media(app, Some(&grant)).await?;
+    let (revision, route) = account_route(app).await?;
+    let old_reference = managed_account_reference(&route);
+    if !can_manage_account_route(app, &route).await? {
+        return Ok("manual");
+    }
+    let gateway = config::resolved_product_gateway(app)?;
+    let digest = format!("{:X}", Sha256::digest(grant.key.as_bytes()));
+    let reference = format!("{ACCOUNT_REFERENCE_PREFIX}{}", &digest[..24]);
+    let models: Vec<_> = grant.models.iter().map(|id| gateway.models.iter().find(|model| &model.id == id)
+        .map_or_else(|| json!({"id":id,"name":id,"contextWindow":131072,"maxTokens":8192,"input":["text"]}),
+            |model| json!({"id":id,"name":model.name,"contextWindow":model.context_window,"maxTokens":model.max_tokens,"input":["text"]}))).collect();
+    let configured = credential_configured(app, &reference).await?;
+    if !configured {
+        store_gateway_token(app, &reference, &grant.key).await?;
+    }
+    let Some(updated) = refreshed_account_route(&route, &reference, &grant.base_url, Value::Array(models)) else {
+        return Ok("ready");
+    };
+    if let Err(error) = update_account_route(app, revision, updated).await {
+        if !configured && old_reference != Some(reference.as_str()) {
+            let _ = call_dsh_api(app, "credentials/unset", json!({"ref":reference})).await;
+        }
+        return Err(error);
+    }
+    if let Some(old) = old_reference.filter(|old| *old != reference) {
+        let _ = call_dsh_api(app, "credentials/unset", json!({"ref":old})).await;
+    }
+    Ok("ready")
+}
+
+pub async fn remove_account_gateway(app: &AppHandle) -> Result<(), String> {
+    sync_account_media(app, None).await?;
+    let (revision, route) = account_route(app).await?;
+    let Some(reference) = managed_account_reference(&route) else { return Ok(()) };
+    call_dsh_api(app, "credentials/unset", json!({"ref":reference})).await?;
+    let config = config::resolved_product_gateway(app)?;
+    let models: Vec<_> = config.models.iter().map(|model| json!({"id":model.id,"name":model.name,
+        "contextWindow":model.context_window,"maxTokens":model.max_tokens,"input":["text"]})).collect();
+    update_account_route(app, revision, json!({"displayName":"JoyHouse Gateway","apiKeyEnv":config.credential_ref,
+        "api":"openai-completions","baseURL":config.gateway_base_url.as_deref().unwrap_or(PLACEHOLDER_URL),
+        "compat":{"thinkingFormat":"deepseek"},"models":models})).await
+}
+
 /// 读取当前支付与凭证状态；返回值不包含任何密钥。
 pub async fn status(app_handle: &AppHandle) -> Result<GatewayStatus, String> {
     let gateway = config::resolved_product_gateway(app_handle)?;
@@ -408,6 +550,41 @@ pub async fn sync(app_handle: &AppHandle) -> Result<GatewayStatus, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn account_catalog_tracks_additions_and_removals_with_the_same_device_credential() {
+        let reference = "LIFEOS_GATEWAY_ABCDEF0123456789ABCDEF01";
+        let url = "https://gateway.joyhouse.chat/v1";
+        let legacy = json!([{"id":"deepseek-chat"}, {"id":"deepseek-reasoner"}]);
+        let expanded = json!([{"id":"deepseek-chat"}, {"id":"deepseek-reasoner"},
+            {"id":"deepseek-v4-flash"}, {"id":"deepseek-v4-pro"}]);
+        let mut route = refreshed_account_route(&Value::Null, reference, url, legacy.clone()).unwrap();
+        route["compat"] = json!({"thinkingFormat":"deepseek"});
+        let updated = refreshed_account_route(&route, reference, url, expanded.clone()).unwrap();
+        assert_eq!(updated["models"], expanded);
+        assert_eq!(updated["apiKeyEnv"], reference);
+        assert_eq!(updated["compat"], route["compat"]);
+        assert!(refreshed_account_route(&updated, reference, url, expanded).is_none());
+        assert_eq!(refreshed_account_route(&updated, reference, url, legacy), Some(route));
+    }
+
+    #[test]
+    fn account_gateway_accepts_only_current_grants_for_known_origins() {
+        let mut grant = AccountGrant {
+            key: format!("sk-{}", "x".repeat(32)),
+            base_url: "https://gateway.joyhouse.chat/v1".into(),
+            models: vec!["deepseek-chat".into()],
+            expires_at: 2,
+            media: None,
+        };
+        assert!(grant.valid(1));
+        assert!(!grant.valid(2));
+        grant.base_url = "https://gateway.joyhouse.chat.attacker.example/v1".into();
+        assert!(!grant.valid(1));
+        assert!(managed_account_reference(&json!({"apiKeyEnv":"JOYHOUSE_GATEWAY_TOKEN"})).is_none());
+        assert_eq!(managed_account_reference(&json!({"apiKeyEnv":"LIFEOS_GATEWAY_ABCDEF0123456789ABCDEF01"})),
+            Some("LIFEOS_GATEWAY_ABCDEF0123456789ABCDEF01"));
+    }
 
     #[test]
     fn harness_remote_wire_contract_and_credential_projection() {

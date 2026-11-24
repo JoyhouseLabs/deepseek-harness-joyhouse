@@ -3,9 +3,10 @@
 //! vault 是用户可见的本地 Markdown 文件夹（Obsidian 兼容）。本模块组合
 //! `files`（路径守卫与文件操作）、`index`（链接图）、`search`（检索）与
 //! `protocol`（vault:// 资产协议），并负责 vault 根目录的持久化
-//! （`Setting.vault_root`）。除协议回调外所有函数为同步阻塞实现，
-//! 由 bridge 层的 `spawn_blocking` 包装执行。
+//! （`Setting.vault_root`）。文件操作由 bridge 层的 `spawn_blocking` 包装，
+//! 同步服务和决策模型自检使用各自的异步网络调用。
 
+pub mod decision;
 pub mod files;
 pub mod index;
 pub mod protocol;

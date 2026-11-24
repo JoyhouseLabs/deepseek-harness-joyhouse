@@ -1,3 +1,4 @@
+pub(crate) mod bundled;
 mod core;
 mod extractor;
 mod installable;

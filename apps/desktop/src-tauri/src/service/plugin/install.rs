@@ -220,7 +220,14 @@ pub(crate) async fn install_product_plugin(
         .get_webview_window("main")
         .ok_or("WINDOW_NOT_FOUND: main window missing")?;
     let target_profile_dir = crate::service::profile::profile_dir_of(app_handle, profile_id);
-    let prefer_bundled_pnpm = ensure_pnpm(app_handle, &window, &target_profile_dir).await?;
+    let prefer_bundled_pnpm = if config::BUNDLED_RUNTIME {
+        if !config::get_pnpm_binary_path(app_handle).is_file() {
+            return Err("BUNDLED_RUNTIME_MISSING: pnpm".into());
+        }
+        true
+    } else {
+        ensure_pnpm(app_handle, &window, &target_profile_dir).await?
+    };
 
     if workflow::has_owned_process() {
         let _ = window.emit(
@@ -233,7 +240,7 @@ pub(crate) async fn install_product_plugin(
     }
 
     let envs = build_plugin_envs(app_handle, prefer_bundled_pnpm);
-    let args = vec![
+    let mut args = vec![
         dsh_bin.as_os_str().to_os_string(),
         OsString::from("plugin"),
         OsString::from("--profile"),
@@ -241,6 +248,9 @@ pub(crate) async fn install_product_plugin(
         OsString::from("add"),
         artifact.as_os_str().to_os_string(),
     ];
+    if config::BUNDLED_RUNTIME {
+        args.extend(["--offline", "--config.auto-install-peers=false"].map(OsString::from));
+    }
     let cwd = config::get_dsh_execution_path(app_handle);
     let _ = window.emit(
         PREINSTALL_LOG_EVENT,

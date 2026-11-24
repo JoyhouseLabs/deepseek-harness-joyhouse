@@ -72,7 +72,7 @@ impl Installable for Pnpm {
     }
     fn check_installed(&self, app: &AppHandle) -> bool {
         // "有则跳过"：用户 PATH 中已有 pnpm 时不再安装捆绑版
-        if crate::service::cli::find_user_pnpm(app).is_some() {
+        if !config::BUNDLED_RUNTIME && crate::service::cli::find_user_pnpm(app).is_some() {
             log::info!("Detected user-installed pnpm, skipping bundled pnpm");
             return true;
         }

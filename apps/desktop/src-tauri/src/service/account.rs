@@ -1,4 +1,5 @@
 //! Joyhouse 产品账号；凭据只存宿主私有目录，iframe 仅接收公开状态。
+pub mod personal;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{
@@ -6,17 +7,24 @@ use std::{
     io::Write,
     path::{Path, PathBuf},
     sync::OnceLock,
-    time::Duration,
+    time::{Duration, Instant},
 };
 use tauri::{AppHandle, Manager};
 use tauri_plugin_opener::OpenerExt;
 const ORIGIN: &str = "https://app.joyhouse.chat";
-static GATE: OnceLock<tokio::sync::Mutex<()>> = OnceLock::new();
+static GATE: OnceLock<tokio::sync::Mutex<Option<GatewayCheck>>> = OnceLock::new();
+struct GatewayCheck {
+    device: String,
+    status: &'static str,
+    checked: Instant,
+}
 #[derive(Serialize, Deserialize)]
 struct Credential {
     id: String,
     token: String,
     code: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    handoff: Option<String>,
 }
 fn storage(app: &AppHandle) -> Result<PathBuf, String> {
     let dir = app
@@ -52,7 +60,7 @@ fn read(path: &Path) -> Result<Option<Credential>, String> {
         Err(_) => Err("JOYHOUSE_ACCOUNT_STORAGE".into()),
     }
 }
-fn save(path: &Path, value: &Credential) -> Result<(), String> {
+fn save(path: &Path, value: &impl Serialize) -> Result<(), String> {
     let suffix = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_err(|_| "JOYHOUSE_ACCOUNT_STORAGE")?
@@ -87,16 +95,31 @@ fn clear(path: &Path) -> Result<(), String> {
         Err(_) => Err("JOYHOUSE_ACCOUNT_STORAGE".into()),
     }
 }
+fn valid_secret(secret: &str) -> bool {
+    secret.len() == 43
+        && secret
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
+
 fn valid(c: &Credential) -> bool {
     c.id.len() == 36
         && c.id.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-')
-        && c.token.len() == 43
-        && c.token
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+        && valid_secret(&c.token)
+        && c.handoff.as_deref().is_none_or(valid_secret)
         && c.code.len() == 8
         && c.code.bytes().all(|b| b.is_ascii_hexdigit())
 }
+
+fn approval_path(credential: &Credential) -> String {
+    let mut path = format!("/desktop/connect?id={}", credential.id);
+    if let Some(handoff) = &credential.handoff {
+        path.push_str("&mode=browser#connect=");
+        path.push_str(handoff);
+    }
+    path
+}
+
 async fn request(path: &str, token: Option<&str>, body: Option<Value>) -> Result<Value, String> {
     let client = reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
@@ -121,16 +144,29 @@ async fn request(path: &str, token: Option<&str>, body: Option<Value>) -> Result
     if response.status() == reqwest::StatusCode::UNAUTHORIZED {
         return Err("JOYHOUSE_ACCOUNT_EXPIRED".into());
     }
+    if path == "/api/desktop/gateway" && response.status() == reqwest::StatusCode::NOT_FOUND {
+        return Ok(json!({"status":"unavailable"}));
+    }
+    if path.starts_with("/api/desktop/personal/") {
+        match response.status().as_u16() {
+            400 | 422 => return Err("PERSONAL_TEXT".into()),
+            403 | 404 | 410 => return Err("PERSONAL_REVOKED".into()),
+            409 => return Err("PERSONAL_CONFLICT".into()),
+            429 => return Err("PERSONAL_LIMIT".into()),
+            _ => {}
+        }
+    }
     if !response.status().is_success() {
         return Err("JOYHOUSE_ACCOUNT_UNAVAILABLE".into());
     }
+    let limit = if path.starts_with("/api/desktop/personal/") { 512 * 1024 } else { 16384 };
     let mut bytes = Vec::new();
     while let Some(chunk) = response
         .chunk()
         .await
         .map_err(|_| "JOYHOUSE_ACCOUNT_NETWORK")?
     {
-        if bytes.len() + chunk.len() > 16384 {
+        if bytes.len() + chunk.len() > limit {
             return Err("JOYHOUSE_ACCOUNT_RESPONSE".into());
         }
         bytes.extend_from_slice(&chunk);
@@ -144,6 +180,9 @@ fn open(app: &AppHandle, path: &str) -> Result<(), String> {
 }
 fn public_status(value: Value, credential: &Credential) -> Result<Value, String> {
     match value["phase"].as_str() {
+        Some("pending") if credential.handoff.is_some() => {
+            Ok(json!({"phase":"pending","browserApproval":true}))
+        }
         Some("pending") => Ok(json!({"phase":"pending","code":credential.code})),
         Some("active") => {
             let name = value["account"]["displayName"]
@@ -155,10 +194,23 @@ fn public_status(value: Value, credential: &Credential) -> Result<Value, String>
         _ => Err("JOYHOUSE_ACCOUNT_RESPONSE".into()),
     }
 }
+
+async fn sync_gateway(app: &AppHandle, credential: &Credential) -> Result<&'static str, String> {
+    use super::gateway::{register_account_gateway, remove_account_gateway};
+    let grant = match request("/api/desktop/gateway", Some(&credential.token), Some(json!({}))).await {
+        Err(error) if error == "JOYHOUSE_ACCOUNT_EXPIRED" => json!({"status":"unavailable"}),
+        result => result?,
+    };
+    match grant["status"].as_str() {
+        Some("active") => register_account_gateway(app, grant).await,
+        Some("unavailable") => { remove_account_gateway(app).await?; Ok("unavailable") }
+        _ => Err("JOYHOUSE_ACCOUNT_GATEWAY_RESPONSE".into()),
+    }
+}
 /// 只接受固定操作，不接受浏览器传入远程 URL、token 或设备身份。
 pub async fn call(app: &AppHandle, method: &str) -> Result<Value, String> {
-    let _guard = GATE
-        .get_or_init(|| tokio::sync::Mutex::new(()))
+    let mut gateway_check = GATE
+        .get_or_init(|| tokio::sync::Mutex::new(None))
         .lock()
         .await;
     let edition = if crate::config::ENTERPRISE {
@@ -174,7 +226,8 @@ pub async fn call(app: &AppHandle, method: &str) -> Result<Value, String> {
         open(app, "/account")?;
         return Ok(json!({"opened":true}));
     }
-    if !["status", "start", "reopen", "logout"].contains(&method) {
+    let retry_gateway = edition == "life" && method == "sync-gateway";
+    if !retry_gateway && !["status", "start", "reopen", "logout"].contains(&method) {
         return Err("JOYHOUSE_ACCOUNT_METHOD".into());
     }
     let path = storage(app)?;
@@ -190,11 +243,14 @@ pub async fn call(app: &AppHandle, method: &str) -> Result<Value, String> {
                 Err(e) => return Err(e),
             }
         }
+        if edition == "life" { super::gateway::remove_account_gateway(app).await?; }
+        personal::forget(app, &path)?;
         clear(&path)?;
+        *gateway_check = None;
         return Ok(json!({"phase":"signed-out"}));
     }
     if method == "start" && credential.is_none() {
-        let value = request("/api/desktop/start", None, Some(json!({"product":edition}))).await?;
+        let value = request("/api/desktop/start", None, Some(json!({"product":edition,"browserHandoff":edition=="life"}))).await?;
         let new: Credential =
             serde_json::from_value(value).map_err(|_| "JOYHOUSE_ACCOUNT_RESPONSE")?;
         if !valid(&new) {
@@ -203,19 +259,35 @@ pub async fn call(app: &AppHandle, method: &str) -> Result<Value, String> {
         save(&path, &new)?;
         credential = Some(new);
     }
-    let Some(c) = credential else {
+    let Some(mut c) = credential else {
         return Ok(json!({"phase":"signed-out"}));
     };
-    let status = match request("/api/desktop/status", Some(&c.token), None).await {
+    let mut status = match request("/api/desktop/status", Some(&c.token), None).await {
         Ok(value) => public_status(value, &c)?,
         Err(e) if e == "JOYHOUSE_ACCOUNT_EXPIRED" => {
+            if edition == "life" { super::gateway::remove_account_gateway(app).await?; }
+            personal::forget(app, &path)?;
             clear(&path)?;
+            *gateway_check = None;
             return Ok(json!({"phase":"signed-out"}));
         }
         Err(e) => return Err(e),
     };
     if (method == "start" || method == "reopen") && status["phase"] == "pending" {
-        open(app, &format!("/desktop/connect?id={}", c.id))?;
+        open(app, &approval_path(&c))?;
+    }
+    if edition == "life" && status["phase"] == "active" {
+        if c.handoff.take().is_some() {
+            let _ = save(&path, &c);
+        }
+        let cached = gateway_check.as_ref().filter(|check| !retry_gateway && check.device == c.id
+            && check.checked.elapsed() < Duration::from_secs(if check.status == "error" { 10 } else { 120 }));
+        let gateway = if let Some(check) = cached { check.status } else {
+            let result = sync_gateway(app, &c).await.unwrap_or("error");
+            *gateway_check = Some(GatewayCheck { device: c.id, status: result, checked: Instant::now() });
+            result
+        };
+        status["gateway"] = json!(gateway);
     }
     Ok(status)
 }
@@ -228,6 +300,7 @@ mod tests {
             id: "a".repeat(36),
             token: "t".repeat(43),
             code: "ABCDEF12".into(),
+            handoff: None,
         };
         assert!(valid(&c));
         let state = public_status(
@@ -239,11 +312,25 @@ mod tests {
         assert!(public_status(json!({"phase":"unexpected"}), &c).is_err());
     }
     #[test]
+    fn browser_approval_keeps_proof_out_of_public_status_and_query() {
+        let mut c: Credential = serde_json::from_value(json!({
+            "id":"11111111-1111-4111-8111-111111111111","token":"t".repeat(43),"code":"ABCDEF12"
+        })).unwrap();
+        assert_eq!(approval_path(&c), format!("/desktop/connect?id={}", c.id));
+        c.handoff = Some("h".repeat(43));
+        assert!(valid(&c));
+        assert_eq!(approval_path(&c), format!("/desktop/connect?id={}&mode=browser#connect={}", c.id, "h".repeat(43)));
+        assert_eq!(public_status(json!({"phase":"pending"}), &c).unwrap(), json!({"phase":"pending","browserApproval":true}));
+        c.handoff = Some("a".repeat(42) + "&");
+        assert!(!valid(&c));
+    }
+    #[test]
     fn invalid_credentials_reject_url_injection() {
         let mut c = Credential {
             id: "../?x=1".into(),
             token: "t".repeat(43),
             code: "ABCDEF12".into(),
+            handoff: None,
         };
         assert!(!valid(&c));
         c.id = "a".repeat(36);

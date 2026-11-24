@@ -7,6 +7,16 @@ mod service;
 mod task;
 
 pub fn run() {
+    #[cfg(all(windows, target_arch = "x86_64"))]
+    if let Err(error) = service::download::bundled::prepare_portable_webview2() {
+        rfd::MessageDialog::new()
+            .set_title(config::PRODUCT_NAME)
+            .set_level(rfd::MessageLevel::Error)
+            .set_description(error)
+            .show();
+        return;
+    }
+
     // Wayland EGL workaround: AppImage bundles WebKitGTK may fail with
     // "Could not create default EGL display: EGL_BAD_PARAMETER" on Wayland
     // compositors (PikaOS/GNOME Wayland, Ubuntu 22.04+). Host WebKit (deb)

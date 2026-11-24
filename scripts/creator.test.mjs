@@ -19,6 +19,7 @@ function fixture(t,path=':memory:',gateway){
  const ref=mutate('reference.add',{identityId:identity,title:'样本',url:'https://www.xiaohongshu.com/explore/abc?xsec_token=secret',content:'先观察，再动手。',ownership:'reference'}).id
  const topic=mutate('topic.add',{identityId:identity,title:'用图形画小猫',brief:'基于自己的实践'}).id
  const project=mutate('project.create',{identityId:identity,topicId:topic,format:'xiaohongshu',referenceIds:[ref]}).id
+ mutate('project.plan',{identityId:identity,id:project,basePlan:null,research:'来源 1 为文字样本，未核实实际体验。',outline:'问题 → 方法 → 来源和限制'})
  const start=async(kind='style',data={})=>service.call('job.start',{identityId:identity,kind,referenceIds:[ref],projectId:project,brief:'请引用原文',provider:'local',model:'text',consent:true,version:store.read().version,operationId:randomUUID(),...data})
  return{store,service,mutate,identity,ref,topic,project,start,calls}
 }
@@ -64,6 +65,7 @@ test('profile changes invalidate style adoption and draft generations use projec
  const draft=await f.start('draft');await f.service.idle();assert.match(f.calls[1][2],/"name":"A"/);assert.doesNotMatch(f.calls[1][2],/Updated/)
  assert.equal(f.store.read().projects[0].revisions.length,0)
  f.mutate('job.adopt',{identityId:f.identity,id:draft.id});assert.equal(f.store.read().projects[0].revisions[0].origin,'model')
+ f.mutate('project.review',{identityId:f.identity,id:f.project,baseRevision:f.store.read().projects[0].revisions.at(-1).id,basePlan:f.store.read().projects[0].plans.at(-1).id,checks:{facts:true,sources:true,voice:true},note:''})
  const file=await f.service.call('export',{identityId:f.identity,id:f.project});assert.match(file.markdown,/本地稿件，未发布/);assert.match(file.markdown,/参考来源/)
 })
 
@@ -190,3 +192,91 @@ test('profile assistance rejects incomplete model output and sanitizes provider 
  await assert.rejects(f.service.call('profile.suggest',f.input),/^Error: MODEL_FAILED$/)
  assert.deepEqual(f.store.read(),before)
 })
+
+
+test('workflow reviews bind to exact draft and plan; edits invalidate approval without deleting history',async t=>{
+ const f=fixture(t),p=()=>f.store.read().projects[0]
+ const {stage,reviewed}=await import('../packages/joyhouse-dsh-creator/src/workflow.ts')
+ assert.equal(stage(p()),'draftStage')
+ f.mutate('project.save',{identityId:f.identity,id:f.project,baseRevision:null,content:'Initial draft'})
+ assert.equal(stage(p()),'reviewStage')
+ await assert.rejects(f.service.call('export',{identityId:f.identity,id:f.project}),/REVIEW_REQUIRED/)
+ const review=()=>f.mutate('project.review',{identityId:f.identity,id:f.project,baseRevision:p().revisions.at(-1).id,basePlan:p().plans.at(-1).id,checks:{facts:true,sources:true,voice:true},note:'Checked sources'})
+ assert.throws(()=>f.mutate('project.review',{identityId:f.identity,id:f.project,baseRevision:p().revisions.at(-1).id,basePlan:p().plans.at(-1).id,checks:{facts:true,sources:false,voice:true},note:''}),/REVIEW_REQUIRED/)
+ review();assert.equal(reviewed(p()),true);assert.equal(stage(p()),'exportStage')
+ assert.match((await f.service.call('export',{identityId:f.identity,id:f.project})).markdown,/审核：当前稿件及大纲已确认/)
+ f.mutate('project.save',{identityId:f.identity,id:f.project,baseRevision:p().revisions.at(-1).id,content:'Revised draft'})
+ assert.equal(reviewed(p()),false);assert.equal(p().reviews.length,1)
+ review()
+ f.mutate('project.plan',{identityId:f.identity,id:f.project,basePlan:p().plans.at(-1).id,research:'New verified source',outline:'Changed outline'})
+ assert.equal(reviewed(p()),false);assert.equal(p().reviews.length,2);assert.equal(p().plans.length,2)
+ await assert.rejects(f.service.call('export',{identityId:f.identity,id:f.project}),/REVIEW_REQUIRED/)
+})
+
+test('AI revision uses latest saved draft and research, and stale candidates cannot overwrite changes',async t=>{
+ const f=fixture(t),p=()=>f.store.read().projects[0]
+ f.mutate('project.save',{identityId:f.identity,id:f.project,baseRevision:null,content:'KEEP_EXISTING_FACT'})
+ const job=await f.start('draft',{brief:'Shorten the introduction'});await f.service.idle()
+ assert.match(f.calls[0][2],/KEEP_EXISTING_FACT/);assert.match(f.calls[0][2],/问题 → 方法 → 来源和限制/);assert.match(f.calls[0][2],/Shorten the introduction/)
+ f.mutate('project.save',{identityId:f.identity,id:f.project,baseRevision:p().revisions.at(-1).id,content:'New user edit'})
+ assert.throws(()=>f.mutate('job.adopt',{identityId:f.identity,id:job.id}),/DRAFT_CONFLICT/)
+ assert.equal(p().revisions.at(-1).content,'New user edit')
+ const second=await f.start('draft');await f.service.idle()
+ f.mutate('project.plan',{identityId:f.identity,id:f.project,basePlan:p().plans.at(-1).id,research:'Changed research',outline:'Changed outline'})
+ assert.throws(()=>f.mutate('job.adopt',{identityId:f.identity,id:second.id}),/PLAN_CONFLICT/)
+ assert.equal(f.store.read().jobs.filter(j=>j.adopted).length,0)
+})
+
+test('legacy projects open without data migration, and workflow mutations retain isolation and concurrency checks',async t=>{
+ const f=fixture(t),p=()=>f.store.read().projects[0]
+ const legacy={...p()};delete legacy.plans;delete legacy.reviews
+ const {stage,reviewed}=await import('../packages/joyhouse-dsh-creator/src/workflow.ts')
+ assert.equal(stage(legacy),'researchStage');assert.equal(reviewed(legacy),false)
+ const other=f.mutate('identity.save',{profile:{...profile,name:'Other'}}).id
+ assert.throws(()=>f.mutate('project.plan',{identityId:other,id:f.project,basePlan:null,research:'Secret',outline:''}),/WRONG_IDENTITY/)
+ assert.throws(()=>f.mutate('project.plan',{identityId:f.identity,id:f.project,basePlan:null,research:'Stale',outline:''}),/PLAN_CONFLICT/)
+ const fresh=f.mutate('project.create',{identityId:f.identity,topicId:f.topic,format:'article',referenceIds:[]}).id
+ await assert.rejects(f.start('draft',{projectId:fresh}),/PLAN_REQUIRED/)
+ const data={identityId:f.identity,id:fresh,basePlan:null,research:'Research only',outline:'',version:f.store.read().version,operationId:randomUUID()}
+ const saved=f.store.mutate('project.plan',data);assert.deepEqual(f.store.mutate('project.plan',data),saved)
+ assert.equal(stage(f.store.read().projects[1]),'outlineStage')
+ await assert.rejects(f.start('draft',{projectId:fresh}),/PLAN_REQUIRED/)
+ assert.equal(p().plans.length,1)
+})
+
+function editInput(f, fields={}) {return {identityId:f.identity,projectId:f.project,field:'narration',source:'只改这一句。',context:'前后文。',brief:'更简洁',provider:'local',model:'text',consent:true,...fields}}
+test('local edits send only the requested fragment and frozen preferences, remain candidates and enforce ownership/consent',async t=>{
+ const f=fixture(t);f.mutate('identity.save',{profile:{...profile,name:'PRIVATE_OTHER_IDENTITY'}});
+ f.mutate('project.save',{identityId:f.identity,id:f.project,baseRevision:null,content:'PRIVATE_WHOLE_DRAFT'});
+ f.service.models.stream=async function* (...args){f.calls.push(args);yield{type:'text-delta',text:'{"text":"精简的一句。"}'};yield{type:'finish',reason:{kind:'stop'}}};
+ const before=f.store.read();assert.deepEqual(await f.service.call('edit.suggest',editInput(f)),{text:'精简的一句。'});assert.deepEqual(f.store.read(),before);
+ const prompt=JSON.parse(f.calls[0][2]);assert.equal(prompt.source,'只改这一句。');assert.equal(prompt.style.tone,profile.tone);
+ assert.doesNotMatch(f.calls[0][2],/PRIVATE_WHOLE_DRAFT|PRIVATE_OTHER_IDENTITY|先观察，再动手/);
+ for(const [override,code] of [[{consent:false},'CONSENT_REQUIRED'],[{identityId:'foreign'},'NOT_FOUND'],[{field:'__proto__'},'INVALID_INPUT'],[{source:'x'.repeat(8001)},'INVALID_INPUT'],[{model:'missing'},'MODEL_UNAVAILABLE']])await assert.rejects(f.service.call('edit.suggest',editInput(f,override)),new RegExp(code));
+ assert.equal(f.calls.length,1);
+})
+test('local edits reject extra fields, excessive replacements, incomplete/tool output and raw provider errors',async t=>{
+ const f=fixture(t),before=f.store.read();
+ for(const value of ['{}','not JSON','{"text":"ok","other":"overwrite"}',JSON.stringify({text:'x'.repeat(601)})]){
+  f.service.models.stream=async function*(){yield{type:'text-delta',text:value};yield{type:'finish',reason:{kind:'stop'}}};await assert.rejects(f.service.call('edit.suggest',editInput(f,{field:'subtitle'})),/EDIT_OUTPUT_INVALID/);
+ }
+ f.service.models.stream=async function*(){yield{type:'tool-call-delta'}};await assert.rejects(f.service.call('edit.suggest',editInput(f)),/TOOLS_NOT_ALLOWED/);
+ f.service.models.stream=async function*(){yield{type:'text-delta',text:'{"text":"ok"}'};yield{type:'finish',reason:{kind:'max-tokens'}}};await assert.rejects(f.service.call('edit.suggest',editInput(f)),/OUTPUT_INCOMPLETE/);
+ f.service.models.stream=async function*(){throw Error('SECRET_PROVIDER_ERROR')};await assert.rejects(f.service.call('edit.suggest',editInput(f)),/^Error: MODEL_FAILED$/);
+ assert.deepEqual(f.store.read(),before);
+})
+test('local edits abort on caller cancellation and exclude concurrent project generation',async t=>{
+ const f=fixture(t),c=new AbortController();let seen;
+ f.service.models.stream=async function*(_p,_m,_prompt,_system,signal){seen=signal;await new Promise((_,reject)=>signal.addEventListener('abort',()=>reject(signal.reason),{once:true}))};
+ const request=f.service.call('edit.suggest',editInput(f),c.signal),stopped=assert.rejects(request,/CANCELLED/);await new Promise(r=>setImmediate(r));
+ await assert.rejects(f.start(),/BUSY/);await assert.rejects(f.service.call('edit.suggest',editInput(f)),/BUSY/);c.abort();await stopped;assert.equal(seen.aborted,true);assert.equal(f.store.read().jobs.length,0);
+})
+
+test('empty fragment drafting retains bounded context and respects field-specific UI limits',async()=>{
+ const {editRequest}=await import('../packages/joyhouse-dsh-creator/src/edit-assist.ts');
+ const project={format:'youtube-video',profile:{tone:'Clear',boundaries:'No fabricated facts',audience:'Test'}};
+ const result=editRequest({field:'title',source:'',context:'Chapter background',brief:'Draft a title',maxCharacters:100},project);
+ assert.equal(result.limit,100);assert.equal(JSON.parse(result.prompt).source,'');assert.equal(JSON.parse(result.prompt).context,'Chapter background');
+ assert.throws(()=>editRequest({field:'title',source:'',context:'',brief:'',maxCharacters:100},project),/INVALID_INPUT/);
+ assert.throws(()=>editRequest({field:'title',source:'',context:'',brief:'Draft',maxCharacters:121},project),/INVALID_INPUT/);
+});

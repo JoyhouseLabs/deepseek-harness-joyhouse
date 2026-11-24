@@ -78,6 +78,8 @@ const VAULT_METHODS: Record<string, { command: string, keys: string[] }> = {
   'delete': { command: 'vault_delete', keys: ['path'] },
   'index': { command: 'vault_index', keys: [] },
   'search': { command: 'vault_search', keys: ['query'] },
+  'retrieval-status': { command: 'vault_retrieval_status', keys: [] },
+  'retrieval-probe': { command: 'vault_retrieval_probe', keys: [] },
   'read-asset': { command: 'vault_read_asset', keys: ['path'] },
   'write-asset': { command: 'vault_write_asset', keys: ['path', 'dataBase64'] },
 }
@@ -120,7 +122,7 @@ function gatewayError(error: unknown) {
   }
 }
 
-export function useIframeShim(iframeRef: RefObject<HTMLIFrameElement | null>) {
+export function useIframeShim(iframeRef: RefObject<HTMLIFrameElement | null>, openPersonal: (quick: boolean) => void) {
   const isMounted = useMountedState()
 
   // 接收 iframe 的「原生通知」请求，转发给 Tauri 命令弹出系统通知
@@ -311,11 +313,16 @@ export function useIframeShim(iframeRef: RefObject<HTMLIFrameElement | null>) {
     if (!frame || event.source !== frame || !origin || event.origin !== origin || !data || typeof data !== 'object'
       || data.source !== 'joyhouse-account-client' || data.type !== 'joyhouse://account/request'
       || typeof data.id !== 'string' || data.id.length > 128
-      || !['status', 'start', 'reopen', 'logout', 'feedback', 'account'].includes(data.method)) return
+      || !['status', 'start', 'reopen', 'logout', 'feedback', 'account', 'sync-gateway', 'continuity', 'quick-note'].includes(data.method)) return
     const accountFrame = frame, accountOrigin = origin
     function reply(payload: object) {
       if (iframeRef.current?.contentWindow === accountFrame && getIframeOrigin(iframeRef) === accountOrigin)
         accountFrame.postMessage({ source: 'joyhouse-desktop-account', type: 'joyhouse://account/response', id: data.id, ...payload }, accountOrigin)
+    }
+    if (data.method === 'continuity' || data.method === 'quick-note') {
+      openPersonal(data.method === 'quick-note')
+      reply({ ok: true, value: { opened: true } })
+      return
     }
     void invoke('joyhouse_account', { method: data.method })
       .then(value => reply({ ok: true, value }))

@@ -6,8 +6,13 @@ export function authenticatedIframeUrl(info: { service_url: string, launch_url?:
     const service = new URL(info.service_url)
     const launch = new URL(info.launch_url ?? '')
     const entries = [...launch.searchParams.entries()]
+    const shell = globalThis.location
+    const macPackaged = shell?.protocol === 'tauri:' && shell.hostname === 'localhost' && shell.port === ''
+    const aliasHost = macPackaged ? 'localhost'
+      : shell?.origin === 'http://tauri.localhost' ? 'harness.tauri.localhost' : undefined
+    const packagedOrigin = launch.protocol === 'http:' && launch.hostname === aliasHost && launch.port === service.port
     if (service.protocol !== 'http:' || service.hostname !== '127.0.0.1'
-      || launch.origin !== service.origin || launch.pathname !== '/'
+      || (!packagedOrigin && launch.origin !== service.origin) || launch.pathname !== '/'
       || launch.username || launch.password || launch.hash
       || entries.length !== 1 || entries[0][0] !== 'token'
       || !/^[\w-]{1,256}$/.test(entries[0][1])) {

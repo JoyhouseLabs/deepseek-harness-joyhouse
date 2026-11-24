@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { createRequire } from 'node:module'
 import { access, readFile } from 'node:fs/promises'
 
 const root = new URL('../', import.meta.url)
@@ -48,13 +49,14 @@ const clientExports = registration.factory((id) => {
   throw new Error(`unexpected client external during smoke: ${id}`)
 })
 
-assert.deepEqual(clientExports.inject, ['slots', 'locale', 'layout'])
+assert.deepEqual(clientExports.inject, ['slots', 'locale', 'layout', 'configForms'])
 const services = new Map()
 const slots = []
 let activePanelId = null
 const panelListeners = new Set()
 const selectPanel = id => { activePanelId = id; for (const listener of panelListeners) listener() }
 clientExports.apply({
+  configForms: { get(namespace) { assert.equal(namespace, 'joyhouse-model-availability'); return {} } },
   layout: {
     selectPanel,
     panelInfo: {
@@ -85,21 +87,23 @@ clientExports.apply({
   },
 })
 
+assert.deepEqual(slots.splice(0, 4).map(({ options }) => [options.name, options.key]),
+  ['llm-pi-ai', 'llm-deepseek', 'llm-deepseek-account'].map(key => ['settings.models.provider-card', key])
+    .concat([['settings.models.footer', undefined]]))
 const main = slots.shift()
 assert.equal(main.options.name, 'main')
 assert.equal(main.options.key, 'joyhouse-workspaces')
 assert.equal(typeof main.component, 'function')
-assert.deepEqual(slots.map(slot => slot.options.id), ['joyhouse-workspaces', 'workbench', 'joyhouse-gateway', 'joyhouse-workbench', undefined, undefined])
+assert.deepEqual(slots.slice(0, 3).map(slot => slot.options.id), ['joyhouse-workspaces', 'workbench', 'joyhouse-workbench'])
 assert.equal(slots[0].options.name, 'shell.overlay')
 assert.deepEqual(slots[0].options.children, { 'joyhouse.workspace': { kind: 'list', scope: 'root' } })
 assert.equal(slots[1].options.name, 'joyhouse.workspace')
 assert.equal(typeof services.get('joyhouseNavigation')?.open, 'function')
-assert.equal(slots[2].options.name, 'settings.section')
-assert.equal(slots[2].options.order, 20)
-assert.equal(slots[3].options.name, 'sidebar.footer.action')
+assert.equal(slots[2].options.name, 'sidebar.footer.action')
 assert.ok(slots.every(slot => typeof slot.component === 'function'))
-assert.deepEqual(slots.slice(4).map(slot => slot.options.name), ['sidebar.brand.mark', 'sidebar.brand.name'])
-assert.ok(slots.slice(4).every(slot => slot.options.priority < 0))
+assert.deepEqual(slots.slice(3).map(slot => slot.options.name), ['sidebar.brand.mark', 'sidebar.brand.name', 'conversation.hero.brand.mark'])
+assert.equal(slots.at(-1).options.locale, 'joyhouse.workbench')
+assert.ok(slots.slice(3).every(slot => slot.options.priority < 0))
 assert.ok(slots.every(slot => !['root', 'sidebar', 'conversation', 'details'].includes(slot.options.name)), 'native feature slots must not be replaced')
 
 const navigation = services.get('joyhouseNavigation')
@@ -162,9 +166,11 @@ globalThis.window = { __ModuleLoader__: { load(value) { creatorRegistration = va
 try { await import(`${creatorUrl.href}?smoke=${Date.now()}`) }
 finally { delete globalThis.window }
 assert.equal(creatorRegistration.id, '@joyhouse/dsh-creator')
+// Use the plugin's pinned React runtime: a partial hook mock cannot validate
+// module-level APIs such as createContext used by the compiled client factory.
+const requireCreator = createRequire(new URL('packages/joyhouse-dsh-creator/package.json', root))
 const creatorExports = creatorRegistration.factory(id => {
-  if (id === 'react') return { useEffect: () => {}, useRef: value => ({ current: value }), useState: value => [value, () => {}] }
-  if (id === 'react/jsx-runtime') return { Fragment: Symbol('Fragment'), jsx: () => null, jsxs: () => null }
+  if (id === 'react' || id === 'react/jsx-runtime') return requireCreator(id)
   throw new Error(`unexpected creator client dependency: ${id}`)
 })
 const creatorSlots=[]
@@ -175,7 +181,9 @@ creatorExports.apply({
   slots: { inject: (_name, install) => install(), register: (options, component) => { creatorSlots.push({options, component}); return ()=>{} } },
 })
 assert.deepEqual(creatorExports.inject, ['slots','locale','connection','joyhouseNavigation'])
-assert.equal(creatorSlots.length,2)
+assert.equal(creatorSlots.length,3)
+assert.equal(creatorSlots[2].options.name,'settings.section')
+assert.equal(creatorSlots[2].options.id,'joyhouse-creator-media')
 assert.equal(creatorSlots[1].options.name,'joyhouse.workspace')
 assert.equal(creatorSlots[0].options.id,'joyhouse-creator')
 assert.equal(creatorSlots[0].options.name,'sidebar.footer.action')

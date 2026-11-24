@@ -12,6 +12,7 @@ Joyhouse Life OS 的桌面产品仓库。它把 DeepSeek Harness（DSH）作为�
 
 ## 已实现
 
+- 本地资料检索已增加 Ollama 决策评分原生适配与固定样例自检；当前属于 [SAG2 接入准备](docs/library-local-retrieval.md)，尚未启用深度检索，现有普通搜索继续使用；
 - 上游源码以只读 submodule 锁定到精确 commit；
 - 运行时锁定到官方 Release 的 tag、commit 及四个平台 SHA-256，不查询未验证的 `latest`；
 - `@joyhouse/dsh-workbench`、`@joyhouse/dsh-knowledge` 与 `@joyhouse/dsh-creator` 分别提供独立 Host、Client、bundle 入口和版本；
@@ -89,11 +90,16 @@ corepack pnpm desktop:dev
 
 自媒体功能通过侧栏「创作者」打开，支持多个身份、参考文本导入、风格分析、选题、小红书文案／文章／视频脚本生成、版本记录及 Markdown 导出。生成复用已配置的 Harness 模型，资料默认只保存在本机；详见 [创作者插件说明](packages/joyhouse-dsh-creator/README.md)。改动插件后先执行 `pnpm desktop:prepare`，再启动开发版加载新资源。
 
+命理为可选插件，内含「八字」「紫微斗数」两个入口，支持公历/农历和城市时间选择。
+执行 `pnpm pack:mingli` 生成独立安装包，显式安装后从插件详情的「打开命理」进入，不占用默认左下角导航。
+在相邻命理服务配置 `.env` 后，执行 `pnpm desktop:dev:mingli` 启动本地服务与桌面开发版；密钥由 Python 服务持有。
+安装、工具、报告下载和验证边界见 [命理插件](packages/joyhouse-dsh-mingli/README.md)。
+
 首次启动在官方模型配置中填写自己的 API Key；之后可通过「设置 → 模型」调整提供方和模型。Harness 在本机运行，模型请求发往你选择的服务；这不代表 DeepSeek 模型权重在本机运行。
 
 JoyHouse 工作台有「打开岛屿（可选）」入口，在系统浏览器访问岛屿。设备配对、任务收发和居民 Agent 尚未在此产品中接通，见 [集成计划](docs/island-integration.md)。
 
-需要测试托管模型时才配置网关，进入「设置 → JoyHouse 托管模型（可选）」；具体协议和 mock 步骤见 [网关文档](docs/gateway.md)。mock 不访问真实 DeepSeek。
+登录 Joyhouse 账号并确认设备后，桌面自动领取可用的模型授权，在「设置 → 模型」查看 JoyHouse Gateway。具体协议见 [网关文档](docs/gateway.md)。
 
 ## 跟踪上游
 
@@ -121,8 +127,7 @@ cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml
 
 ## Profile、网关与 UI 边界
 
-JoyHouse 使用官方 `settings.section` 添加可选托管模型设置，并通过
-`sidebar.footer.action` 增加工作台、资料中心和创作者。首启模型输入、会话、工具、审批、插件与工作区继续由 Harness 提供。
+JoyHouse 通过 `sidebar.footer.action` 增加工作台、资料中心和创作者。模型与网关使用 Harness 的模型设置。首启模型输入、会话、工具、审批、插件与工作区继续由 Harness 提供。
 
 产品组合不覆盖 `agent-default-model`。`joyhouse` provider 作为可选线路保留；没有配置网关时不影响其他模型。若用户在旧版本中手动保存过 JoyHouse 模型选择，升级不会擅自覆盖用户设置，请在模型选择器切回已配置的提供方。
 

@@ -9,12 +9,12 @@
     "node": ">=24.9.0"
   },
   "scripts": {
-    "build:workbench": "pnpm --filter @joyhouse/ui build && pnpm --filter @joyhouse/dsh-workbench build && pnpm --filter @joyhouse/dsh-knowledge build && pnpm --filter @joyhouse/dsh-creator build",
+    "build:workbench": "pnpm --filter @joyhouse/ui build && pnpm --filter @joyhouse/dsh-workbench build && pnpm --filter @joyhouse/dsh-knowledge build && pnpm --filter @joyhouse/dsh-creator build && pnpm --filter @joyhouse/dsh-mingli build",
     "stage:desktop": "node scripts/stage-desktop-resources.mjs",
     "desktop:prepare": "pnpm build:workbench && pnpm verify:artifacts && pnpm stage:desktop",
     "build:desktop": "pnpm --filter @joyhouse/desktop build",
     "build": "pnpm desktop:prepare && pnpm build:desktop",
-    "typecheck": "pnpm --filter @joyhouse/ui typecheck && pnpm --filter @joyhouse/dsh-workbench typecheck && pnpm --filter @joyhouse/dsh-knowledge typecheck && pnpm --filter @joyhouse/desktop typecheck && pnpm --filter @joyhouse/dsh-creator typecheck && tsc -p services/plugin-catalog/tsconfig.json",
+    "typecheck": "pnpm --filter @joyhouse/ui typecheck && pnpm --filter @joyhouse/dsh-workbench typecheck && pnpm --filter @joyhouse/dsh-knowledge typecheck && pnpm --filter @joyhouse/desktop typecheck && pnpm --filter @joyhouse/dsh-creator typecheck && tsc -p services/plugin-catalog/tsconfig.json && pnpm --filter @joyhouse/dsh-mingli typecheck",
     "test": "node --test scripts/*.test.mjs && pnpm --filter @joyhouse/desktop test",
     "check:layout": "node scripts/verify-layout.mjs",
     "check:upstream": "node scripts/verify-upstream.mjs",
@@ -33,7 +33,9 @@
     "runtime:prepare": "node scripts/desktop-dev.mjs --prepare",
     "runtime:check": "node scripts/desktop-dev.mjs --check",
     "catalog:check": "tsc -p services/plugin-catalog/tsconfig.json && node --test scripts/plugin-catalog.test.mjs",
-    "catalog:build": "node services/plugin-catalog/build.ts"
+    "catalog:build": "node services/plugin-catalog/build.ts",
+    "desktop:dev:mingli": "node scripts/desktop-mingli.mjs",
+    "pack:mingli": "pnpm --filter @joyhouse/dsh-mingli build && node scripts/pack-mingli.mjs"
   },
   "devDependencies": {
     "@deepseek-ai/dsh-agent": "0.2.2-rc.2",

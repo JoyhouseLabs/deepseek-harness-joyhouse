@@ -1,10 +1,11 @@
-import { useId } from 'react'
+import { useId, useState } from 'react'
 import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import { ModulePane, useNavigation } from '@joyhouse/ui'
 import type { Navigation, WorkspaceProps } from '@joyhouse/ui'
-import type { JoyHouseGatewayInjected } from './gateway-settings.tsx'
-type WorkbenchActionProps = PropsRuntime<'sidebar.footer.action'> & JoyHouseGatewayInjected & { navigation: Navigation }
+import { hasJoyHouseDesktopHost, requestAccount } from './account-bridge.ts'
+import type { WorkbenchTranslate } from './locales.ts'
+type WorkbenchActionProps = PropsRuntime<'sidebar.footer.action'> & WorkbenchTranslate & { navigation: Navigation }
 
 const WORKSPACES = [
   {
@@ -84,8 +85,9 @@ export function JoyHouseWorkbenchAction({ wide, t, navigation }: WorkbenchAction
   )
 }
 
-export function WorkbenchPanel({ navigation, state, controls, t }: WorkspaceProps & JoyHouseGatewayInjected): React.JSX.Element {
+export function WorkbenchPanel({ navigation, state, controls, t }: WorkspaceProps & WorkbenchTranslate): React.JSX.Element {
   const titleId = useId()
+  const [launchError, setLaunchError] = useState(false)
   return <ModulePane id="workbench" state={state}>
     <header style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '12px 18px', borderBottom: '1px solid var(--dsw-alias-border-l2)', flexShrink: 0 }}>
       <strong>{t('workbenchEntry')}</strong>{controls}
@@ -104,6 +106,13 @@ export function WorkbenchPanel({ navigation, state, controls, t }: WorkspaceProp
 
               </div>
 
+              {hasJoyHouseDesktopHost() && <div style={{margin: '16px 0'}}>
+                <button type="button" aria-keyshortcuts="Alt+Shift+J" onClick={() => {
+                  setLaunchError(false)
+                  void requestAccount('continuity').catch(() => setLaunchError(true))
+                }}>{t('continuity')} <kbd>Alt+Shift+J</kbd></button>
+                {launchError && <p role="alert">{t('continuityError')}</p>}
+              </div>}
               <p style={{ maxWidth: 560, margin: '18px 0 28px', color: 'var(--dsw-alias-label-secondary)', fontSize: 15, lineHeight: 1.7 }}>
                 Joyhouse Life OS 拥有产品体验与个人工作台；DeepSeek Harness 提供经过验证的会话、工具、审批和本地运行能力。
               </p>

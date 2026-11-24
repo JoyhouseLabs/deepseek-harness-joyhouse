@@ -18,23 +18,25 @@ test('one package owns the JoyHouse Host, Client, and bundle faces', async () =>
   assert.equal(manifest.name, '@joyhouse/dsh-workbench')
   assert.equal(manifest.exports['.'].default, './lib/index.js')
   assert.equal(manifest.exports['./client'].default, './lib/client.js')
+  assert.equal(manifest.exports['./llm'].default, './lib/llm.js')
   assert.equal(manifest.dsh.bundle.patch, './cordis.patch.yml')
   assert.deepEqual(manifest.dsh.client.inject, [
     '@deepseek-ai/dsh-client-ui-settings',
     '@deepseek-ai/dsh-client-locale',
     '@deepseek-ai/dsh-client-ui-sidebar',
     '@deepseek-ai/dsh-client-ui-layout',
+    '@deepseek-ai/dsh-client-ui-settings-models',
   ])
 })
 
-test('JoyHouse contributes optional settings and workbench through documented slots', async () => {
+test('JoyHouse keeps its gateway in Models and contributes the workbench through documented slots', async () => {
   const client = await text('packages/joyhouse-dsh-workbench/src/client/index.ts')
   const workbench = await text('packages/joyhouse-dsh-workbench/src/client/workbench-action.tsx')
   const packagePatch = await text('packages/joyhouse-dsh-workbench/cordis.patch.yml')
 
   assert.match(client, /ctx\.slots\.inject\('sidebar\.footer\.action'/)
-  assert.match(client, /ctx\.slots\.inject\('settings\.section'/)
-  assert.match(client, /id: 'joyhouse-gateway'/)
+  assert.doesNotMatch(client, /id: 'joyhouse-gateway'/)
+  assert.match(client, /ctx\.slots\.inject\('settings\.models\.provider-card'/)
   assert.doesNotMatch(client, /'settings.onboarding'/)
   assert.match(client, /id: 'joyhouse-workbench'/)
   assert.match(workbench, /JOYHOUSE LIFE OS/)
@@ -47,7 +49,8 @@ test('JoyHouse contributes optional settings and workbench through documented sl
   assert.match(packagePatch, /joyhouse:/)
   assert.match(packagePatch, /apiKeyEnv: JOYHOUSE_GATEWAY_TOKEN/)
   assert.match(packagePatch, /JOYHOUSE_GATEWAY_BASE_URL/)
-  assert.doesNotMatch(packagePatch, /disabled:/)
+  assert.match(packagePatch, /- id: llm\n  name: '@deepseek-ai\/dsh-llm'\n  disabled: true/)
+  assert.match(packagePatch, /id: joyhouse-model-availability\n      name: '@joyhouse\/dsh-workbench\/llm'/)
 })
 
 test('source and runtime pins remain independently explicit', async () => {
@@ -80,4 +83,6 @@ test('the managed desktop profile composes official features before JoyHouse UI'
     '@joyhouse/dsh-creator',
     ])
   assert.equal(profile.dependencies[metadata.product.plugin], metadata.product.version)
+  assert.equal(profile.dependencies['@joyhouse/dsh-mingli'], undefined, 'Mingli is optional, not a product dependency')
+  assert.ok(metadata.product.extensions.every(p => p.plugin !== '@joyhouse/dsh-mingli'))
 })
