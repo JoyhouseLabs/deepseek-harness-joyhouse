@@ -50,7 +50,7 @@
       "package": "@joyhouse/dsh-creator",
       "version": "0.18.0",
       "artifact": "joyhouse-dsh-creator-0.18.0.tgz",
-      "sha256": "5b9965c0cf015696be8a14f013a43b47417c7216370b6fb8ac935e9c57cd882c"
+      "sha256": "ac80e4341650bf558406d05c5035e55b1916873e769d7a7ba117f7612a91e44f"
     }
   ],
   "gateway": {
