@@ -6,7 +6,7 @@ import { renderReadiness } from './render-readiness.ts';
 import { streamMedia } from './media-stream.ts';
 import { isVideoFormat, isXFormat } from './contracts.ts';
 import { cloudMediaPrices } from './media-pricing.ts';
-import { MEDIA_CAPABILITIES, generationSpec } from './media-options.ts';
+import { MEDIA_CAPABILITIES, generationSpec, mediaPrice } from './media-options.ts';
 import { cloudGatewayFetch } from './gateway-transport.ts';
 import { acceptsFirstFrame, ModelCatalog, catalogView, resolveModel } from './catalog.ts';
 import { adapterFor } from './adapters.ts';
@@ -96,10 +96,10 @@ export class ProductionService {
                     fail('AIAI_CONNECTION_FAILED');
             }
             const catalog = await this.catalog.refresh({ baseUrl: snapshot.baseUrl, apiKey, transport });
-            const prices = snapshot.mode === 'cloud' ? await cloudMediaPrices(snapshot.originAddress, transport) : [];
-            for (const { price } of catalog.models)
-                if (price && !prices.some(p => p.id === price.id && p.kind === price.kind))
-                    prices.push(price);
+            // Reference prices come from the gateway's own billing. The static sheet only covers a gateway that publishes none.
+            const dynamic = catalog.models.flatMap(model => { const price = mediaPrice(model); return price ? [price] : []; });
+            const dynamicIds = new Set(dynamic.map(price => `${price.kind}:${price.id}`));
+            const prices = [...(snapshot.mode === 'cloud' ? (await cloudMediaPrices(snapshot.originAddress, transport)).filter(price => !dynamicIds.has(`${price.kind}:${price.id}`)) : []), ...dynamic];
             return {models, prices, capabilities:MEDIA_CAPABILITIES.filter(c=>models.includes(c.id)), imageModelAvailable:models.includes(snapshot.imageModel),videoModelAvailable:models.includes(snapshot.videoModel), catalog: catalogView(catalog, models)};
         }
         if (method === 'media.tools') {

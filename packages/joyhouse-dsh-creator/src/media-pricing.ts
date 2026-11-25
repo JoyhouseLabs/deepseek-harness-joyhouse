@@ -1,6 +1,7 @@
 import { cloudGatewayFetch } from './gateway-transport.ts';
 import type { MediaRatio } from './media-options.ts';
-export interface MediaPrice { id:string;kind:'image'|'video';currency:'CNY';unit:'image'|'second';rates:Record<MediaRatio,number> }
+// A ratio without a rate has no quote for the size the studio requests; the studio then shows no price for it.
+export interface MediaPrice { id:string;kind:'image'|'video';currency:'CNY';unit:'image'|'second';rates:Partial<Record<MediaRatio,number>> }
 const RATIOS:MediaRatio[]=['1:1','9:16','16:9'];
 /** A price is quoted only when every ratio carries a finite, non-negative rate; anything else is dropped, never read as zero. */
 export function parseMediaPrice(value:unknown):MediaPrice|null {

@@ -1,6 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { normalizeGenerationProviderBaseUrl } from './aiai.ts';
-import { parseMediaPrice, type MediaPrice } from './media-pricing.ts';
 import type { MediaRatio } from './media-options.ts';
 
 /** What a gateway model can do. Models are data here; only protocol families need code (see adapters.ts). */
@@ -17,12 +16,15 @@ export interface CatalogDescriptor {
     family?: Family;
     inputs: ReferenceInput;
     outputs: CatalogOutputs;
-    price?: MediaPrice;
 }
+/** A price the gateway computed for one token from its own billing; it is never written by hand. */
+export interface CatalogSizePrice { size: string; price: number }
+export interface CatalogPrice { currency: 'CNY'; unit: 'image' | 'second'; source: 'gateway'; sizes: CatalogSizePrice[] }
+export type CatalogModel = CatalogDescriptor & { price?: CatalogPrice };
+export type CatalogEntry = CatalogModel & { available: boolean };
 export type CatalogSource = 'gateway' | 'cached' | 'builtin';
-export interface CatalogSnapshot { schema: 2; version: string; source: CatalogSource; fetchedAt: string | null; models: readonly CatalogDescriptor[] }
-export type CatalogEntry = CatalogDescriptor & { available: boolean };
-export interface CatalogView { source: CatalogSource; version: string; fetchedAt: string | null; models: CatalogEntry[] }
+export interface CatalogSnapshot { schema: 2; version: string; pricingVersion: string; source: CatalogSource; fetchedAt: string | null; models: readonly CatalogModel[] }
+export interface CatalogView { source: CatalogSource; version: string; pricingVersion: string; fetchedAt: string | null; models: CatalogEntry[] }
 export interface ResolvedModel {
     id: string;
     kind: 'image' | 'video';
@@ -30,7 +32,6 @@ export interface ResolvedModel {
     status: CatalogDescriptor['status'];
     inputs: ReferenceInput;
     outputs: CatalogOutputs;
-    price?: MediaPrice;
     /** `unknown` models come from a custom gateway list, not from any catalog. */
     source: CatalogSource | 'unknown';
 }
@@ -43,11 +44,11 @@ const FAMILIES: readonly Family[] = ['openai-image', 'openai-video', 'aiai-image
 const CACHE_ID = 2, MAX_MODELS = 200, MAX_RESPONSE_BYTES = 1024 * 1024;
 
 // Used whenever the gateway publishes no catalog. Paid generation through the gateway has not been verified.
-const BUILTIN: readonly CatalogDescriptor[] = [
+const BUILTIN: readonly CatalogModel[] = [
     { id: 'gpt-image-2', kind: 'image', status: 'experimental', inputs: {}, outputs: { ratios: ['1:1', '9:16', '16:9'], resolutions: ['1024x1024', '1024x1792', '1792x1024'] } },
     { id: 'kling-video-v3', kind: 'video', status: 'experimental', inputs: {}, outputs: { ratios: ['1:1', '9:16', '16:9'], resolutions: ['720p'], seconds: { min: 4, max: 15, step: 1 } } },
 ];
-export const BUILTIN_CATALOG: CatalogSnapshot = Object.freeze({ schema: 2, version: 'builtin-1', source: 'builtin', fetchedAt: null, models: Object.freeze([...BUILTIN]) });
+export const BUILTIN_CATALOG: CatalogSnapshot = Object.freeze({ schema: 2, version: 'builtin-1', pricingVersion: '', source: 'builtin', fetchedAt: null, models: Object.freeze([...BUILTIN]) });
 
 function record(value: unknown): value is Record<string, unknown> { return typeof value === 'object' && value !== null && !Array.isArray(value); }
 function present(value: unknown, max: number): value is string { return typeof value === 'string' && value.trim().length > 0 && value.length <= max; }
@@ -72,7 +73,8 @@ function readOutputs(value: unknown): CatalogOutputs | null {
     if (!record(value) || !Array.isArray(value.ratios) || !Array.isArray(value.resolutions)) return null;
     const listed: readonly unknown[] = value.ratios, resolutions: readonly unknown[] = value.resolutions;
     const ratios = RATIOS.filter(ratio => listed.includes(ratio));
-    if (!ratios.length || resolutions.length > 16 || !resolutions.every(item => present(item, 32))) return null;
+    // A size listed twice would be quoted twice; the gateway refuses it, and so does a stored copy.
+    if (!ratios.length || resolutions.length > 16 || new Set(resolutions).size !== resolutions.length || !resolutions.every(item => present(item, 32))) return null;
     const outputs: CatalogOutputs = { ratios, resolutions: resolutions as string[] };
     if (value.seconds !== undefined) {
         if (!record(value.seconds)) return null;
@@ -95,24 +97,41 @@ export function catalogDescriptor(value: unknown): CatalogDescriptor | null {
     if (family !== undefined && (typeof family !== 'string' || !FAMILIES.includes(family as Family) || value.kind !== (family.endsWith('image') ? 'image' : 'video'))) return null;
     const descriptor: CatalogDescriptor = { id: value.id, kind: value.kind as CatalogKind, status: value.status as CatalogDescriptor['status'], inputs, outputs };
     if (family !== undefined) descriptor.family = family as Family;
-    if (value.price !== undefined) {
-        // Inside a descriptor the price inherits the model's id and kind; the gateway sends only currency, unit and rates.
-        const price = record(value.price) ? parseMediaPrice({ ...value.price, id: value.id, kind: value.kind }) : null;
-        if (!price) return null;
-        descriptor.price = price;
-    }
     return descriptor;
+}
+
+function readPrice(value: unknown, kind: CatalogKind): CatalogPrice | null {
+    // The gateway prices image models per image and video models per second; other kinds carry no price.
+    const unit = kind === 'image' ? 'image' : kind === 'video' ? 'second' : null;
+    if (!unit || !record(value) || value.currency !== 'CNY' || value.unit !== unit || value.source !== 'gateway' || !Array.isArray(value.sizes) || !value.sizes.length || value.sizes.length > 32) return null;
+    const sizes: CatalogSizePrice[] = [];
+    for (const item of value.sizes) {
+        if (!record(item) || typeof item.size !== 'string' || !/^[1-9]\d{1,4}x[1-9]\d{1,4}$/.test(item.size) || typeof item.price !== 'number' || !Number.isFinite(item.price) || item.price < 0 || sizes.some(size => size.size === item.size)) return null;
+        sizes.push({ size: item.size, price: item.price });
+    }
+    return { currency: 'CNY', unit, source: 'gateway', sizes };
+}
+
+/** A descriptor together with the price the gateway computed for it, or null when either is unusable. */
+export function catalogModel(value: unknown): CatalogModel | null {
+    if (!record(value)) return null;
+    const descriptor = catalogDescriptor(value);
+    if (!descriptor) return null;
+    // A price that does not add up would be shown to the user, so the whole entry is refused instead.
+    if (value.price === undefined) return descriptor;
+    const price = readPrice(value.price, descriptor.kind);
+    return price ? { ...descriptor, price } : null;
 }
 
 function readCatalog(value: unknown): CatalogSnapshot | null {
     if (!record(value) || value.schema !== 2 || typeof value.version !== 'string' || !(value.fetchedAt === null || typeof value.fetchedAt === 'string') || !Array.isArray(value.models)) return null;
-    const models: CatalogDescriptor[] = [];
+    const models: CatalogModel[] = [];
     for (const raw of value.models) {
-        const descriptor = catalogDescriptor(raw);
-        if (!descriptor) return null;
-        models.push(descriptor);
+        const model = catalogModel(raw);
+        if (!model) return null;
+        models.push(model);
     }
-    return { schema: 2, version: value.version, source: 'gateway', fetchedAt: value.fetchedAt, models };
+    return { schema: 2, version: value.version, pricingVersion: typeof value.pricingVersion === 'string' ? value.pricingVersion : '', source: 'gateway', fetchedAt: value.fetchedAt, models };
 }
 
 async function fetchCatalog(options: CatalogRefreshOptions): Promise<CatalogSnapshot | null> {
@@ -122,7 +141,8 @@ async function fetchCatalog(options: CatalogRefreshOptions): Promise<CatalogSnap
     const headers: Record<string, string> = { accept: 'application/json' };
     if (options.apiKey) headers.authorization = `Bearer ${options.apiKey.trim()}`;
     let response: Response;
-    try { response = await (options.transport ?? fetch)(`${base}/creator/catalog`, { headers, redirect: 'error', signal: AbortSignal.timeout(8000) }); }
+    // /v1/creator/catalog is a static price sheet on the gateway host; the model catalog lives beside it.
+    try { response = await (options.transport ?? fetch)(`${base}/creator/models`, { headers, redirect: 'error', signal: AbortSignal.timeout(8000) }); }
     catch { return null; }
     if (!response.ok || !response.body) { await response.body?.cancel(); return null; }
     const reader = response.body.getReader(), chunks: Uint8Array[] = [];
@@ -138,14 +158,14 @@ async function fetchCatalog(options: CatalogRefreshOptions): Promise<CatalogSnap
     try { data = JSON.parse(Buffer.concat(chunks.map(chunk => Buffer.from(chunk))).toString('utf8')); }
     catch { return null; }
     if (!record(data) || data.schema !== 2 || !Array.isArray(data.models)) return null;
-    const models: CatalogDescriptor[] = [];
+    const models: CatalogModel[] = [];
     for (const raw of data.models) {
-        const descriptor = catalogDescriptor(raw);
-        if (descriptor && !models.some(model => model.id === descriptor.id && model.kind === descriptor.kind)) models.push(descriptor);
+        const model = catalogModel(raw);
+        if (model && !models.some(item => item.id === model.id && item.kind === model.kind)) models.push(model);
         if (models.length >= MAX_MODELS) break;
     }
     if (!models.length) return null;
-    return { schema: 2, version: typeof data.version === 'string' ? data.version.slice(0, 80) : '', source: 'gateway', fetchedAt: new Date().toISOString(), models };
+    return { schema: 2, version: typeof data.version === 'string' ? data.version.slice(0, 80) : '', pricingVersion: typeof data.pricingVersion === 'string' ? data.pricingVersion.slice(0, 80) : '', source: 'gateway', fetchedAt: new Date().toISOString(), models };
 }
 
 export class ModelCatalog {
@@ -189,11 +209,11 @@ export function resolveModel(catalog: CatalogSnapshot, protocol: CatalogProtocol
     return {
         id, kind, family: found?.family ?? familyFor(protocol, kind), status: found?.status ?? 'experimental', inputs: found?.inputs ?? {},
         outputs: found?.outputs ?? { ratios: ['1:1', '9:16', '16:9'], resolutions: [] },
-        ...(found?.price ? { price: found.price } : {}), source: found ? catalog.source : 'unknown',
+        source: found ? catalog.source : 'unknown',
     };
 }
 /** References leave the device as inline image data, so URL-only models cannot take a first frame yet. */
 export function acceptsFirstFrame(model: ResolvedModel): boolean { return model.kind === 'video' && model.inputs.firstFrame === true && (model.inputs.image === 'base64' || model.inputs.image === 'both'); }
 export function catalogView(catalog: CatalogSnapshot, whitelist: readonly string[]): CatalogView {
-    return { source: catalog.source, version: catalog.version, fetchedAt: catalog.fetchedAt, models: catalog.models.map(model => ({ ...model, available: whitelist.includes(model.id) })) };
+    return { source: catalog.source, version: catalog.version, pricingVersion: catalog.pricingVersion, fetchedAt: catalog.fetchedAt, models: catalog.models.map(model => ({ ...model, available: whitelist.includes(model.id) })) };
 }

@@ -5,11 +5,11 @@ import {mkdtemp,rm,readFile,writeFile} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {createServer} from 'node:http'
-import {BUILTIN_CATALOG,ModelCatalog,acceptsFirstFrame,catalogDescriptor,catalogView,familyFor,knownModel,resolveModel} from '../packages/joyhouse-dsh-creator/src/catalog.ts'
+import {BUILTIN_CATALOG,ModelCatalog,acceptsFirstFrame,catalogDescriptor,catalogModel,catalogView,familyFor,knownModel,resolveModel} from '../packages/joyhouse-dsh-creator/src/catalog.ts'
 import {adapterFor} from '../packages/joyhouse-dsh-creator/src/adapters.ts'
 import {BudgetLedger,GenerationQueue} from '../packages/joyhouse-dsh-creator/src/queue.ts'
 import {referenceDataUrl} from '../packages/joyhouse-dsh-creator/src/media-reference.ts'
-import {MEDIA_CAPABILITIES,generationSpec} from '../packages/joyhouse-dsh-creator/src/media-options.ts'
+import {MEDIA_CAPABILITIES,generationSpec,mediaPrice} from '../packages/joyhouse-dsh-creator/src/media-options.ts'
 import {CreatorStore} from '../packages/joyhouse-dsh-creator/src/store.ts'
 import {ProductionService} from '../packages/joyhouse-dsh-creator/src/media.ts'
 import {contentKey} from '../packages/joyhouse-dsh-creator/src/media-types.ts'
@@ -35,37 +35,52 @@ async function listen(t,handler){const server=createServer(handler);await new Pr
 const frameCapable={id:'kling-video-v3',kind:'video',status:'experimental',family:'openai-video',inputs:{image:'base64',firstFrame:true},outputs:{ratios:['16:9'],resolutions:['720p'],seconds:{min:4,max:15,step:1}}}
 const gateway=(catalog,posts,video)=>(req,res)=>{res.setHeader('content-type','application/json');const url=new URL(req.url,'http://gateway.local')
  if(url.pathname==='/v1/models')return res.end(JSON.stringify({object:'list',data:[{id:'gpt-image-2'},{id:'kling-video-v3'}]}))
- if(url.pathname==='/v1/creator/catalog')return res.end(JSON.stringify(catalog))
+ if(url.pathname==='/v1/creator/models')return res.end(JSON.stringify(catalog))
  if(req.method==='POST'){let body='';req.on('data',c=>body+=c);req.on('end',()=>{posts.push(JSON.parse(body));res.end(JSON.stringify({id:'vid-1',status:'completed'}))});return}
  if(url.pathname==='/v1/videos/vid-1/content'){res.setHeader('content-type','video/mp4');return res.end(video)}
  res.statusCode=404;res.end('{}')}
 
 test('catalog descriptors drop unusable entries and keep the legacy capability list in step',()=>{
- const valid={...frameCapable,price:{id:'kling-video-v3',kind:'video',currency:'CNY',unit:'second',rates:{'1:1':.1,'9:16':.1,'16:9':.1}}}
- const ok=catalogDescriptor(valid);assert.equal(ok.family,'openai-video');assert.equal(ok.inputs.firstFrame,true);assert.equal(ok.price.unit,'second');assert.equal(ok.outputs.seconds.min,4)
- assert.equal(catalogDescriptor({...valid,family:undefined}).family,undefined)
- for(const bad of [{...valid,id:''},{...valid,id:'has space'},{...valid,kind:'3d'},{...valid,status:'guaranteed'},{...valid,inputs:{firstFrame:true}},{...valid,inputs:{image:'upload'}},{...valid,inputs:{image:'both',maxReferences:20}},
-  {...valid,outputs:{ratios:['4:3'],resolutions:[]}},
-  {...valid,outputs:{ratios:['16:9'],resolutions:['720p'],seconds:{min:10,max:5,step:1}}},{...valid,family:'kling-native'},{...valid,family:'aiai-image'},
-  {...valid,price:{currency:'CNY',unit:'image',rates:{'1:1':1,'9:16':1,'16:9':1}}},{...valid,price:{id:'kling-video-v3',kind:'video',currency:'CNY',unit:'second',rates:{'1:1':1,'9:16':-1,'16:9':1}}}])assert.equal(catalogDescriptor(bad),null,JSON.stringify(bad))
+ const ok=catalogDescriptor(frameCapable);assert.equal(ok.family,'openai-video');assert.equal(ok.inputs.firstFrame,true);assert.equal(ok.outputs.seconds.min,4)
+ assert.equal(catalogDescriptor({...frameCapable,family:undefined}).family,undefined)
+ for(const bad of [{...frameCapable,id:''},{...frameCapable,id:'has space'},{...frameCapable,kind:'3d'},{...frameCapable,status:'guaranteed'},{...frameCapable,inputs:{firstFrame:true}},{...frameCapable,inputs:{image:'upload'}},{...frameCapable,inputs:{image:'both',maxReferences:20}},
+  {...frameCapable,outputs:{ratios:['4:3'],resolutions:[]}},
+  {...frameCapable,outputs:{ratios:['16:9'],resolutions:['720p'],seconds:{min:10,max:5,step:1}}},{...frameCapable,family:'kling-native'},{...frameCapable,family:'aiai-image'},
+  {...frameCapable,outputs:{ratios:['16:9'],resolutions:['720p','720p']}},{...frameCapable,outputs:{ratios:['16:9'],resolutions:[' ']}}])assert.equal(catalogDescriptor(bad),null,JSON.stringify(bad))
  for(const model of BUILTIN_CATALOG.models)assert.deepEqual(catalogDescriptor(model),model)
  assert.deepEqual(MEDIA_CAPABILITIES.map(c=>[c.id,c.kind]),[['gpt-image-2','image'],['kling-video-v3','video']]);assert.deepEqual([MEDIA_CAPABILITIES[1].minSeconds,MEDIA_CAPABILITIES[1].maxSeconds],[4,15])
 })
 
-test('a catalog exactly as the gateway publishes it is accepted, embedded price included',()=>{
- // Verbatim output of the gateway's GET /v1/creator/catalog for its test catalog (joyhouse-gateway, setting/creator_catalog).
- const published={schema:2,version:'72c1ee268f104e42',models:[
-  {id:'gpt-image-2',kind:'image',status:'experimental',outputs:{ratios:['1:1','9:16','16:9'],resolutions:['1024x1024','1024x1792','1792x1024']}},
-  {id:'kling-video-v3',kind:'video',status:'experimental',outputs:{ratios:['1:1','9:16','16:9'],resolutions:['720p'],seconds:{min:4,max:15,step:1}}},
-  {id:'vendor-video',kind:'video',status:'verified',family:'openai-video',inputs:{image:'both',firstFrame:true,maxReferences:4},outputs:{ratios:['9:16'],resolutions:['720p'],seconds:{min:5,max:10,step:1}},price:{currency:'CNY',unit:'second',rates:{'1:1':0.1,'9:16':0.2,'16:9':0.3}}},
-  {id:'voice',kind:'tts',status:'experimental',outputs:{ratios:['1:1'],resolutions:[],voices:['stella','tide']}}]}
- const parsed=published.models.map(catalogDescriptor)
- assert.deepEqual(parsed.map(model=>model===null),[false,false,false,false])
- assert.deepEqual(parsed[2].price,{id:'vendor-video',kind:'video',currency:'CNY',unit:'second',rates:{'1:1':0.1,'9:16':0.2,'16:9':0.3}})
- assert.equal(acceptsFirstFrame(resolveModel({...published,source:'gateway',fetchedAt:null},'aiai-v1','video','vendor-video')),true)
- assert.deepEqual(parsed[3].outputs.voices,['stella','tide'])
- // A price for another kind is still refused, so a bad entry is never shown with a misleading price.
- assert.equal(catalogDescriptor({...published.models[3],price:{currency:'CNY',unit:'second',rates:{'1:1':1,'9:16':1,'16:9':1}}}),null)
+test('a price is accepted only in the shape the gateway computes',()=>{
+ const quote={currency:'CNY',unit:'second',source:'gateway',sizes:[{size:'720x1280',price:.6}]}
+ assert.deepEqual(catalogModel({...frameCapable,price:quote}).price,quote)
+ // A price that does not add up would be shown to the user, so the whole entry is refused.
+ for(const price of [{...quote,currency:'USD'},{...quote,unit:'image'},{...quote,source:'operator'},{...quote,sizes:[]},
+  {...quote,sizes:[{size:'720p',price:.6}]},{...quote,sizes:[{size:'720x1280',price:-1}]},{...quote,sizes:[{size:'720x1280',price:.6},{size:'720x1280',price:.7}]}])
+  assert.equal(catalogModel({...frameCapable,price}),null,JSON.stringify(price))
+ // Speech and music models are neither per image nor per second, so they carry no price.
+ const voice={id:'voice',kind:'tts',status:'experimental',outputs:{ratios:['1:1'],resolutions:[],voices:['stella']}}
+ assert.equal(catalogModel(voice).price,undefined);assert.equal(catalogModel({...voice,price:quote}),null)
+})
+
+test('a catalog exactly as the gateway publishes it is accepted, prices included',()=>{
+ // Verbatim response of the gateway's GET /v1/creator/models for its test catalog and test billing rules
+ // (joyhouse-gateway, controller/creator_catalog_test.go), dumped from the handler.
+ const published=JSON.parse(`{"models":[{"id":"gpt-image-2","kind":"image","status":"experimental","outputs":{"ratios":["1:1","9:16","16:9"],"resolutions":["1024x1024","1024x1792","1792x1024"]},"price":{"currency":"CNY","unit":"image","source":"gateway","sizes":[{"size":"1024x1024","price":0.053},{"size":"1024x1792","price":0.108},{"size":"1792x1024","price":0.053}]}},{"id":"kling-video-v3","kind":"video","status":"experimental","outputs":{"ratios":["1:1","9:16","16:9"],"resolutions":["720x720","720x1280","1280x720","1080x1920","1920x1080"],"seconds":{"min":4,"max":15,"step":1}},"price":{"currency":"CNY","unit":"second","source":"gateway","sizes":[{"size":"720x720","price":0.6},{"size":"720x1280","price":0.6},{"size":"1280x720","price":0.6},{"size":"1080x1920","price":0.8},{"size":"1920x1080","price":0.8}]}},{"id":"vendor-video","kind":"video","status":"verified","family":"openai-video","inputs":{"image":"both","firstFrame":true,"maxReferences":4},"outputs":{"ratios":["9:16"],"resolutions":["720x1280"],"seconds":{"min":5,"max":10,"step":1}}},{"id":"voice","kind":"tts","status":"experimental","outputs":{"ratios":["1:1"],"resolutions":[],"voices":["stella","tide"]}}],"pricingVersion":"361a8ed311a786ec","schema":2,"version":"7ca2243bbabc71f3"}`)
+ assert.equal(published.schema,2)
+ const models=published.models.map(catalogModel)
+ assert.deepEqual(models.map(model=>model===null),[false,false,false,false])
+ assert.deepEqual(models.map(model=>model.price?.unit),['image','second',undefined,undefined])
+ // The studio asks for 1024x1024, 1024x1792 and 1792x1024 images and for 720p video, so those are the prices it shows.
+ assert.deepEqual(mediaPrice(models[0]),{id:'gpt-image-2',kind:'image',currency:'CNY',unit:'image',rates:{'1:1':.053,'9:16':.108,'16:9':.053}})
+ assert.deepEqual(mediaPrice(models[1]),{id:'kling-video-v3',kind:'video',currency:'CNY',unit:'second',rates:{'1:1':.6,'9:16':.6,'16:9':.6}})
+ assert.equal(mediaPrice(models[2]),null)
+ // A price for another size of the same shape is not the price of the studio's request.
+ const only1080=catalogModel({...models[1],price:{currency:'CNY',unit:'second',source:'gateway',sizes:[{size:'1080x1920',price:.8}]}})
+ assert.equal(mediaPrice(only1080),null)
+ const snapshot={...published,source:'gateway',fetchedAt:null,models}
+ assert.equal(acceptsFirstFrame(resolveModel(snapshot,'aiai-v1','video','vendor-video')),true)
+ assert.deepEqual(models[3].outputs.voices,['stella','tide'])
 })
 
 test('models resolve from the catalog and fall back to the connection protocol for family and limits',()=>{
@@ -87,7 +102,7 @@ test('model catalog prefers the gateway, serves the stored copy offline and fall
  const transport=async(url,init)=>{calls.push([String(url),init]);return reply()}
  const catalog=new ModelCatalog(store.db,0);assert.equal(catalog.current().source,'builtin');assert.equal(catalog.stored(),null)
  const gateway=await catalog.refresh({baseUrl:'https://gateway.example',apiKey:'synthetic',transport});assert.equal(gateway.source,'gateway');assert.equal(gateway.version,'gw-7');assert.deepEqual(gateway.models.map(m=>m.id),['vendor-video'])
- assert.equal(calls[0][0],'https://gateway.example/v1/creator/catalog');assert.equal(calls[0][1].redirect,'error');assert.equal(calls[0][1].headers.authorization,'Bearer synthetic')
+ assert.equal(calls[0][0],'https://gateway.example/v1/creator/models');assert.equal(calls[0][1].redirect,'error');assert.equal(calls[0][1].headers.authorization,'Bearer synthetic')
  assert.equal(catalog.stored().version,'gw-7')
  reply=()=>new Response(null,{status:404});const offline=await catalog.refresh({baseUrl:'https://gateway.example/v1',transport});assert.equal(offline.source,'cached');assert.equal(offline.models.length,1)
  // A restart on the same database still finds the copy, and a gateway that never published one uses the built-in list.
@@ -153,9 +168,11 @@ test('inline references become a bounded JPEG copy without touching the stored a
 test('production service reads the catalog and generates video from an adopted first frame',async t=>{
  const f=await fixture(t),posts=[]
  await command('ffmpeg',['-loglevel','error','-f','lavfi','-i','color=c=blue:s=64x64:d=1','-pix_fmt','yuv420p','-y',join(f.root,'clip.mp4')]);const video=await readFile(join(f.root,'clip.mp4'))
- let reachable=true;const server=await listen(t,(req,res)=>{if(!reachable){req.resume();res.statusCode=503;return res.end('{}')}return gateway({schema:2,version:'gw-1',models:[frameCapable,{id:'gpt-image-2',kind:'image',status:'verified',outputs:{ratios:['16:9'],resolutions:['1024x1024','1792x1024']},price:{id:'gpt-image-2',kind:'image',currency:'CNY',unit:'image',rates:{'1:1':.1,'9:16':.1,'16:9':.2}}}]},posts,video)(req,res)})
+ let reachable=true;const server=await listen(t,(req,res)=>{if(!reachable){req.resume();res.statusCode=503;return res.end('{}')}return gateway({schema:2,version:'gw-1',pricingVersion:'p-1',models:[{...frameCapable,price:{currency:'CNY',unit:'second',source:'gateway',sizes:[{size:'720x1280',price:.6},{size:'1080x1920',price:.8}]}},{id:'gpt-image-2',kind:'image',status:'verified',outputs:{ratios:['16:9'],resolutions:['1024x1024','1792x1024']},price:{currency:'CNY',unit:'image',source:'gateway',sizes:[{size:'1024x1024',price:.1},{size:'1792x1024',price:.2}]}}]},posts,video)(req,res)})
  await f.service.call('media.configure',{baseUrl:`http://127.0.0.1:${server.address().port}/v1`,imageModel:'gpt-image-2',videoModel:'kling-video-v3',apiKey:'test-secret'})
- const listed=await f.call('media.catalog');assert.equal(listed.catalog.source,'gateway');assert.equal(listed.catalog.models.find(m=>m.id==='kling-video-v3').available,true);assert.deepEqual(listed.prices.map(p=>p.id),['gpt-image-2'])
+ const listed=await f.call('media.catalog');assert.equal(listed.catalog.source,'gateway');assert.equal(listed.catalog.pricingVersion,'p-1');assert.equal(listed.catalog.models.find(m=>m.id==='kling-video-v3').available,true)
+ // Reference prices are the gateway's own at the exact sizes the studio requests; it never asks for 1080p.
+ assert.deepEqual(listed.prices,[{id:'kling-video-v3',kind:'video',currency:'CNY',unit:'second',rates:{'9:16':.6}},{id:'gpt-image-2',kind:'image',currency:'CNY',unit:'image',rates:{'1:1':.1,'16:9':.2}}])
  const imported=await f.call('media.import',{slot:'s1',kind:'image',base64:(await card('Frame','Body','documentary',640,360)).toString('base64')}),image=f.service.state(f.projectId).assets.find(a=>a.id===imported.id)
  await f.call('media.bind',{assetId:image.id,slot:'s1',role:'visual',version:f.service.state(f.projectId).version})
  const start={kind:'video',slot:'s1',prompt:'Camera pushes in',consent:true,durationSeconds:5,firstFrameAssetId:image.id,operationId:randomUUID()}
@@ -181,7 +198,7 @@ test('declared limits are enforced before submission and cloud mode accepts only
  assert.equal(posts.length,0)
  const store=new CreatorStore(':memory:'),keys=new Map(),root=await mkdtemp(join(tmpdir(),'creator-catalog-cloud-'))
  // Once the gateway publishes a catalog it is the only source: built-ins no longer vouch for unlisted models.
- const cloudService=new ProductionService(store,root,{read:async id=>keys.get(id),write:async(v,id)=>{keys.set(id,v)}},{cloudTransport:()=>async url=>String(url).endsWith('/creator/catalog')?Response.json({schema:2,version:'c1',models:[{id:'gpt-image-2',kind:'image',status:'experimental',outputs:{ratios:['1:1','16:9'],resolutions:['1024x1024','1792x1024']}},{id:'future-video',kind:'video',status:'experimental',inputs:{image:'base64',firstFrame:true},outputs:{ratios:['9:16'],resolutions:['720p']}}]}):new Response(null,{status:404})})
+ const cloudService=new ProductionService(store,root,{read:async id=>keys.get(id),write:async(v,id)=>{keys.set(id,v)}},{cloudTransport:()=>async url=>String(url).endsWith('/creator/models')?Response.json({schema:2,version:'c1',models:[{id:'gpt-image-2',kind:'image',status:'experimental',outputs:{ratios:['1:1','16:9'],resolutions:['1024x1024','1792x1024']}},{id:'future-video',kind:'video',status:'experimental',inputs:{image:'base64',firstFrame:true},outputs:{ratios:['9:16'],resolutions:['720p']}}]}):new Response(null,{status:404})})
  t.after(async()=>{cloudService.dispose();await cloudService.idle();store.close();await rm(root,{recursive:true,force:true})})
  await assert.rejects(cloudService.call('media.configure',{mode:'cloud',imageModel:'gpt-image-2',videoModel:'no-such-video'}),/MEDIA_MODEL_UNAVAILABLE/)
  assert.deepEqual(await cloudService.call('media.configure',{mode:'cloud',imageModel:'gpt-image-2',videoModel:'future-video'}),{saved:true})
